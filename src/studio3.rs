@@ -12,6 +12,10 @@ use std::{collections::BTreeMap, fs};
 #[path = "studio3_text.rs"]
 mod studio3_text;
 use studio3_text::restore_text;
+#[path = "studio3_recover.rs"]
+mod studio3_recover;
+pub(crate) use studio3_recover::Report;
+use studio3_recover::{Cuts, effect_name, filled_image, scan};
 
 const MAGIC: &[u8] = b"silhouette05;";
 const MAX_POINTS: usize = 200_000;
@@ -513,6 +517,8 @@ struct ObjectReader {
     names: BTreeMap<u32, String>,
     groups: Vec<u32>,
     serial: u32,
+    cuts: Cuts,
+    report: Report,
 }
 
 impl ObjectReader {
@@ -523,78 +529,133 @@ impl ObjectReader {
             let end = block_end(list, cursor)?;
             let item = list.get(cursor..end)?;
             cursor = end;
-            let props = match item.get(5)? {
-                0 => 6,
-                1 | 2
-                    if u32_at(item, 6)? as usize == item.len() - 6 && item.get(10) == Some(&0) =>
-                {
-                    11
-                }
-                _ => return None,
-            };
-            let properties = item.get(props..block_end(item, props)?)?;
-            let kind = *properties.get(5)?;
-            if matches!(kind, 5 | 7) {
-                if self.groups.len() >= 64 {
-                    return None;
-                }
-                let start = 6usize.checked_add(u32_at(properties, 6)? as usize)?;
-                let children = properties.get(start..block_end(properties, start)?)?;
+            let before = (shapes.len(), self.groups.len());
+            if self.read_item(item, images, shapes).is_some() {
+                continue;
+            }
+            // Um objeto desconhecido não derruba os vizinhos.
+            shapes.truncate(before.0);
+            self.groups.truncate(before.1);
+            let found = scan(item, images);
+            if found.is_empty() {
+                self.report.lost += 1;
+                continue;
+            }
+            self.report.outlined += 1;
+            let grouped = found.len() > 1 && self.groups.len() < 64;
+            if grouped {
                 self.serial = self.serial.checked_add(1)?;
                 self.groups.push(self.serial);
-                if kind == 7 {
-                    let mut glyphs = Vec::new();
-                    self.read_list(children, images, &mut glyphs)?;
-                    restore_text(properties, &mut glyphs);
-                    shapes.extend(glyphs);
-                } else {
-                    self.read_list(children, images, shapes)?;
-                }
+            }
+            for shape in found {
+                self.place(shape, shapes);
+            }
+            if grouped {
                 self.groups.pop();
-                continue;
             }
-            let offset = props + properties.len() + 65;
-            let stop = block_end(item, offset)?;
-            if u32_at(item, offset + 5)? == u32::MAX {
-                if stop != offset + 9 {
-                    return None;
-                }
-                // Spaces and other empty glyphs have no geometry.
-                if kind == 36 {
-                    let mut at = block_end(item, stop + 9)?;
-                    let name = text_at(item, &mut at)?;
-                    let id = u32_at(item, at)?;
-                    if id == 0 {
-                        self.layers.pop()?;
-                    } else {
-                        self.layers.push(id);
-                        if !name.is_empty() {
-                            self.names.entry(id).or_insert(name);
-                        }
-                    }
-                }
-                continue;
-            }
-            let mut shape = placed_outline(item, offset, props, images)?;
-            if let Some(&id) = self.layers.last() {
-                shape.layer = id;
-            }
-            if let Some((&outer, nested)) = self.groups.split_first() {
-                shape.group = outer;
-                shape.subgroups = nested.to_vec();
-            }
-            if let Some(image) = sticker_image(properties, &shape, images) {
-                shapes.push(image);
-            }
-            shapes.push(shape);
         }
         (cursor == list.len()).then_some(())
+    }
+    /// Camada e grupos em que a leitura está.
+    fn place(&self, mut shape: Shape, shapes: &mut Vec<Shape>) {
+        if let Some(&id) = self.layers.last() {
+            shape.layer = id;
+        }
+        if let Some((&outer, nested)) = self.groups.split_first() {
+            shape.group = outer;
+            shape.subgroups = nested.to_vec();
+        }
+        shapes.push(shape);
+    }
+    fn read_item(&mut self, item: &[u8], images: &Pictures, shapes: &mut Vec<Shape>) -> Option<()> {
+        let props = match item.get(5)? {
+            0 => 6,
+            1 | 2 if u32_at(item, 6)? as usize == item.len() - 6 && item.get(10) == Some(&0) => 11,
+            _ => return None,
+        };
+        let properties = item.get(props..block_end(item, props)?)?;
+        let kind = *properties.get(5)?;
+        if matches!(kind, 5 | 7) {
+            if self.groups.len() >= 64 {
+                return None;
+            }
+            let start = 6usize.checked_add(u32_at(properties, 6)? as usize)?;
+            let children = properties.get(start..block_end(properties, start)?)?;
+            self.serial = self.serial.checked_add(1)?;
+            self.groups.push(self.serial);
+            if kind == 7 {
+                let mut glyphs = Vec::new();
+                self.read_list(children, images, &mut glyphs)?;
+                restore_text(properties, &mut glyphs);
+                shapes.extend(glyphs);
+            } else {
+                self.read_list(children, images, shapes)?;
+            }
+            self.groups.pop();
+            return Some(());
+        }
+        let offset = props + properties.len() + 65;
+        let stop = block_end(item, offset)?;
+        if u32_at(item, offset + 5)? == u32::MAX {
+            if stop != offset + 9 {
+                return None;
+            }
+            // Spaces and other empty glyphs have no geometry.
+            if kind == 36 {
+                let mut at = block_end(item, stop + 9)?;
+                let name = text_at(item, &mut at)?;
+                let id = u32_at(item, at)?;
+                if id == 0 {
+                    self.layers.pop();
+                } else {
+                    self.layers.push(id);
+                    if !name.is_empty() {
+                        self.names.entry(id).or_insert(name);
+                    }
+                }
+            }
+            return Some(());
+        }
+        let shape = placed_outline(item, offset, props, images)?;
+        if let Some(name) = effect_name(properties) {
+            self.report.effects.insert(name);
+        }
+        if let Some(image) = sticker_image(properties, &shape, images) {
+            self.place(image, shapes);
+        } else if shape.raster.is_none() {
+            match filled_image(
+                properties,
+                &item[offset - 65..offset],
+                &shape,
+                images,
+                &mut self.cuts,
+            ) {
+                Some(Some(image)) => {
+                    // Sem corte nem linha, a forma era só a moldura da imagem.
+                    let frame = shape.action == Action::Print;
+                    self.place(image, shapes);
+                    if frame {
+                        return Some(());
+                    }
+                }
+                Some(None) => self.report.images += 1,
+                None => {}
+            }
+        }
+        self.place(shape, shapes);
+        Some(())
     }
 }
 
 pub(crate) fn studio_layers(data: &[u8], names: &mut BTreeMap<u32, String>) -> Result<Vec<Shape>> {
+    Ok(studio_read(data, names)?.0)
+}
+/// Peças do arquivo e um resumo do que não pôde ser lido.
+pub(crate) fn studio_read(
+    data: &[u8],
+    names: &mut BTreeMap<u32, String>,
+) -> Result<(Vec<Shape>, Report)> {
     let body = document_block(data)?;
-    let list = object_list(body).context("Lista de objetos STUDIO3 inválida")?;
     let images = u64::from_le_bytes(data[24..32].try_into()?)
         .try_into()
         .ok()
@@ -603,19 +664,30 @@ pub(crate) fn studio_layers(data: &[u8], names: &mut BTreeMap<u32, String>) -> R
         .unwrap_or_default();
     let mut reader = ObjectReader::default();
     let mut shapes = Vec::new();
-    reader
-        .read_list(list, &images, &mut shapes)
-        .context("Registro de objeto STUDIO3 inválido ou aninhamento excessivo")?;
-    ensure!(reader.layers.is_empty(), "Camada STUDIO3 incompleta");
+    let list = object_list(body);
+    let read = list.and_then(|list| reader.read_list(list, &images, &mut shapes));
+    if read.is_none() {
+        // Lista em formato desconhecido: vale o que der para achar no bloco inteiro.
+        shapes = scan(body, &images);
+        ensure!(
+            !shapes.is_empty(),
+            "Registro de objeto STUDIO3 inválido ou aninhamento excessivo"
+        );
+        reader.report = Report {
+            outlined: shapes.len(),
+            ..Default::default()
+        };
+    }
     // A valid blank page can have an empty object list or only layer markers.
     // A non-empty list of unsupported records must not silently appear blank.
-    if shapes.is_empty() && u32_at(list, 5) != Some(u32::MAX) && reader.names.is_empty() {
+    let blank = list.is_some_and(|list| u32_at(list, 5) == Some(u32::MAX));
+    if shapes.is_empty() && !blank && (reader.names.is_empty() || reader.report.lost > 0) {
         anyhow::bail!("Sem caminhos STUDIO3 reconhecidos");
     }
     for (id, name) in reader.names {
         names.entry(id).or_insert(name);
     }
-    Ok(shapes)
+    Ok((shapes, reader.report))
 }
 
 #[test]

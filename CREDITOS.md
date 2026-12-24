@@ -86,7 +86,7 @@ Os componentes que o Inkscape traz dentro da pasta dele mantêm os próprios arq
 
 ## Formato STUDIO3
 
-A leitura e a gravação foram escritas para este projeto. A especificação pública [studio3svg](https://github.com/zaydmulani09/studio3svg), de zaydmulani09, descreve os registros usados. Consta como licença MIT, e falta conferir e copiar o texto para cá.
+A leitura e a gravação foram escritas para este projeto. A especificação pública [studio3svg](https://github.com/zaydmulani09/studio3svg), de Zayd Mulani, descreve os registros usados e tem licença [MIT](licencas/MIT-studio3svg.txt).
 
 ## Código-fonte e pendências
 

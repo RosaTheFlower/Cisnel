@@ -75,7 +75,7 @@ Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por no
 | GIF | Sim | Não | |
 | PLT, HPGL | Parcial | PLT | 40 unidades por milímetro |
 
-**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, imagens retangulares e parte dos textos. O que não for reconhecido abre como imagem da prévia. Ao gravar, o RustCut cria ao lado um arquivo `.studio3.rustcut.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
+**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Efeitos de preenchimento ainda não são desenhados. Ao gravar, o RustCut cria ao lado um arquivo `.studio3.rustcut.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
 
 **Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale os dois se precisar de PDF, AI, EPS ou CDR. O RustCut os procura em `C:\Program Files`.
 

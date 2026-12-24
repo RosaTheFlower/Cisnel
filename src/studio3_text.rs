@@ -3,7 +3,10 @@
 //! As curvas ficam como estão, mesmo sem a fonte no computador.
 use super::*;
 
-fn read_run(props: &[u8]) -> Option<(String, String, String, usize)> {
+/// Fonte e estilo de uma letra visível. Espaços e quebras não têm contorno.
+type Face = Option<(String, String)>;
+
+fn read_letters(props: &[u8]) -> Option<Vec<(char, Face)>> {
     if props.get(5) != Some(&7) {
         return None;
     }
@@ -15,9 +18,7 @@ fn read_run(props: &[u8]) -> Option<(String, String, String, usize)> {
         return None;
     }
     let mut pos = 9;
-    let mut face = None;
-    let mut text = String::new();
-    let mut outlined = 0;
+    let mut letters = Vec::with_capacity(count);
     for index in 0..count {
         let next = block_end(bytes, pos)?;
         let item = bytes.get(pos..next)?;
@@ -43,70 +44,170 @@ fn read_run(props: &[u8]) -> Option<(String, String, String, usize)> {
         if ch.is_control() && !matches!(ch, '\r' | '\n' | '\t') {
             return None;
         }
-        if !ch.is_whitespace() {
-            if name.trim().is_empty() {
-                return None;
-            }
-            let current = (name, variant);
-            if face.as_ref().is_some_and(|v| v != &current) {
-                return None;
-            }
-            face = Some(current);
-            outlined += 1;
+        let face = (!ch.is_whitespace()).then_some((name, variant));
+        if face
+            .as_ref()
+            .is_some_and(|(name, _)| name.trim().is_empty())
+        {
+            return None;
         }
-        text.push(ch);
+        letters.push((ch, face));
     }
-    let (font, variant) = face?;
-    (pos == end - list).then_some((text, font, variant, outlined))
+    (pos == end - list).then_some(letters)
 }
 
+fn same_look(a: &Shape, b: &Shape) -> bool {
+    a.appearance == b.appearance
+        && a.color == b.color
+        && a.fill == b.fill
+        && a.action == b.action
+        && a.layer == b.layer
+        && a.hidden == b.hidden
+        && a.locked == b.locked
+        && a.group == b.group
+        && a.subgroups == b.subgroups
+}
+
+/// Junta as letras em textos editáveis. Cada troca de fonte, estilo ou aparência
+/// começa outro texto, e todos continuam no mesmo grupo.
 pub(super) fn restore_text(props: &[u8], shapes: &mut Vec<Shape>) {
-    let Some(first) = shapes.first() else { return };
-    let Some((content, font, variant, outlined)) = read_run(props) else {
+    let Some(letters) = read_letters(props) else {
         return;
     };
-    // A single editable run cannot represent mixed styles. In that case
-    // retain each individual path without discarding attributes.
-    if outlined != shapes.len()
-        || shapes.iter().any(|s| {
-            s.raster.is_some()
-                || s.appearance != first.appearance
-                || s.color != first.color
-                || s.fill != first.fill
-                || s.action != first.action
-                || s.layer != first.layer
-                || s.hidden != first.hidden
-                || s.locked != first.locked
-                || s.group != first.group
-                || s.subgroups != first.subgroups
-        })
+    if letters.iter().filter(|l| l.1.is_some()).count() != shapes.len()
+        || shapes.iter().any(|s| s.raster.is_some())
     {
         return;
     }
-    let Some(bounds) = bounds(shapes.iter()) else {
-        return;
+    let mut runs: Vec<(String, (String, String), Vec<Shape>)> = Vec::new();
+    let mut glyphs = std::mem::take(shapes).into_iter();
+    let mut blank = String::new();
+    for (ch, face) in letters {
+        let Some(face) = face else {
+            blank.push(ch);
+            continue;
+        };
+        let glyph = glyphs.next().expect("uma forma por letra visível");
+        let gap = std::mem::take(&mut blank);
+        match runs.last_mut() {
+            Some((text, last, items)) if *last == face && same_look(&items[0], &glyph) => {
+                text.push_str(&gap);
+                text.push(ch);
+                items.push(glyph);
+            }
+            before => {
+                // O espaço entre dois textos fica com o primeiro.
+                let mut text = String::new();
+                match before {
+                    Some((last, ..)) => last.push_str(&gap),
+                    None => text = gap,
+                }
+                text.push(ch);
+                runs.push((text, face, vec![glyph]));
+            }
+        }
+    }
+    if let Some((text, ..)) = runs.last_mut() {
+        text.push_str(&blank);
+    }
+    for (content, (font, variant), items) in runs {
+        let height = bounds(items.iter()).map_or(0., |b| b.size()[1]);
+        if !height.is_finite() || height <= 0. {
+            shapes.extend(items);
+            continue;
+        }
+        let variant = variant.to_ascii_lowercase();
+        let mut items = items.into_iter();
+        let mut run = items.next().expect("texto com letra");
+        for glyph in items {
+            run.append_paths(glyph);
+        }
+        run.name = content.trim().chars().take(64).collect();
+        run.text = Some(Lettering {
+            size: None,
+            content,
+            font,
+            height,
+            style: crate::typography::TextStyle {
+                bold: variant.contains("bold"),
+                italic: variant.contains("italic") || variant.contains("oblique"),
+                ..Default::default()
+            },
+        });
+        shapes.push(run);
+    }
+}
+
+#[test]
+fn mixed_fonts_become_separate_texts() {
+    let int = |out: &mut Vec<u8>, v: usize| out.extend((v as u32).to_le_bytes());
+    let block = |body: Vec<u8>| {
+        let mut out = vec![1];
+        sized(&mut out, |out| out.extend(body));
+        out
     };
-    let height = bounds.size()[1];
-    if !height.is_finite() || height <= 0. {
-        return;
+    let letter = |ch: char, font: &str, variant: &str| {
+        // Estilo em 11, com o deslocamento da fonte contado a partir de 17.
+        let mut style = vec![2];
+        int(&mut style, 4);
+        string(&mut style, font);
+        string(&mut style, variant);
+        let mut body = vec![6];
+        int(&mut body, 0);
+        body.push(0);
+        body.extend(block(style));
+        let size = 5 + body.len() + 4 - 6 - 4;
+        body[1..5].copy_from_slice(&(size as u32).to_le_bytes());
+        int(&mut body, ch as usize);
+        let mut item = vec![0; 6];
+        item.extend(block(body));
+        block(item)
+    };
+    let text = [
+        ('A', "Arial", "Regular"),
+        ('b', "Arial", "Regular"),
+        (' ', "Arial", "Regular"),
+        ('C', "Georgia", "Bold Italic"),
+        ('d', "Georgia", "Bold Italic"),
+        ('e', "Arial", "Regular"),
+    ];
+    let mut list = Vec::new();
+    int(&mut list, text.len() - 1);
+    for (ch, font, variant) in text {
+        list.extend(letter(ch, font, variant));
     }
-    let variant = variant.to_ascii_lowercase();
-    let mut glyphs = shapes.drain(..);
-    let mut run = glyphs.next().unwrap();
-    for glyph in glyphs {
-        run.append_paths(glyph);
-    }
-    run.name = content.chars().take(64).collect();
-    run.text = Some(Lettering {
-        size: None,
-        content,
-        font,
-        height,
-        style: crate::typography::TextStyle {
-            bold: variant.contains("bold"),
-            italic: variant.contains("italic") || variant.contains("oblique"),
-            ..Default::default()
-        },
-    });
-    shapes.push(run);
+    let mut body = vec![7];
+    int(&mut body, 4);
+    body.extend(block(list));
+    let props = block(body);
+    let glyph = |i: usize| {
+        let x = i as f64 * 5.;
+        Shape::new(
+            "l",
+            vec![Bounds::between([x, 0.], [x + 4., 6.]).rect()],
+            TEAL,
+        )
+    };
+    let mut shapes: Vec<_> = (0..5).map(glyph).collect();
+    restore_text(&props, &mut shapes);
+    let found: Vec<_> = shapes
+        .iter()
+        .map(|s| {
+            let t = s.text.as_ref().unwrap();
+            let style = (t.style.bold, t.style.italic);
+            (t.content.as_str(), t.font.as_str(), style, s.paths.len())
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Ab ", "Arial", (false, false), 2),
+            ("Cd", "Georgia", (true, true), 2),
+            ("e", "Arial", (false, false), 1),
+        ]
+    );
+    // Sem uma forma por letra, nada é mudado.
+    let mut shapes: Vec<_> = (0..3).map(glyph).collect();
+    restore_text(&props, &mut shapes);
+    assert!(shapes.len() == 3 && shapes.iter().all(|s| s.text.is_none()));
 }

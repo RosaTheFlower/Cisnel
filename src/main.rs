@@ -518,6 +518,7 @@ impl App {
         } else {
             let mut page = None;
             let mut names = std::collections::BTreeMap::new();
+            let mut report = import::studio3::Report::default();
             let mut items = if embroidery::supported(&ext) {
                 embroidery::load(&path)?
             } else if ext == "studio3" {
@@ -542,8 +543,11 @@ impl App {
                 if self.pristine() {
                     page = import::studio_page(&data)
                 }
-                match import::studio3::studio_layers(&data, &mut names) {
-                    Ok(items) => items,
+                match import::studio3::studio_read(&data, &mut names) {
+                    Ok((items, found)) => {
+                        report = found;
+                        items
+                    }
                     Err(_) => vec![images::studio_preview(
                         &data,
                         page.unwrap_or(self.doc.size)[0] * 0.65,
@@ -593,19 +597,20 @@ impl App {
                 self.fit()
             }
             if ext == "studio3" {
+                let preview = |i: &usize| self.doc.shapes[*i].name == "Prévia STUDIO3";
+                let missing = report.describe();
                 self.message = if self.sel.is_empty() {
-                    "STUDIO3 • página vazia"
-                } else if self.sel.len() == 1
-                    && self
-                        .sel
-                        .iter()
-                        .any(|&i| self.doc.shapes[i].name == "Prévia STUDIO3")
-                {
-                    "STUDIO3 • apenas a prévia PNG, sem vetores originais"
+                    "STUDIO3 • página vazia".into()
+                } else if self.sel.len() == 1 && self.sel.iter().any(preview) {
+                    "STUDIO3 • só a imagem da prévia, sem os contornos".into()
+                } else if missing.is_empty() {
+                    format!(
+                        "STUDIO3 aberto com {} peças • confira a escala antes do corte",
+                        self.sel.len()
+                    )
                 } else {
-                    "STUDIO3 parcial • confira escala, curvas e posição antes do corte"
-                }
-                .into();
+                    format!("STUDIO3 aberto em parte • {missing}")
+                };
             }
             if names_tab {
                 self.import_name = stem;

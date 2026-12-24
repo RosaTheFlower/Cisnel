@@ -17,6 +17,7 @@ licencas/MIT-opencv-python.txt
 licencas/MIT-pyembroidery.txt
 licencas/MIT-qrcodegen.txt
 licencas/MIT-rten.txt
+licencas/MIT-studio3svg.txt
 licencas/NumPy.txt
 licencas/OpenCV-e-terceiros.txt
 licencas/PSF-Python.txt
@@ -796,7 +797,7 @@ Os componentes que o Inkscape traz dentro da pasta dele mantêm os próprios arq
 
 ## Formato STUDIO3
 
-A leitura e a gravação foram escritas para este projeto. A especificação pública [studio3svg](https://github.com/zaydmulani09/studio3svg), de zaydmulani09, descreve os registros usados. Consta como licença MIT, e falta conferir e copiar o texto para cá.
+A leitura e a gravação foram escritas para este projeto. A especificação pública [studio3svg](https://github.com/zaydmulani09/studio3svg), de Zayd Mulani, descreve os registros usados e tem licença [MIT](licencas/MIT-studio3svg.txt).
 
 ## Código-fonte e pendências
 
@@ -828,7 +829,6 @@ Itens do programa com licença que pede o código-fonte. Os textos das licenças
 - **Endereços.** Os da libusb, do Ghostscript e do Inkscape apontam para o projeto certo, mas não foi aberta a página do código da versão exata. Confira antes de publicar um EXE.
 - **Bibliotecas da Microsoft.** O pacote leva `vcruntime140*.dll` e `msvcp140.dll`, que vêm do Python e do NumPy. `stage-portable.py` grava a do NumPy de novo com o nome original. Falta confirmar se os termos da Microsoft permitem essa cópia com outro nome.
 - **Python.** `PSF-Python.txt` é o texto do Python 3.13 para Linux. O instalador do Windows traz um `LICENSE.txt` com mais avisos. Ele vai no pacote e aparece no fim da aba Licenças do EXE portátil.
-- **studio3svg.** A especificação foi consultada. O texto da licença MIT do repositório ainda não foi copiado para cá.
 - **cameo-cut.** O `BLETransport.py` do inkscape-silhouette cita esse projeto como referência e diz que é MIT. O texto da licença não acompanha o driver nem está aqui.
 
 ==============================================================================
@@ -2975,6 +2975,32 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+licencas/MIT-studio3svg.txt
+==============================================================================
+
+MIT License
+
+Copyright (c) 2026 Zayd Mulani
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ==============================================================================
 licencas/NumPy.txt

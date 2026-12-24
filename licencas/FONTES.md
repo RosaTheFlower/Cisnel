@@ -20,5 +20,4 @@ Itens do programa com licença que pede o código-fonte. Os textos das licenças
 - **Endereços.** Os da libusb, do Ghostscript e do Inkscape apontam para o projeto certo, mas não foi aberta a página do código da versão exata. Confira antes de publicar um EXE.
 - **Bibliotecas da Microsoft.** O pacote leva `vcruntime140*.dll` e `msvcp140.dll`, que vêm do Python e do NumPy. `stage-portable.py` grava a do NumPy de novo com o nome original. Falta confirmar se os termos da Microsoft permitem essa cópia com outro nome.
 - **Python.** `PSF-Python.txt` é o texto do Python 3.13 para Linux. O instalador do Windows traz um `LICENSE.txt` com mais avisos. Ele vai no pacote e aparece no fim da aba Licenças do EXE portátil.
-- **studio3svg.** A especificação foi consultada. O texto da licença MIT do repositório ainda não foi copiado para cá.
 - **cameo-cut.** O `BLETransport.py` do inkscape-silhouette cita esse projeto como referência e diz que é MIT. O texto da licença não acompanha o driver nem está aqui.
