@@ -210,6 +210,55 @@ impl App {
         });
     }
 }
+/// Vista em movimento. O zoom e a posição de verdade mudam na hora. Só o desenho
+/// chega depois, e o clique vale para o que está na tela.
+#[derive(Default)]
+pub(crate) struct Glide {
+    /// Projeto de `at`. Ao trocar, a vista não desliza.
+    owner: usize,
+    at: Option<(Vec2, f32)>,
+    pub fit: bool,
+    moving: bool,
+}
+impl Glide {
+    fn step(
+        &mut self,
+        ctx: &egui::Context,
+        owner: usize,
+        held: bool,
+        to: (Vec2, f32),
+    ) -> (Vec2, f32) {
+        let fit = std::mem::take(&mut self.fit);
+        let now = self
+            .at
+            .filter(|_| self.owner == owner && !held && crate::motion::on(ctx));
+        self.owner = owner;
+        let (pan, zoom) = now.unwrap_or(to);
+        // Rolar ou arrastar segue a mão. Mudar o zoom ou enquadrar desliza.
+        self.moving = now.is_some() && (self.moving || fit || zoom != to.1) && (pan, zoom) != to;
+        if !self.moving {
+            self.at = Some(to);
+            return to;
+        }
+        let time = ctx.input(|i| i.stable_dt).min(0.05);
+        let k = 1. - (-time / 0.045).exp();
+        let next = zoom * (to.1 / zoom).powf(k);
+        // Com o zoom mudando, a posição acompanha em linha reta e o ponto fixo não foge.
+        let span = to.1 - zoom;
+        let share = if span.abs() > 1e-4 {
+            (next - zoom) / span
+        } else {
+            k
+        };
+        let at = pan + (to.0 - pan) * share;
+        let near = (to.1 / next).ln().abs() < 0.002 && (to.0 - at).length() < 0.5;
+        let at = if near { to } else { (at, next) };
+        self.at = Some(at);
+        self.moving = !near;
+        ctx.request_repaint();
+        at
+    }
+}
 impl App {
     pub(crate) fn zoom_center(&mut self, factor: f32) {
         let next = (self.zoom * factor).clamp(0.15, 24.);
@@ -1617,8 +1666,14 @@ impl App {
             turn(vec2(w as f32, h as f32), turns).abs() * k,
             &mut self.pan,
         );
+        let held = self.gesture.is_some();
+        let owner = std::sync::Arc::as_ptr(&self.tab_token) as usize;
+        let (pan, zoom) = self
+            .glide
+            .step(ui.ctx(), owner, held, (self.pan, self.zoom));
+        let k = fit * zoom;
         let view = View {
-            origin: rect.center() + self.pan - turn(vec2(w as f32, h as f32), turns) * k / 2.,
+            origin: rect.center() + pan - turn(vec2(w as f32, h as f32), turns) * k / 2.,
             turns,
             k,
         };
@@ -2939,4 +2994,48 @@ fn picture(p: &egui::Painter, view: &View, s: &Shape, id: egui::TextureId, tint:
     }
     mesh.indices.extend([0, 1, 2, 0, 2, 3]);
     p.add(egui::Shape::mesh(mesh));
+}
+#[test]
+fn camera_glides_to_the_zoom_and_keeps_the_fixed_point() {
+    let ctx = egui::Context::default();
+    let mut now = 0.;
+    let mut glide = Glide::default();
+    let mut step = |glide: &mut Glide, owner, held, to| {
+        now += 1. / 60.;
+        let input = egui::RawInput {
+            time: Some(now),
+            ..Default::default()
+        };
+        let mut at = (Vec2::ZERO, 0.);
+        let _ = ctx.run(input, |ctx| at = glide.step(ctx, owner, held, to));
+        at
+    };
+    let start = (vec2(30., -12.), 1.);
+    crate::motion::apply(&ctx, true);
+    assert_eq!(step(&mut glide, 1, false, start), start);
+    // Zoom de 3 vezes com o ponto (90, 40) parado na tela.
+    let anchor = vec2(90., 40.);
+    let end = (anchor - (anchor - start.0) * 3., 3.);
+    let mut last = start.1;
+    for n in 0..60 {
+        let (pan, zoom) = step(&mut glide, 1, false, end);
+        assert!(zoom >= last && zoom <= 3.);
+        last = zoom;
+        let fixed = anchor - (anchor - start.0) * zoom;
+        assert!((pan - fixed).length() < 0.6, "{n}: {pan:?} {fixed:?}");
+        if n == 0 {
+            assert!(zoom < 2.);
+        }
+    }
+    assert_eq!(step(&mut glide, 1, false, end), end);
+    // Rolar segue a mão. Arrastar e trocar de aba também não esperam.
+    let rolled = (end.0 + vec2(0., 50.), 3.);
+    assert_eq!(step(&mut glide, 1, false, rolled), rolled);
+    assert_eq!(step(&mut glide, 1, true, start), start);
+    assert_eq!(step(&mut glide, 2, false, end), end);
+    glide.fit = true;
+    let home = (Vec2::ZERO, 1.);
+    assert_ne!(step(&mut glide, 2, false, home), home);
+    crate::motion::apply(&ctx, false);
+    assert_eq!(step(&mut glide, 2, false, home), home);
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Atalhos e menu do botão direito.
 use super::*;
+use crate::icons::Icon;
 use crate::object_ops::{OBJECT, ObjectOp};
 use egui::{Button, Key, Modifiers, Ui};
 
 #[derive(Clone, Copy)]
-enum Act {
+pub(crate) enum Act {
     Op(ObjectOp),
     Tool(crate::Tool),
     Panel(crate::Panel, Option<&'static str>),
@@ -34,6 +35,77 @@ const ALT_SHIFT: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
+/// Uma linha da busca.
+pub(crate) struct Entry {
+    pub name: &'static str,
+    pub group: &'static str,
+    pub keys: String,
+    pub icon: Option<Icon>,
+    pub enabled: bool,
+    pub act: Act,
+}
+type General = (&'static str, &'static str, Icon, Act);
+/// Comandos sem linha na tabela de atalhos, só para a busca.
+const GENERAL: &[General] = &[
+    ("Novo", "Ctrl+N", Icon::New, Run(App::new_design)),
+    ("Abrir", "Ctrl+O", Icon::Open, Run(|a| a.run(App::browse))),
+    (
+        "Salvar",
+        "Ctrl+S",
+        Icon::Save,
+        Run(|a| a.run(|a| a.save(output::PROJECT_EXT, false))),
+    ),
+    (
+        "Salvar como",
+        "Ctrl+Shift+S",
+        Icon::Save,
+        Run(|a| a.run(|a| a.save(output::PROJECT_EXT, true))),
+    ),
+    (
+        "Imprimir",
+        "Ctrl+P",
+        Icon::Print,
+        Run(|a| a.run(App::print_sheet)),
+    ),
+    (
+        "Selecionar tudo",
+        "Ctrl+A",
+        Icon::SelectAll,
+        Run(|a| a.command(5)),
+    ),
+    ("Agrupar", "Ctrl+G", Icon::Group, Run(|a| a.command(8))),
+    (
+        "Separar grupo",
+        "Ctrl+Shift+G",
+        Icon::Ungroup,
+        Run(|a| a.command(9)),
+    ),
+    ("Enquadrar a página", "0", Icon::Fit, Run(App::fit)),
+    (
+        "Remover fundo",
+        "",
+        Icon::Photo,
+        Run(App::open_background_remover),
+    ),
+    (
+        "Trocar tema claro e escuro",
+        "",
+        Icon::Theme,
+        Run(|a| a.desktop.dark = !a.desktop.dark),
+    ),
+    (
+        "Enviar para a máquina",
+        "Ctrl+I",
+        Icon::Cut,
+        Panel(crate::Panel::Cut, None),
+    ),
+    (
+        "Atalhos de teclado",
+        "",
+        Icon::Toolbox,
+        Run(|a| a.desktop.keys = true),
+    ),
+];
 type Row = (&'static str, Modifiers, Key, Act);
 /// Atalhos que não estão no tratamento geral de `ui.rs`.
 const SHORTCUTS: &[(&str, &[Row])] = &[
@@ -85,6 +157,7 @@ const SHORTCUTS: &[(&str, &[Row])] = &[
                 Op(ObjectOp::Release),
             ),
             ("Unir", CTRL_SHIFT, Key::W, Op(ObjectOp::Weld)),
+            ("Buscar função", CTRL_SHIFT, Key::K, Run(App::open_finder)),
             (
                 "Preferências",
                 CTRL,
@@ -360,7 +433,11 @@ impl App {
         else {
             return false;
         };
-        match *act {
+        self.perform(*act);
+        true
+    }
+    pub(crate) fn perform(&mut self, act: Act) {
+        match act {
             Op(op) => {
                 if self.object_enabled(op) {
                     self.run(|a| a.object(op));
@@ -371,7 +448,64 @@ impl App {
             Command(n) => self.command(n),
             Run(run) => run(self),
         }
-        true
+    }
+    /// Tudo o que a busca encontra.
+    pub(crate) fn catalog(&self) -> Vec<Entry> {
+        let mut out: Vec<Entry> = GENERAL
+            .iter()
+            .map(|&(name, keys, icon, act)| Entry {
+                name,
+                group: "Geral",
+                keys: keys.into(),
+                icon: Some(icon),
+                enabled: true,
+                act,
+            })
+            .collect();
+        out.extend(sections::SECTIONS.iter().map(|s| Entry {
+            name: s.name,
+            group: s.group,
+            keys: String::new(),
+            icon: Some(s.icon),
+            enabled: true,
+            act: Panel(s.panel, s.key),
+        }));
+        let tools = crate::shell::utilities::SECTIONS;
+        let own = |key| sections::SECTIONS.iter().any(|s| s.key == Some(key));
+        out.extend(tools.iter().filter(|t| !own(t.0)).map(|t| Entry {
+            name: t.0,
+            group: "Mais ferramentas",
+            keys: String::new(),
+            icon: Some(Icon::Toolbox),
+            enabled: true,
+            act: Panel(crate::Panel::Utility, Some(t.0)),
+        }));
+        for (group, items) in OBJECT {
+            out.extend(items.iter().map(|&(name, op)| Entry {
+                name,
+                group,
+                keys: shortcut_of(op),
+                icon: None,
+                enabled: self.object_enabled(op),
+                act: Op(op),
+            }));
+        }
+        for (group, rows) in SHORTCUTS {
+            for &(name, m, k, act) in *rows {
+                // As ações sobre peças e os painéis já entraram com o nome do menu.
+                if !matches!(act, Op(_) | Panel(..)) {
+                    out.push(Entry {
+                        name,
+                        group,
+                        keys: chord(m, k),
+                        icon: None,
+                        enabled: true,
+                        act,
+                    });
+                }
+            }
+        }
+        out
     }
 
     /// Escolhe a peça sob o cursor antes de abrir o menu.

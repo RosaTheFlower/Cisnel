@@ -192,7 +192,7 @@ impl App {
             if amount(ui, "Opacidade", &mut opacity, 0. ..=100., "%", 0) {
                 next.transparency = 100 - opacity.round() as u8;
             }
-            ui.checkbox(&mut next.cut, "Incluir a sombra no corte");
+            ui.check(&mut next.cut, "Incluir a sombra no corte");
             title(ui, "Cor da sombra");
             if let Some(Some(color)) = fill_panel::palette_grid(ui, Some(next.color)) {
                 next.color = color;

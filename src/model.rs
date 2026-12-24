@@ -923,13 +923,14 @@ impl Default for NestOptions {
 }
 impl NestOptions {
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
-        ui.checkbox(&mut self.contour, "Intertravar contornos");
+        use crate::ui::Check as _;
+        ui.check(&mut self.contour, "Intertravar contornos");
         ui.add_enabled_ui(self.contour, |ui| {
-            ui.checkbox(&mut self.holes, "Encaixar peças em furos");
+            ui.check(&mut self.holes, "Encaixar peças em furos");
         });
-        ui.checkbox(&mut self.grain, "Manter sentido da fibra");
+        ui.check(&mut self.grain, "Manter sentido da fibra");
         ui.add_enabled_ui(!self.grain, |ui| {
-            ui.checkbox(&mut self.align, "Alinhar peças inclinadas");
+            ui.check(&mut self.align, "Alinhar peças inclinadas");
             crate::shell::edit_sections::amount(
                 ui,
                 "Orientações",
@@ -939,8 +940,8 @@ impl NestOptions {
                 0,
             );
         });
-        ui.checkbox(&mut self.words, "Manter palavras inteiras");
-        ui.checkbox(&mut self.groups, "Manter grupos");
+        ui.check(&mut self.words, "Manter palavras inteiras");
+        ui.check(&mut self.groups, "Manter grupos");
     }
     fn angles(&self) -> impl Iterator<Item = f64> {
         let count = if self.grain { 2 } else { self.rotations.max(1) };

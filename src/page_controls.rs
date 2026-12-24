@@ -181,13 +181,11 @@ impl App {
             }
         });
         edited |= ui
-            .add_enabled(
-                cfg.mat != "no_mat",
-                egui::Checkbox::new(
-                    &mut self.settings.constrain_media,
-                    "Manter a folha dentro da base",
-                ),
-            )
+            .add_enabled_ui(cfg.mat != "no_mat", |ui| {
+                let keep = &mut self.settings.constrain_media;
+                ui.check(keep, "Manter a folha dentro da base")
+            })
+            .inner
             .changed();
         size = constrained_size(
             size,
@@ -241,8 +239,8 @@ impl App {
             fill_panel::color_button(ui, &mut self.desktop.paper).on_hover_text("Outra cor");
         });
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.desktop.border, "Limite de corte");
-            ui.checkbox(&mut self.grid, "Grade");
+            ui.check(&mut self.desktop.border, "Limite de corte");
+            ui.check(&mut self.grid, "Grade");
         });
     }
 }

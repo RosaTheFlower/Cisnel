@@ -12,6 +12,7 @@ mod data;
 mod data_dir;
 mod editing;
 mod embroidery;
+mod finder;
 mod font_maker;
 mod gems;
 mod home;
@@ -22,6 +23,7 @@ mod import;
 mod logo;
 mod media;
 mod model;
+mod motion;
 mod object_ops;
 mod output;
 mod plotter;
@@ -54,6 +56,7 @@ use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Vec2};
 use model::*;
 use std::{fs, path::PathBuf, sync::Arc};
+use ui::Check;
 
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Tool {
@@ -120,6 +123,9 @@ enum Gesture {
     Shadow(Pt),
 }
 struct App {
+    /// Vista mostrada, que alcança `zoom` e `pan` aos poucos.
+    glide: canvas::Glide,
+    finder: finder::Finder,
     settings: settings::Settings,
     pen: curves::Pen,
     text_style: typography::TextStyle,
@@ -223,6 +229,8 @@ impl Default for App {
             clipboard: vec![],
             fonts: Arc::new(import::fonts()),
             data_task: None,
+            glide: Default::default(),
+            finder: Default::default(),
             tab_token: Arc::default(),
             panel: Panel::Page,
             tool: Tool::Select,
@@ -459,7 +467,8 @@ impl App {
     }
     fn fit(&mut self) {
         self.zoom = 1.;
-        self.pan = Vec2::ZERO
+        self.pan = Vec2::ZERO;
+        self.glide.fit = true;
     }
     fn reset(&mut self, doc: Doc, path: Option<PathBuf>) {
         self.tab_token = Arc::default();

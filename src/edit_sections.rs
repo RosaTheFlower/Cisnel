@@ -3,6 +3,7 @@
 use super::*;
 use crate::editing::{self, SketchFill};
 use crate::icons::Icon;
+use crate::motion;
 use crate::object_ops::ObjectOp;
 use crate::sketch_fx::{self, Edge};
 use egui::emath::Numeric;
@@ -176,23 +177,8 @@ impl Step<'_> {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
             });
             let c = t(ui);
-            let edge = if res.hovered() {
-                c.primaria
-            } else {
-                c.borda_forte
-            };
-            ui.painter().rect(
-                r,
-                theme::RAIO,
-                if res.hovered() {
-                    c.tinta_ativa
-                } else {
-                    c.elevado
-                },
-                Stroke::new(1_f32, edge),
-                StrokeKind::Inside,
-            );
-            crate::icons::paint(ui.painter(), r.center(), 12., icon, c.tinta);
+            let ink = press_face(ui, &res, r, c.elevado, c.borda_forte);
+            crate::icons::paint(ui.painter(), r.center(), 12., icon, ink);
             #[cfg(test)]
             crate::ui::marca(ui, &format!("{} {tip}", self.label), r);
             if res.clicked() {
@@ -204,6 +190,24 @@ impl Step<'_> {
         crate::ui::marca(ui, &format!("{} campo", self.label), middle);
         field
     }
+}
+/// Fundo de botão que reage ao ponteiro e ao clique. Devolve a cor do desenho.
+fn press_face(ui: &Ui, res: &egui::Response, r: Rect, fill: Color32, edge: Color32) -> Color32 {
+    let c = t(ui);
+    let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered());
+    let down = motion::fade(
+        ui.ctx(),
+        res.id.with("aperto"),
+        res.is_pointer_button_down_on(),
+    );
+    ui.painter().rect(
+        r.shrink(down),
+        theme::RAIO,
+        fill.lerp_to_gamma(c.tinta_ativa, hot),
+        Stroke::new(1_f32, edge.lerp_to_gamma(c.primaria, hot)),
+        StrokeKind::Inside,
+    );
+    c.tinta
 }
 /// Nome de um controle, cortado com reticências quando falta espaço.
 fn caption(ui: &Ui, area: Rect, text: &str) {
@@ -349,15 +353,14 @@ pub(crate) fn amount<T: Numeric>(
     let c = t(ui);
     let t = (((value.to_f64() - lo) / (hi - lo)) as f32).clamp(0., 1.);
     let mark = pos2(left + (right - left) * t, y);
-    let tint = if track.hovered() || track.dragged() {
-        c.tinta
-    } else {
-        c.primaria
-    };
+    let held = track.hovered() || track.dragged();
+    let hot = motion::fade(ui.ctx(), track.id.with("ponteiro"), held);
     let p = ui.painter();
-    p.hline(left..=right, y, Stroke::new(4_f32, c.borda));
-    p.hline(left..=mark.x, y, Stroke::new(4_f32, c.primaria));
-    p.rect_filled(Rect::from_center_size(mark, vec2(6., 16.)), 1., tint);
+    let line = |to: f32| Rect::from_min_max(pos2(left - 2., y - 2.), pos2(to, y + 2.));
+    p.rect_filled(line(right + 2.), 2., c.borda);
+    p.rect_filled(line(mark.x), 2., c.primaria);
+    p.circle_filled(mark, 7. + 5. * hot, c.primaria.gamma_multiply(0.18 * hot));
+    p.circle(mark, 7., c.painel, Stroke::new(2.5_f32, c.primaria));
     changed
 }
 
@@ -391,23 +394,30 @@ fn segment(ui: &mut Ui, active: &mut usize, items: &[(Option<Icon>, &str)]) -> b
     );
     let icons = most + 28. <= cell.x;
     let old = *active;
-    for (i, ((icon, name), text)) in items.iter().zip(texts).enumerate() {
+    let place = |i: usize| {
         let at = area.min + vec2(2., 2.) + vec2((i % cols) as f32, (i / cols) as f32) * cell;
         let mut r = Rect::from_min_size(at, cell);
         if i + 1 == items.len() {
             // A última opção ocupa o que sobra da linha.
             r.max.x = area.right() - 2.;
         }
+        r
+    };
+    let id = ui.id().with((items[0].1, "marcador"));
+    let thumb = (old < items.len()).then(|| theme::thumb(ui, id, area, place(old)));
+    for (i, ((icon, name), text)) in items.iter().zip(texts).enumerate() {
+        let r = place(i);
         let res = ui.interact(r, ui.id().with((items[0].1, i)), Sense::click());
         let on = *active == i;
         res.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), on, *name)
         });
-        let ink = if on { c.sobre_primaria } else { c.tinta };
-        if on || res.hovered() {
-            let fill = if on { c.primaria } else { c.tinta_ativa };
-            ui.painter().rect_filled(r, theme::RAIO, fill);
+        let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered() && !on);
+        if hot > 0. {
+            let fill = c.tinta_ativa.gamma_multiply(hot);
+            ui.painter().rect_filled(r, theme::RAIO - 2, fill);
         }
+        let ink = theme::covered(ui, thumb, r);
         let icon = icon.filter(|_| icons);
         let lead = if icon.is_some() { 20. } else { 0. };
         let start = r.center().x - (text.size().x + lead) / 2.;
@@ -500,8 +510,30 @@ pub(crate) fn dropdown(ui: &mut Ui, name: &str, value: &str, options: impl FnOnc
 }
 /// Botão de texto com o tamanho pedido.
 pub(crate) fn push(ui: &mut Ui, label: &str, on: bool, size: Vec2) -> egui::Response {
-    let button = Button::new(RichText::new(label).size(12.5));
-    ui.add_enabled_ui(on, |ui| ui.add_sized(size, button)).inner
+    ui.add_enabled_ui(on, |ui| {
+        let ink = t(ui).tinta;
+        let text = |ui: &Ui, width: f32| {
+            let font = FontId::proportional(12.5);
+            let mut job = egui::text::LayoutJob::simple_singleline(label.into(), font, ink);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+            ui.painter().layout_job(job)
+        };
+        // Sem espaço o nome é cortado e aparece inteiro na dica.
+        let wide = text(ui, f32::INFINITY).size().x + 16.;
+        let size = vec2(size.x.max(wide.min(ui.available_width())), size.y);
+        let (r, res) = ui.allocate_exact_size(size, Sense::click());
+        res.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+        });
+        let c = t(ui);
+        let ink = press_face(ui, &res, r, c.elevado, c.borda_forte);
+        let text = text(ui, r.width() - 8.);
+        let cut = text.elided;
+        let at = r.center() - text.size() / 2.;
+        ui.painter().galley(at, text, ink);
+        if cut { res.on_hover_text(label) } else { res }
+    })
+    .inner
 }
 /// O mesmo, na largura toda.
 pub(crate) fn bar(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
@@ -547,8 +579,13 @@ pub(crate) fn tile(
             .rect(r, theme::RAIO, c.elevado, edge, StrokeKind::Inside);
     }
     let ink = theme::face(ui, r, active, res.hovered(), on && ui.is_enabled());
-    if active || (on && res.hovered()) {
-        let edge = Stroke::new(1_f32, c.primaria);
+    let lit = motion::fade(
+        ui.ctx(),
+        res.id.with("contorno"),
+        active || (on && res.hovered()),
+    );
+    if lit > 0. {
+        let edge = Stroke::new(1_f32, c.primaria.gamma_multiply(lit));
         ui.painter()
             .rect_stroke(r, theme::RAIO, edge, StrokeKind::Inside);
     }
@@ -800,7 +837,7 @@ impl App {
             {
                 self.resize(b, size);
             }
-            ui.checkbox(&mut self.ratio, "Manter a proporção");
+            ui.check(&mut self.ratio, "Manter a proporção");
             title(ui, "Tamanhos prontos");
             for row in [[25., 50., 75.], [125., 150., 200.]] {
                 ui.horizontal(|ui| {
@@ -1098,10 +1135,7 @@ impl App {
         if first.is_some() {
             ui.collapsing("Mais opções", |ui| {
                 let mut hide = first.is_some_and(|i| self.doc.shapes[i].no_print);
-                if ui
-                    .checkbox(&mut hide, "Ocultar em PDF, PNG e JPEG")
-                    .changed()
-                {
+                if ui.check(&mut hide, "Ocultar em PDF, PNG e JPEG").changed() {
                     self.change(|s| s.no_print = hide && s.raster.is_none());
                 }
                 for (v, label) in [
@@ -1281,7 +1315,7 @@ impl App {
         if amount(ui, "Entre letras", &mut letters, 80. ..=200., "%", 1) {
             s.tracking = letters - 100.;
         }
-        ui.checkbox(&mut s.kerning, "Ajuste fino entre letras")
+        ui.check(&mut s.kerning, "Ajuste fino entre letras")
             .on_hover_text("Aproxima pares como AV e To");
         ui.collapsing("Palavras e largura", |ui| {
             let s = &mut self.text_style;
@@ -1390,6 +1424,8 @@ impl App {
         let mut budget = 2;
         Frame::new()
             .stroke(Stroke::new(1_f32, t(ui).borda_forte))
+            .corner_radius(theme::RAIO)
+            .inner_margin(4)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.;
                 egui::ScrollArea::vertical()
@@ -1586,8 +1622,8 @@ impl App {
             }
         }
         title(ui, "Opções");
-        ui.checkbox(&mut self.edit.pick_groups, "Levar o grupo inteiro");
-        ui.checkbox(&mut self.edit.pick_media, "Só peças dentro da folha");
+        ui.check(&mut self.edit.pick_groups, "Levar o grupo inteiro");
+        ui.check(&mut self.edit.pick_media, "Só peças dentro da folha");
     }
 
     // ----- Combinar formas -----
@@ -1939,7 +1975,7 @@ impl App {
         let ready = self.vectors();
         let dots = self.edit.sketch == 1;
         if dots {
-            ui.checkbox(&mut self.edit.dots.edge, "Pontos na borda");
+            ui.check(&mut self.edit.dots.edge, "Pontos na borda");
             amount(
                 ui,
                 "Espaçamento",

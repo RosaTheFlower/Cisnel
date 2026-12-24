@@ -288,7 +288,7 @@ impl Session {
         });
     }
     fn switch(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.recipe.automatic, "Usar o recorte automático")
+        ui.check(&mut self.recipe.automatic, "Usar o recorte automático")
             .on_hover_text("Desligue para partir da foto inteira e tirar só o que você escolher.");
     }
     fn size_row(&mut self, ui: &mut Ui) {
@@ -330,7 +330,7 @@ impl Session {
             let tip = "Para a direita tira mais, para a esquerda preserva mais.";
             slider(ui, ("Força", tip), &mut percent, (-100. ..=100., "", 0));
             self.recipe.hints.strength = percent / 100.;
-            ui.checkbox(&mut self.recipe.hints.fine, "Cabelo e pelo")
+            ui.check(&mut self.recipe.hints.fine, "Cabelo e pelo")
                 .on_hover_text("Procura fios finos em uma faixa mais larga da beirada.");
             let marked = !self.recipe.hints.strokes.is_empty() || self.recipe.hints.area.is_some();
             let width = ui.available_width();
@@ -399,7 +399,7 @@ impl Session {
         let tip = "Transição entre o que sai e o que fica.";
         let value = &mut self.recipe.softness;
         slider(ui, ("Suavidade", tip), value, (0. ..=30., "", 1));
-        ui.checkbox(&mut self.recipe.linked, "Só áreas ligadas")
+        ui.check(&mut self.recipe.linked, "Só áreas ligadas")
             .on_hover_text("Tira só a região ligada ao ponto clicado. Desligue para tirar a cor da imagem inteira.");
         self.switch(ui);
     }
@@ -416,7 +416,7 @@ impl Session {
         let tip = "Quanto a cor pode variar dentro da região. Vale para o próximo clique.";
         let value = &mut self.wand.tolerance;
         slider(ui, ("Tolerância", tip), value, (0. ..=60., "", 1));
-        ui.checkbox(&mut self.wand.linked, "Só áreas ligadas")
+        ui.check(&mut self.wand.linked, "Só áreas ligadas")
             .on_hover_text("Desligue para pegar a mesma cor na imagem inteira.");
         self.switch(ui);
         note(ui, "Cada clique soma ao recorte.");
@@ -491,7 +491,7 @@ impl Session {
         ui.horizontal(|ui| {
             let mut on = r.fill.is_some();
             if ui
-                .checkbox(&mut on, "Pôr uma cor no fundo")
+                .check(&mut on, "Pôr uma cor no fundo")
                 .on_hover_text("Troca o fundo por uma cor lisa em vez de deixar transparente.")
                 .changed()
             {
@@ -507,10 +507,10 @@ impl Session {
         let tip = "Distância entre a figura e o corte. Negativo corta por dentro.";
         let row = ui.scope(|ui| amount(ui, "Distância", &mut self.offset, -20.0..=50., "mm", 2));
         row.response.on_hover_text(tip);
-        ui.checkbox(&mut self.outer, "Sem furos")
+        ui.check(&mut self.outer, "Sem furos")
             .on_hover_text("Corta só por fora e ignora os vãos internos.");
         if self.target.is_some() {
-            ui.checkbox(&mut self.with_cut, "Tirar o fundo junto")
+            ui.check(&mut self.with_cut, "Tirar o fundo junto")
                 .on_hover_text("Também troca a imagem pela versão sem fundo.");
         }
         let (width, ready) = (ui.available_width(), self.ready());

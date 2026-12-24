@@ -375,7 +375,7 @@ impl Layout {
     ) -> Option<TileAction> {
         let before = (*tile, *overlap);
         let ratio = tile[0] / tile[1];
-        ui.checkbox(&mut self.lock, "Manter proporção");
+        ui.check(&mut self.lock, "Manter proporção");
         ui.horizontal(|ui| {
             crate::ui::num(ui, "L", &mut tile[0], 10., 3000.);
             crate::ui::num(ui, "A", &mut tile[1], 10., 3000.);
@@ -390,7 +390,7 @@ impl Layout {
         }
         crate::ui::num(ui, "Sobreposição", overlap, 0., 100.);
         let mut marked = self.registration.is_some();
-        ui.checkbox(&mut marked, "Marcas de registro por painel");
+        ui.check(&mut marked, "Marcas de registro por painel");
         let registration = marked.then_some(Registration {
             four: self.four,
             ..doc.registration_settings
@@ -410,7 +410,7 @@ impl Layout {
         }
         let layout = self;
         let regular_changed = ui
-            .checkbox(&mut layout.regular, "Grade regular")
+            .check(&mut layout.regular, "Grade regular")
             .on_hover_text(
                 "Distribuir o espaço em painéis de dimensões iguais, respeitando a sobreposição.",
             )
@@ -443,9 +443,9 @@ impl Layout {
         if layout.manual.is_some() {
             layout.manual = Some(edges.clone());
         }
-        ui.checkbox(&mut layout.all_panels, "Incluir todos os painéis")
+        ui.check(&mut layout.all_panels, "Incluir todos os painéis")
             .on_hover_text("Desmarque para recuperar a seleção anterior. Editar a seleção inicia uma nova a partir de todos os painéis.");
-        ui.checkbox(&mut layout.dimensions, "Mostrar dimensões");
+        ui.check(&mut layout.dimensions, "Mostrar dimensões");
         crate::shell::edit_sections::amount(
             ui,
             "Separação na tela",
@@ -594,15 +594,15 @@ impl Layout {
             ));
         });
         layout.order.controls(ui);
-        ui.checkbox(
+        ui.check(
             &mut layout.include_map,
             "Mapa de montagem e ordem de produção no ZIP",
         );
         ui.label("Além do SVG, incluir por painel");
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut layout.include_pdf, "PDF");
-            ui.checkbox(&mut layout.include_png, "PNG");
-            ui.checkbox(&mut layout.include_project, "RUSTCUT");
+            ui.check(&mut layout.include_pdf, "PDF");
+            ui.check(&mut layout.include_png, "PNG");
+            ui.check(&mut layout.include_project, "RUSTCUT");
         });
         if layout.include_png {
             ui.add(

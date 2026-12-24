@@ -1515,7 +1515,7 @@ impl App {
     }
     pub fn send_options(&mut self, ui: &mut egui::Ui) {
         if ui
-            .checkbox(&mut self.fleet.selection_only, "Cortar somente a seleção")
+            .check(&mut self.fleet.selection_only, "Cortar somente a seleção")
             .changed()
         {
             self.fleet.preview_step = 0;
@@ -1572,7 +1572,7 @@ impl App {
                 }
             });
         });
-        ui.checkbox(
+        ui.check(
             &mut self.fleet.setup.mirror_x,
             "Espelhar saída horizontalmente",
         );
@@ -1726,13 +1726,13 @@ impl App {
         });
         if cfg.action == Action::Cut
             && ui
-                .checkbox(&mut cfg.auto, "Lâmina automática (AutoBlade)")
+                .check(&mut cfg.auto, "Lâmina automática (AutoBlade)")
                 .changed()
             && cfg.auto
         {
             cfg.knife = Knife::Standard;
         }
-        ui.checkbox(&mut cfg.corners, "Levantar nos cantos");
+        ui.check(&mut cfg.corners, "Levantar nos cantos");
         holder_profile::editor(ui, cfg, &self.doc);
         ui.collapsing("Ferramenta e avanço", |ui| {
             let f = &mut cfg.finishing;
@@ -1744,8 +1744,8 @@ impl App {
                 crate::ui::num(ui, "Início (mm)", &mut f.overcut[0], 0., 2.);
                 crate::ui::num(ui, "Fim (mm)", &mut f.overcut[1], 0., 2.);
             }
-            ui.checkbox(&mut f.track, "Reforçar tração");
-            ui.checkbox(&mut f.feed, "Avançar material após corte");
+            ui.check(&mut f.track, "Reforçar tração");
+            ui.check(&mut f.feed, "Avançar material após corte");
             if f.feed {
                 crate::ui::num(ui, "Margem (mm)", &mut f.feed_margin, 0., 100.);
             }
@@ -1753,15 +1753,15 @@ impl App {
         if cfg.action == Action::Score {
             note(ui, "Use a ferramenta de vinco e ajuste a força na ficha.")
         }
-        if ui.checkbox(&mut cfg.deduplicate_cuts, "Evitar cortes coincidentes")
+        if ui.check(&mut cfg.deduplicate_cuts, "Evitar cortes coincidentes")
             .on_hover_text("Mantém o primeiro caminho com os mesmos vértices, inclusive em sentido inverso ou com outro início no contorno fechado. Aplica-se por etapa e suporte. Preserva as passadas, o desenho e o vinco.")
             .changed()
         {
             self.fleet.preview_step = 0;
         }
-        ui.checkbox(&mut cfg.inner_first, "Priorizar cortes internos")
+        ui.check(&mut cfg.inner_first, "Priorizar cortes internos")
             .on_hover_text("Em cada etapa de corte, prioriza caminhos contidos em contornos fechados, mesmo entre camadas. Mantém a ordem das etapas.");
-        ui.checkbox(&mut cfg.optimize_travel, "Reduzir deslocamentos entre caminhos")
+        ui.check(&mut cfg.optimize_travel, "Reduzir deslocamentos entre caminhos")
             .on_hover_text("Reordena caminhos na mesma etapa quando reduz o percurso em vazio. Preserva o sentido e a prioridade dos cortes internos.");
         heading(ui, "Etapas da folha");
         note(
@@ -1821,10 +1821,7 @@ impl App {
             ui.push_id(("stage", i), |ui| {
                 let mut active = !stage.disabled;
                 ui.horizontal(|ui| {
-                    if ui
-                        .checkbox(&mut active, format!("Etapa {}", i + 1))
-                        .changed()
-                    {
+                    if ui.check(&mut active, format!("Etapa {}", i + 1)).changed() {
                         stage.disabled = !active;
                     }
                     if let Some(c) = stage.color {
@@ -1832,7 +1829,7 @@ impl App {
                     }
                 });
                 if i > 0 {
-                    ui.checkbox(
+                    ui.check(
                         &mut stage.pause_before,
                         "Pausar antes para troca de ferramenta ou material",
                     );
@@ -1854,7 +1851,7 @@ impl App {
                     amount(ui, "Passadas", &mut stage.passes, 1. ..=10., "", 0);
                     if stage.action == Action::Cut
                         && ui
-                            .checkbox(&mut stage.auto, "Lâmina automática (AutoBlade)")
+                            .check(&mut stage.auto, "Lâmina automática (AutoBlade)")
                             .changed()
                         && stage.auto
                     {

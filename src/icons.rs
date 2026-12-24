@@ -21,6 +21,7 @@ pub(crate) enum Icon {
     ByColor,
     Fit,
     ZoomArea,
+    Search,
     ZoomDrag,
     Pan,
     Settings,
@@ -411,6 +412,10 @@ pub(crate) fn paint(p: &Painter, center: Pos2, size: f32, icon: Icon, ink: Color
             i.line(&[(8.5, 17.), (3., 17.), (3., 3.), (20., 3.), (20., 7.5)]);
             i.circle((14.8, 14.), 4.4);
             i.line(&[(18.1, 17.3), (21.5, 20.7)]);
+        }
+        Icon::Search => {
+            i.circle((10.5, 10.5), 6.5);
+            i.line(&[(15.3, 15.3), (20.5, 20.5)]);
         }
         Icon::ZoomDrag => {
             i.circle((9., 9.5), 6.);
@@ -1250,7 +1255,7 @@ mod tests {
     const ALL: &[Icon] = &[
         Icon::New, Icon::Open, Icon::Save, Icon::Print, Icon::Cut, Icon::Copy, Icon::Paste,
         Icon::Undo, Icon::Redo, Icon::SelectAll, Icon::Deselect, Icon::ByColor, Icon::Fit,
-        Icon::ZoomArea, Icon::ZoomDrag, Icon::Pan, Icon::Settings, Icon::Theme, Icon::Plus,
+        Icon::ZoomArea, Icon::Search, Icon::ZoomDrag, Icon::Pan, Icon::Settings, Icon::Theme, Icon::Plus,
         Icon::Minus,
         Icon::Close, Icon::Down, Icon::Right, Icon::Float, Icon::Dock, Icon::Lock, Icon::Unlock, Icon::Group, Icon::Ungroup, Icon::Front, Icon::Back,
         Icon::Duplicate, Icon::Union, Icon::Flip, Icon::Delete, Icon::Select, Icon::Lasso,

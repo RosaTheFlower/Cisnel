@@ -361,15 +361,15 @@ impl App {
             for state in [&mut looks.inactive, &mut looks.hovered, &mut looks.active] {
                 state.bg_stroke = line;
             }
-            ui.checkbox(&mut self.grid, "Grade");
-            ui.checkbox(&mut self.desktop.isometric, "Grade isométrica");
-            ui.checkbox(&mut self.snap, "Prender à grade");
-            ui.checkbox(&mut self.desktop.smart, "Alinhar às outras peças")
+            ui.check(&mut self.grid, "Grade");
+            ui.check(&mut self.desktop.isometric, "Grade isométrica");
+            ui.check(&mut self.snap, "Prender à grade");
+            ui.check(&mut self.desktop.smart, "Alinhar às outras peças")
                 .on_hover_text("Segure Alt ao mover para ignorar o encaixe.");
-            ui.checkbox(&mut self.desktop.rulers, "Réguas");
-            ui.checkbox(&mut self.desktop.crosshair, "Linhas do cursor");
-            ui.checkbox(&mut self.desktop.border, "Limite de corte");
-            ui.checkbox(&mut self.desktop.print_border, "Limite da impressora");
+            ui.check(&mut self.desktop.rulers, "Réguas");
+            ui.check(&mut self.desktop.crosshair, "Linhas do cursor");
+            ui.check(&mut self.desktop.border, "Limite de corte");
+            ui.check(&mut self.desktop.print_border, "Limite da impressora");
         });
         ui.separator();
         for (label, keys, panel) in [
@@ -540,8 +540,9 @@ impl App {
             self.media_workspace(ctx);
             return;
         }
-        let open = self.desktop.inspector && self.panel != Panel::Cut;
-        let beside = open && self.inspector_beside(ctx);
+        let shown = self.inspector_open(ctx);
+        let open = shown > 0. && self.panel != Panel::Cut;
+        let beside = open && self.inspector_beside(ctx, shown);
         let mut panel_bounds = ctx.available_rect();
         if self.settings.inspector_loose {
             panel_bounds.max -= Vec2::splat(crate::canvas::SCROLL_WIDTH);
@@ -550,12 +551,12 @@ impl App {
             .frame(Frame::new().fill(c.area))
             .show(ctx, |ui| self.canvas(ui));
         if open && !beside {
-            self.inspector(ctx, panel_bounds);
+            self.inspector(ctx, panel_bounds, shown);
         }
     }
     fn page_setup(&mut self, ui: &mut Ui) {
         if self.panel == Panel::Grid {
-            ui.checkbox(&mut self.desktop.print_border, "Margem da impressora");
+            ui.check(&mut self.desktop.print_border, "Margem da impressora");
             edit_sections::entry(
                 ui,
                 "Largura da margem",
@@ -564,12 +565,12 @@ impl App {
                 "mm",
                 2,
             );
-            ui.checkbox(&mut self.desktop.border, "Limite de corte");
+            ui.check(&mut self.desktop.border, "Limite de corte");
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.grid, "Grade");
-                ui.checkbox(&mut self.snap, "Prender à grade");
+                ui.check(&mut self.grid, "Grade");
+                ui.check(&mut self.snap, "Prender à grade");
             });
-            ui.checkbox(&mut self.desktop.smart, "Encaixe entre peças");
+            ui.check(&mut self.desktop.smart, "Encaixe entre peças");
             ui.add_enabled_ui(self.desktop.smart, |ui| {
                 edit_sections::amount(
                     ui,
@@ -580,8 +581,8 @@ impl App {
                     2,
                 );
             });
-            ui.checkbox(&mut self.desktop.rulers, "Mostrar réguas");
-            ui.checkbox(&mut self.desktop.crosshair, "Mostrar mira");
+            ui.check(&mut self.desktop.rulers, "Mostrar réguas");
+            ui.check(&mut self.desktop.crosshair, "Mostrar mira");
             ui.collapsing("Ajustes da grade", |ui| {
                 edit_sections::choice(
                     ui,
@@ -607,11 +608,11 @@ impl App {
             let mut guides = self.doc.guides.clone();
             let mut visible = !guides.hidden;
             let mut snap = !guides.ignore;
-            ui.checkbox(&mut visible, "Mostrar guias");
-            ui.checkbox(&mut snap, "Prender às guias");
+            ui.check(&mut visible, "Mostrar guias");
+            ui.check(&mut snap, "Prender às guias");
             guides.hidden = !visible;
             guides.ignore = !snap;
-            ui.checkbox(&mut guides.locked, "Bloquear guias");
+            ui.check(&mut guides.locked, "Bloquear guias");
             note(
                 ui,
                 "Arraste da régua superior ou direita. Devolva à régua para excluir. Alt ignora o ajuste.",
@@ -665,7 +666,7 @@ impl App {
         }
         if self.panel == Panel::Marks {
             let mut marks = self.doc.marks;
-            if ui.checkbox(&mut marks, "Marcas de registro").changed() {
+            if ui.check(&mut marks, "Marcas de registro").changed() {
                 self.checkpoint();
                 if marks {
                     self.doc.registration_settings.four =
@@ -750,7 +751,7 @@ impl App {
             let mut bleed = self.doc.bleed;
             let mut on = bleed.is_some();
             if ui
-                .checkbox(&mut on, "Sangria na impressão")
+                .check(&mut on, "Sangria na impressão")
                 .on_hover_text("Alarga os preenchimentos só na impressão. O corte não muda.")
                 .changed()
             {

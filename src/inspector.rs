@@ -3,6 +3,7 @@
 //! Abrir, fechar ou mover nunca muda o zoom nem a posição guardados.
 use super::*;
 use crate::icons::{self, Icon};
+use crate::motion;
 use crate::sections::Section;
 use crate::theme::RAIO_JANELA;
 use egui::{Align2, CursorIcon, FontId, Id, Rect, Sense, UiBuilder, pos2};
@@ -103,24 +104,33 @@ pub(crate) fn panel_face(
         ink,
     );
     let look = |res: &egui::Response| if res.hovered() { c.primaria } else { ink };
-    let arrow = if collapsed { Icon::Right } else { Icon::Down };
-    icons::paint(p, fold.center(), 12., arrow, look(&toggle));
+    let turn = motion::fade(ui.ctx(), id.with("seta"), !collapsed);
+    theme::arrow(p, fold.center(), turn, look(&toggle));
     icons::paint(p, close.center(), 14., Icon::Close, look(&dismiss));
     [drag, toggle, dismiss]
 }
 
 impl App {
-    pub(super) fn inspector(&mut self, ctx: &egui::Context, area: Rect) {
+    /// Quanto do inspetor está à vista, de 0 a 1.
+    pub(super) fn inspector_open(&self, ctx: &egui::Context) -> f32 {
+        let on = self.desktop.inspector && self.section().is_some();
+        motion::open(ctx, Id::new("inspetor à vista"), on)
+    }
+    pub(super) fn inspector(&mut self, ctx: &egui::Context, area: Rect, shown: f32) {
         let Some(open) = self.section() else {
             return;
         };
         if self.settings.inspector_loose {
-            return self.inspector_window(ctx, area, open);
+            if self.desktop.inspector {
+                self.inspector_window(ctx, area, open);
+            }
+            return;
         }
         // Estreita: o inspetor passa por cima do desenho, colado ao índice.
         let width = self.inspector_width();
         let size = vec2(width.min(area.width()), area.height());
-        let panel = Rect::from_min_size(pos2(area.right() - size.x, area.top()), size);
+        let left = area.right() - size.x * shown;
+        let panel = Rect::from_min_size(pos2(left, area.top()), size);
         egui::Area::new(Id::new("inspetor por cima"))
             .fixed_pos(panel.min)
             .default_size(size)
@@ -129,6 +139,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_min_size(size);
                 ui.set_max_size(size);
+                ui.set_clip_rect(area);
                 let c = t(ui);
                 let shadow = ui.visuals().popup_shadow;
                 ui.painter().add(shadow.as_shape(panel, 0));
@@ -148,7 +159,7 @@ impl App {
         }
     }
     /// Acoplado em janela larga: o desenho encolhe ao lado dele.
-    pub(super) fn inspector_beside(&mut self, ctx: &egui::Context) -> bool {
+    pub(super) fn inspector_beside(&mut self, ctx: &egui::Context, k: f32) -> bool {
         let wide = ctx.screen_rect().width() >= 1000.;
         let Some(open) = self
             .section()
@@ -157,15 +168,32 @@ impl App {
             return false;
         };
         let width = self.inspector_width();
+        let frame = Frame::new().fill(theme::of(ctx).painel);
+        // O conteúdo tem endereço próprio, para guardar a rolagem ao abrir e fechar.
+        let inside = |ui: &mut Ui| {
+            let whole = ui.max_rect();
+            let wide = if k < 1. { width } else { whole.width() };
+            let place = Rect::from_min_size(whole.min, vec2(wide, whole.height()));
+            let builder = UiBuilder::new().max_rect(place).layer_id(ui.layer_id());
+            let mut body = Ui::new(ctx.clone(), Id::new("conteúdo do inspetor"), builder);
+            body.set_clip_rect(whole.intersect(ui.clip_rect()));
+            self.docked(&mut body, open);
+            ui.set_min_size(whole.size());
+        };
+        if k < 1. {
+            egui::SidePanel::right("inspetor em movimento")
+                .exact_width((width * k).max(1.))
+                .resizable(false)
+                .frame(frame)
+                .show(ctx, inside);
+            return true;
+        }
         let shown = egui::SidePanel::right(BESIDE)
             .default_width(width)
             .width_range(LEAST..=MOST)
             .resizable(true)
-            .frame(Frame::new().fill(theme::of(ctx).painel))
-            .show(ctx, |ui| {
-                ui.set_min_width(ui.available_width());
-                self.docked(ui, open);
-            });
+            .frame(frame)
+            .show(ctx, inside);
         let now = shown.response.rect.width().round();
         if (now - width).abs() >= 1. {
             self.settings.inspector_width = Some(now);
@@ -226,7 +254,7 @@ impl App {
                     let on = s.id == open.id;
                     let expanded = on && !hidden;
                     let (r, res) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click());
+                        ui.allocate_exact_size(vec2(ui.available_width(), 33.), Sense::click());
                     res.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::WidgetType::CollapsingHeader,
@@ -235,18 +263,17 @@ impl App {
                             s.name,
                         )
                     });
-                    let hot = res.hovered();
+                    let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered());
+                    let turn = motion::open(ui.ctx(), res.id.with("seta"), expanded);
                     let p = ui.painter();
-                    p.rect_filled(r, 0., if hot { c.tinta_ativa } else { c.elevado });
-                    let line = Stroke::new(1_f32, c.borda);
-                    p.hline(r.x_range(), r.top(), line);
-                    p.hline(r.x_range(), r.bottom(), line);
+                    let face = r.shrink2(vec2(6., 1.5));
+                    let fill = c.elevado.lerp_to_gamma(c.tinta_ativa, hot.max(turn * 0.6));
+                    p.rect_filled(face, theme::RAIO, fill);
                     let ink = if on { c.primaria } else { c.tinta };
-                    let arrow = if expanded { Icon::Down } else { Icon::Right };
-                    icons::paint(p, r.left_center() + vec2(15., 0.), 12., arrow, c.apoio);
-                    icons::paint(p, r.left_center() + vec2(36., 0.), 16., s.icon, ink);
+                    theme::arrow(p, r.left_center() + vec2(18., 0.), turn, c.apoio);
+                    icons::paint(p, r.left_center() + vec2(37., 0.), 16., s.icon, ink);
                     p.text(
-                        r.left_center() + vec2(52., 0.),
+                        r.left_center() + vec2(53., 0.),
                         Align2::LEFT_CENTER,
                         s.name,
                         FontId::proportional(13.),
@@ -264,13 +291,13 @@ impl App {
                             next = Some(s);
                         }
                     }
-                    if expanded {
+                    motion::reveal(ui, s.id, expanded, |ui| {
                         Frame::new().inner_margin(12).show(ui, |ui| {
                             chrome(ui);
                             ui.set_width(ui.available_width());
                             ui.push_id(s.id, |ui| self.inspector_body(ui));
                         });
-                    }
+                    });
                 }
             });
         if let Some(s) = next {
@@ -693,4 +720,43 @@ mod inspector_input {
             assert!(app.undo.is_empty());
         }
     }
+}
+#[test]
+fn inspector_slides_and_the_drawing_follows() {
+    use crate::ui::marcado;
+    let mut app = App::default();
+    app.new_design();
+    app.desktop.inspector = false;
+    let ctx = egui::Context::default();
+    crate::ui::style(&ctx);
+    motion::apply(&ctx, true);
+    let camera = (app.pan, app.zoom);
+    let mut now = 0.;
+    let mut frame = |app: &mut App| {
+        now += 1. / 60.;
+        let input = egui::RawInput {
+            time: Some(now),
+            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(1366., 768.))),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.render(ctx));
+        marcado(&ctx, "área").unwrap().width()
+    };
+    let mut wide = 0.;
+    for _ in 0..5 {
+        wide = frame(&mut app);
+    }
+    let mut widths = vec![];
+    for on in [true, false] {
+        app.desktop.inspector = on;
+        let run: Vec<_> = (0..30).map(|_| frame(&mut app)).collect();
+        // Vai em um sentido só, com quadros no meio do caminho.
+        let order = |p: &[f32]| if on { p[0] >= p[1] } else { p[0] <= p[1] };
+        assert!(run.windows(2).all(order), "{run:?}");
+        let middle = |w: &&f32| **w < wide - 5. && **w > wide - WIDTH + 5.;
+        assert!(run.iter().filter(middle).count() >= 3, "{run:?}");
+        widths.push(run[29].round());
+    }
+    assert_eq!(widths, [(wide - WIDTH).round(), wide.round()]);
+    assert_eq!((app.pan, app.zoom), camera);
 }

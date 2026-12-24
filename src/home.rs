@@ -156,29 +156,13 @@ fn model_icon(p: &egui::Painter, center: Pos2, key: &str) {
     }
 }
 
-/// Fundo de um cartão com o canto de cima cortado.
+/// Cartão clicável.
 fn card(ui: &mut Ui, size: egui::Vec2, name: &str) -> egui::Response {
-    const CUT: f32 = 12.;
     let (r, res) = ui.allocate_exact_size(size, Sense::click());
     res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
-    let c = t(ui);
-    let (width, edge, fill) = if res.hovered() || res.has_focus() {
-        (2_f32, c.primaria, c.tinta_ativa)
-    } else {
-        (1., c.borda, c.elevado)
-    };
-    let r = r.shrink(width / 2.);
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![
-            r.left_top(),
-            r.right_top() - vec2(CUT, 0.),
-            r.right_top() + vec2(0., CUT),
-            r.right_bottom(),
-            r.left_bottom(),
-        ],
-        fill,
-        Stroke::new(width, edge),
-    ));
+    let on = res.hovered() || res.has_focus();
+    let hot = crate::motion::fade(ui.ctx(), res.id.with("ponteiro"), on);
+    theme::lifted(ui, r, hot);
     res
 }
 /// Texto de uma linha, cortado com reticências na largura dada.
@@ -320,6 +304,7 @@ impl App {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(c.painel))
             .show(ctx, |ui| {
+                crate::motion::appear(ui);
                 egui::ScrollArea::vertical()
                     .id_salt("inicio")
                     .auto_shrink([false, false])

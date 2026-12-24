@@ -68,7 +68,7 @@ impl App {
         let id = ui.make_persistent_id("copias");
         let (mut total, mut mirror) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((1_usize, false));
         entry(ui, "Cópias", &mut total, 1.0..=100., "", 0);
-        ui.checkbox(&mut mirror, "Espelhar cada cópia");
+        ui.check(&mut mirror, "Espelhar cada cópia");
         ui.horizontal(|ui| {
             let size = share(ui, 4, 34.);
             for (axis, sign, icon, side) in [
@@ -528,6 +528,7 @@ impl eframe::App for App {
                 self.confirm_exit = true
             }
         }
+        motion::apply(ctx, self.settings.animated());
         self.render(ctx);
         self.autosave_preferences(ctx);
         self.tick_recovery(ctx);
@@ -544,7 +545,7 @@ impl App {
             self.message = line.clone();
             self.jobs_log.push(line);
         }
-        if !self.background_open() {
+        if !self.background_open() && !self.finder.open {
             self.shortcuts(ctx);
         }
         for f in self.background_drop(ctx) {
@@ -559,6 +560,7 @@ impl App {
                 }
             }
         }
+        motion::screen(ctx, (self.desktop.home, self.workspace.library));
         self.top(ctx);
         if self.desktop.home {
             self.welcome(ctx)
@@ -571,6 +573,8 @@ impl App {
         self.background_window(ctx);
         self.data_progress(ctx);
         self.display_error(ctx);
+        self.finder_window(ctx);
+        drop_hint(ctx);
         theme::focus_ring(ctx);
     }
     fn display_error(&mut self, ctx: &egui::Context) {
@@ -588,6 +592,26 @@ impl App {
                 });
         }
     }
+}
+/// Aviso enquanto um arquivo está sobre a janela.
+fn drop_hint(ctx: &egui::Context) {
+    let over = ctx.input(|i| i.raw.hovered_files.len());
+    let k = motion::fade(ctx, egui::Id::new("soltar arquivo"), over > 0);
+    if k <= 0. {
+        return;
+    }
+    let c = theme::of(ctx);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("soltar arquivo"));
+    let mut p = ctx.layer_painter(layer);
+    p.set_opacity(k);
+    let r = ctx.screen_rect().shrink(14.);
+    let edge = egui::Stroke::new(3_f32, c.primaria);
+    let fill = c.tinta_ativa.gamma_multiply(0.55);
+    p.rect(r, 18, fill, edge, egui::StrokeKind::Inside);
+    let text = p.layout_no_wrap("Solte para abrir".into(), theme::titulo(20.), c.primaria);
+    let tag = egui::Rect::from_center_size(r.center(), text.size() + egui::vec2(44., 24.));
+    p.rect_filled(tag, 14, c.painel);
+    p.galley(tag.center() - text.size() / 2., text, c.primaria);
 }
 #[cfg(feature = "ui-preview")]
 impl App {

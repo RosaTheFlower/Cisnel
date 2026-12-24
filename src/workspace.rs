@@ -676,6 +676,7 @@ impl App {
             self.run(|a| a.workspace.list(path));
         }
         egui::CentralPanel::default().frame(Frame::new().fill(theme::of(ctx).janela).inner_margin(10)).show(ctx,|ui|{
+ crate::motion::appear(ui);
  ui.horizontal_wrapped(|ui|{
  for (on,icon,tip) in [(false,crate::icons::Icon::Tiles,"Ícones"),(true,crate::icons::Icon::List,"Lista")]{
  if icon_tile(ui,icon,tip,true,self.workspace.list_view==on,vec2(30.,28.)){self.workspace.list_view=on;}
@@ -793,9 +794,8 @@ impl App {
  let (rect,click)=ui.allocate_exact_size(vec2(side,side-4.),egui::Sense::click());
  let paint=ui.painter();
  let c=theme::t(ui);
- paint.rect_filled(rect,theme::RAIO,c.elevado);
- let (width,line)=if file.marked || click.hovered(){(2_f32,c.primaria)}else{(1_f32,c.borda)};
- paint.rect_stroke(rect,theme::RAIO,egui::Stroke::new(width,line),egui::StrokeKind::Inside);
+ let hot=crate::motion::fade(ui.ctx(),click.id.with("ponteiro"),file.marked || click.hovered());
+ theme::lifted(ui,rect,hot);
  let center=rect.center()-vec2(0.,15.);
  if let Some(tex)=&file.preview{
  let size=tex.size_vec2();
@@ -908,7 +908,7 @@ fn asset_menu(
         }
     });
     let mut favorite = settings.favorites.contains(path);
-    if ui.checkbox(&mut favorite, "Favorito").changed() {
+    if ui.check(&mut favorite, "Favorito").changed() {
         if favorite {
             settings.favorites.insert(path.to_owned());
         } else {
@@ -1190,7 +1190,7 @@ impl Workspace {
                 ui.separator();
                 for (key, tag) in options {
                     let mut checked = selected.contains(&key);
-                    if ui.checkbox(&mut checked, tag).changed() {
+                    if ui.check(&mut checked, tag).changed() {
                         if checked {
                             selected.insert(key);
                         } else {

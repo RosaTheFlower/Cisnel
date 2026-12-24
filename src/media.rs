@@ -294,8 +294,8 @@ impl App {
             num(ui, "Espaço X (mm)", &mut o.gap, 0., 500.);
             num(ui, "Espaço Y (mm)", &mut o.gap_y, 0., 500.);
         }
-        ui.checkbox(&mut o.selection, "Somente seleção");
-        ui.checkbox(&mut o.inside, "Só peças dentro da folha");
+        ui.check(&mut o.selection, "Somente seleção");
+        ui.check(&mut o.inside, "Só peças dentro da folha");
         heading(ui, "Repetir em grade");
         entry(ui, "Colunas", &mut o.cols, 1. ..=100., "", 0);
         entry(ui, "Linhas", &mut o.rows, 1. ..=100., "", 0);
@@ -322,7 +322,7 @@ impl App {
                 }
             });
         }
-        ui.checkbox(&mut o.pack, "Encaixar peças");
+        ui.check(&mut o.pack, "Encaixar peças");
         if o.pack {
             o.nest.ui(ui);
             note(
@@ -331,11 +331,11 @@ impl App {
             );
         }
         ui.collapsing("Depilação automática", |ui| {
-            ui.checkbox(&mut o.border, "Borda de depilação");
+            ui.check(&mut o.border, "Borda de depilação");
             num(ui, "Margem da borda (mm)", &mut o.weed, 0.1, 100.);
-            ui.checkbox(&mut o.horizontal, "Linhas horizontais");
-            ui.checkbox(&mut o.vertical, "Linhas verticais");
-            ui.checkbox(&mut o.local_cuts, "Divisões internas entre letras e peças");
+            ui.check(&mut o.horizontal, "Linhas horizontais");
+            ui.check(&mut o.vertical, "Linhas verticais");
+            ui.check(&mut o.local_cuts, "Divisões internas entre letras e peças");
             note(
                 ui,
                 "Ative as duas direções para separar fileiras com espaçamentos diferentes.",
@@ -397,7 +397,7 @@ impl App {
         ));
         let mut action = None;
         if split {
-            ui.checkbox(tiled, "Ativar divisão em painéis");
+            ui.check(tiled, "Ativar divisão em painéis");
             if *tiled {
                 note(
                     ui,

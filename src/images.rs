@@ -428,7 +428,7 @@ impl App {
                 "%",
                 1,
             );
-            ui.checkbox(&mut self.images.high_pass, "Destacar bordas")
+            ui.check(&mut self.images.high_pass, "Destacar bordas")
                 .on_hover_text("O contorno começa na borda de fora e avança para dentro.");
             if self.images.high_pass {
                 amount(ui, "Intensidade", &mut self.images.high, 1. ..=100., "%", 1);
@@ -478,7 +478,7 @@ impl App {
                     "%",
                     1,
                 );
-                ui.checkbox(&mut self.images.by_color, "Escolher pela cor");
+                ui.check(&mut self.images.by_color, "Escolher pela cor");
                 if self.images.by_color {
                     ui.horizontal(|ui| {
                         ui.label("Cor da imagem");
@@ -499,7 +499,7 @@ impl App {
                     );
                     note(ui, "Zero aceita só a cor exata.");
                 } else {
-                    ui.checkbox(&mut self.images.trace_alpha, "Usar transparência");
+                    ui.check(&mut self.images.trace_alpha, "Usar transparência");
                 }
             });
         });
@@ -983,7 +983,7 @@ impl App {
         use crate::shell::edit_sections::amount;
         let settings = &mut self.images.stipple;
         let old = settings.clone();
-        ui.checkbox(&mut settings.invert, "Inverter");
+        ui.check(&mut settings.invert, "Inverter");
         amount(ui, "Densidade", &mut settings.density, 1. ..=200., "%", 0);
         amount(
             ui,

@@ -95,7 +95,7 @@ struct FillState {
 fn sample(ui: &mut Ui, r: Rect, color: Option<Color>, on: bool) -> bool {
     let response = ui.allocate_rect(r, Sense::click());
     let p = ui.painter();
-    p.rect_filled(r, 2., color.map_or(theme::CLARO.painel, rgb));
+    p.rect_filled(r, 4., color.map_or(theme::CLARO.painel, rgb));
     if color.is_none() {
         p.line_segment(
             [
@@ -111,11 +111,11 @@ fn sample(ui: &mut Ui, r: Rect, color: Option<Color>, on: bool) -> bool {
         (_, true) => Stroke::new(1.5_f32, c.tinta),
         _ => Stroke::new(0.6_f32, c.borda_forte),
     };
-    p.rect_stroke(r, 2., border, StrokeKind::Inside);
+    p.rect_stroke(r, 4., border, StrokeKind::Inside);
     if on {
         // Um fio claro separa a marca da cor quando as duas se parecem.
         let line = Stroke::new(1_f32, c.painel);
-        p.rect_stroke(r.shrink(2.5), 0., line, StrokeKind::Inside);
+        p.rect_stroke(r.shrink(2.5), 2., line, StrokeKind::Inside);
     }
     response
         .on_hover_text(color.map_or_else(|| "Sem cor".into(), hex))
@@ -151,7 +151,7 @@ pub(super) fn color_button(ui: &mut Ui, color: &mut Color) -> egui::Response {
     let res = ui.color_edit_button_srgb(color);
     let line = Stroke::new(1_f32, t(ui).borda_forte);
     ui.painter()
-        .rect_stroke(res.rect, 2., line, StrokeKind::Inside);
+        .rect_stroke(res.rect, 4., line, StrokeKind::Inside);
     res
 }
 /// Paleta completa em grade. Devolve `Some(None)` ao escolher "sem cor".

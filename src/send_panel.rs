@@ -349,7 +349,7 @@ impl App {
     fn smart_settings(&mut self, ui: &mut Ui) {
         let tight = self.smart_view().1;
         let setup = &mut self.fleet.setup;
-        ui.checkbox(&mut setup.smart.on, "Laços nos cantos")
+        ui.check(&mut setup.smart.on, "Laços nos cantos")
             .on_hover_text("Acrescenta laços e ganchos na sobra do material. A lâmina usa esses traços para virar nos cantos.");
         if setup.smart.on {
             let smart = &mut setup.smart;

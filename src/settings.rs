@@ -58,6 +58,10 @@ pub struct Settings {
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
     pub(super) inspector_width: Option<f32>,
+    /// Movimento na interface. Vazio segue o ajuste do Windows.
+    animations: Option<bool>,
+    #[serde(skip)]
+    system_motion: std::cell::OnceCell<bool>,
     /// Largura das barras esquerda e direita.
     pub(super) rails: Option<[f32; 2]>,
     pub(super) window_size: Option<[f32; 2]>,
@@ -75,6 +79,10 @@ pub enum Tema {
     Escuro,
 }
 impl Settings {
+    pub(super) fn animated(&self) -> bool {
+        let system = || *self.system_motion.get_or_init(crate::motion::system_allows);
+        self.animations.unwrap_or_else(system)
+    }
     pub fn outline_defaults() -> Self {
         Self {
             outline_only: true,
@@ -330,14 +338,13 @@ impl App {
                 for p in row {
                     let (rect, response) = ui.allocate_exact_size(SIZE, egui::Sense::click());
                     let c = theme::t(ui);
-                    let (width, line) = if response.hovered() {
-                        (2_f32, c.primaria)
-                    } else {
-                        (1_f32, c.borda)
-                    };
-                    let edge = egui::Stroke::new(width, line);
+                    let hot = crate::motion::fade(
+                        ui.ctx(),
+                        response.id.with("ponteiro"),
+                        response.hovered(),
+                    );
+                    theme::lifted(ui, rect, hot);
                     let painter = ui.painter_at(rect);
-                    painter.rect(rect, theme::RAIO, c.elevado, edge, egui::StrokeKind::Inside);
                     let area = egui::Rect::from_min_size(
                         rect.min + egui::vec2(8., 8.),
                         egui::vec2(116., 108.),
@@ -489,14 +496,14 @@ impl App {
                     let labels = [("L", "Largura da folha padrão"), ("A", "Altura da folha padrão")];
                     pair(ui, self.settings.unit, labels, &mut size, 10. ..=10000.);
                     self.settings.default_size = Some(size);
-                    ui.checkbox(
+                    ui.check(
                         &mut self.settings.default_marks,
                         "Começar com marcas de registro",
                     );
                     if self.settings.default_marks && !self.blank_doc().marks {
                         ui.colored_label(theme::t(ui).aviso, "As marcas não cabem nesta folha.");
                     }
-                    ui.checkbox(
+                    ui.check(
                         &mut self.settings.outline_only,
                         "Desenhar formas sem preenchimento",
                     );
@@ -517,6 +524,14 @@ impl App {
                     2 => {
                         title(ui, "Tema");
                         choice(ui, &mut self.desktop.dark, &[(false, "Claro"), (true, "Escuro")]);
+                        let mut animated = self.settings.animated();
+                        if ui
+                            .check(&mut animated, "Animar painéis, botões e zoom")
+                            .on_hover_text("Sem escolha feita aqui, vale o ajuste de animações do Windows")
+                            .changed()
+                        {
+                            self.settings.animations = Some(animated);
+                        }
                         title(ui, "Na área de desenho");
                         egui::Grid::new("exibição").num_columns(2).min_col_width(200.).show(ui, |ui| {
                             for (i, (value, name)) in [
@@ -529,14 +544,14 @@ impl App {
                             .into_iter()
                             .enumerate()
                             {
-                                ui.checkbox(value, name);
+                                ui.check(value, name);
                                 if i % 2 == 1 {
                                     ui.end_row();
                                 }
                             }
                         });
                         title(ui, "Painéis");
-                        ui.checkbox(&mut self.settings.inspector_loose, "Inspetor solto");
+                        ui.check(&mut self.settings.inspector_loose, "Inspetor solto");
                         if bar(ui, "Restaurar larguras", true).on_hover_text("Barras laterais e inspetor voltam à medida original").clicked() {
                             self.settings.rails = None;
                             self.reset_inspector(ctx);
@@ -549,10 +564,10 @@ impl App {
                         choice(ui, &mut keep, &options);
                         self.settings.keep_tool = Some(keep);
                         ui.separator();
-                        ui.checkbox(&mut self.settings.wheel_zoom, "Usar a roda para zoom")
+                        ui.check(&mut self.settings.wheel_zoom, "Usar a roda para zoom")
                             .on_hover_text("Ctrl inverte o modo da roda. Shift desloca na horizontal. Arraste com o botão do meio para mover livremente.");
-                        ui.checkbox(&mut self.snap, "Prender à grade");
-                        ui.checkbox(&mut self.desktop.smart, "Encaixe entre peças");
+                        ui.check(&mut self.snap, "Prender à grade");
+                        ui.check(&mut self.desktop.smart, "Encaixe entre peças");
                     }
                     _ => {
                         amount(ui, "Resolução ao exportar imagens", &mut self.dpi, 72. ..=600., "dpi", 0);
@@ -739,7 +754,8 @@ fn old_settings_keep_every_field() -> Result<()> {
     }
     let known = new.as_object().unwrap().keys();
     let added: Vec<_> = known.filter(|k| old.get(k).is_none()).collect();
-    assert_eq!(added, ["inspector_loose", "inspector_width", "tema"]);
+    let ours = ["animations", "inspector_loose", "inspector_width", "tema"];
+    assert_eq!(added, ours);
     app.desktop.dark = true;
     app.capture_preferences();
     let back: Settings = serde_json::from_value(serde_json::to_value(&app.settings)?)?;

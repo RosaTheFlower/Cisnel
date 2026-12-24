@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Aparência do programa: as cores dos dois temas, medidas e letras.
 //! Sobre o papel vale sempre [`CLARO`], porque a folha é branca nos dois.
+use crate::motion;
 use eframe::egui::{
     self, Color32, FontFamily, FontId, Stroke, Theme, Ui, Visuals,
     style::{HandleShape, WidgetVisuals},
@@ -95,8 +96,8 @@ pub const GUIA_ATIVA: Color32 = cor(0x8A5300);
 /// Resultado que ainda não foi aplicado.
 pub const PREVIA: [u8; 3] = [67, 56, 160];
 /// Raio de botões e campos, e de janelas soltas e menus.
-pub const RAIO: u8 = 4;
-pub const RAIO_JANELA: u8 = 6;
+pub const RAIO: u8 = 8;
+pub const RAIO_JANELA: u8 = 12;
 
 pub fn of(ctx: &egui::Context) -> &'static Cores {
     pick(ctx.theme() == Theme::Dark)
@@ -151,10 +152,10 @@ fn visuals(dark: bool) -> Visuals {
     v.warn_fg_color = c.aviso;
     v.error_fg_color = c.erro;
     v.slider_trailing_fill = true;
-    v.handle_shape = HandleShape::Rect { aspect_ratio: 0.4 };
+    v.handle_shape = HandleShape::Circle;
     v.popup_shadow = egui::epaint::Shadow {
         offset: [0, 4],
-        blur: 12,
+        blur: 18,
         spread: 0,
         color: Color32::from_black_alpha(if dark { 110 } else { 45 }),
     };
@@ -198,6 +199,11 @@ pub fn style(ctx: &egui::Context) {
         style.spacing.item_spacing = vec2(8., 8.);
         style.spacing.button_padding = vec2(8., 4.);
         style.spacing.interact_size.y = 28.;
+        style.spacing.icon_width = 18.;
+        style.spacing.icon_width_inner = 10.;
+        style.spacing.menu_margin = egui::Margin::same(8);
+        // Quem liga o movimento é a janela de verdade, em `motion::apply`.
+        style.animation_time = 0.;
     });
     apply(ctx, false);
 }
@@ -233,24 +239,28 @@ pub fn focus_ring(ctx: &egui::Context) {
 pub fn face(ui: &Ui, r: egui::Rect, active: bool, hovered: bool, enabled: bool) -> Color32 {
     let c = t(ui);
     let p = ui.painter();
-    if active {
-        p.rect_filled(r, RAIO, c.tinta_ativa);
-    } else if hovered && enabled {
+    let id = motion::spot(ui, r);
+    let on = motion::fade(ui.ctx(), id.with("ativo"), active);
+    let hot = motion::fade(ui.ctx(), id.with("ponteiro"), hovered && enabled && !active);
+    if hot > 0. {
         p.rect(
             r,
             RAIO,
-            c.elevado,
-            Stroke::new(1_f32, c.borda),
+            c.elevado.gamma_multiply(hot),
+            Stroke::new(1_f32, c.borda.gamma_multiply(hot)),
             egui::StrokeKind::Inside,
         );
+    }
+    if on > 0. {
+        // O fundo cresce do centro.
+        let r = r.shrink(3. * (1. - on));
+        p.rect_filled(r, RAIO, c.tinta_ativa.gamma_multiply(on));
     }
     if !enabled && ui.is_enabled() {
         // Numa área desativada o egui já esmaece tudo; aqui só o que está apagado sozinho.
         c.painel.lerp_to_gamma(c.tinta, 0.45)
-    } else if active {
-        c.primaria
     } else {
-        c.tinta
+        c.tinta.lerp_to_gamma(c.primaria, on)
     }
 }
 /// Número do suporte em um quadrado da cor dele.
@@ -263,7 +273,7 @@ pub fn holder_badge(ui: &Ui, center: egui::Pos2, holder: u8, enabled: bool) {
         c.painel.lerp_to_gamma(fill, 0.55)
     };
     let r = egui::Rect::from_center_size(center, vec2(16., 16.));
-    ui.painter().rect_filled(r, 3., fill);
+    ui.painter().rect_filled(r, 5., fill);
     ui.painter().text(
         center,
         egui::Align2::CENTER_CENTER,
@@ -272,14 +282,54 @@ pub fn holder_badge(ui: &Ui, center: egui::Pos2, holder: u8, enabled: bool) {
         c.painel,
     );
 }
-/// Fundo e texto de uma opção em segmento.
-pub fn segment(ui: &Ui, on: bool) -> (Color32, Color32) {
+/// Cartão que se destaca do fundo sob o ponteiro. `hot` vai de 0 a 1.
+pub fn lifted(ui: &Ui, r: egui::Rect, hot: f32) {
     let c = t(ui);
-    if on {
-        (c.primaria, c.sobre_primaria)
-    } else {
-        (c.elevado, c.tinta)
+    if hot > 0. {
+        let shadow = egui::epaint::Shadow {
+            offset: [0, (3. * hot) as i8],
+            blur: (14. * hot) as u8,
+            spread: 0,
+            color: Color32::from_black_alpha(if ui.visuals().dark_mode { 120 } else { 40 })
+                .gamma_multiply(hot),
+        };
+        ui.painter().add(shadow.as_shape(r, RAIO_JANELA));
     }
+    ui.painter().rect(
+        r,
+        RAIO_JANELA,
+        c.elevado.lerp_to_gamma(c.tinta_ativa, hot),
+        Stroke::new(1. + hot, c.borda.lerp_to_gamma(c.primaria, hot)),
+        egui::StrokeKind::Inside,
+    );
+}
+/// Marcador da opção escolhida em uma fila de segmentos. Ele desliza de uma para outra.
+pub fn thumb(ui: &Ui, id: egui::Id, area: egui::Rect, cell: egui::Rect) -> egui::Rect {
+    let r = motion::slide(ui.ctx(), id, area, cell);
+    ui.painter().rect_filled(r, RAIO - 2, t(ui).primaria);
+    r
+}
+/// Cor do texto conforme o marcador cobre a opção.
+pub fn covered(ui: &Ui, thumb: Option<egui::Rect>, cell: egui::Rect) -> Color32 {
+    let c = t(ui);
+    let over = thumb.map_or(0., |r| {
+        let both = r.intersect(cell);
+        if both.is_positive() {
+            (both.area() / cell.area()).clamp(0., 1.)
+        } else {
+            0.
+        }
+    });
+    c.tinta.lerp_to_gamma(c.sobre_primaria, over)
+}
+/// Seta que gira para baixo quando `open` vai de 0 a 1.
+pub fn arrow(p: &egui::Painter, at: egui::Pos2, open: f32, ink: Color32) {
+    let turn = egui::emath::Rot2::from_angle(open * std::f32::consts::FRAC_PI_2);
+    let point = |x, y| at + turn * vec2(x, y);
+    p.line(
+        vec![point(-2., -4.), point(2., 0.), point(-2., 4.)],
+        Stroke::new(1.6_f32, ink),
+    );
 }
 /// Texto curto sobre a área de desenho, legível em cima do papel e da base.
 pub fn tag(

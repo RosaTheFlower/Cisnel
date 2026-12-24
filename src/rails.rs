@@ -76,20 +76,17 @@ pub(super) fn limit(ctx: &egui::Context) -> f32 {
 
 /// Fundo de uma célula: a ativa ganha uma barra na borda de fora. Devolve a cor do desenho.
 pub(super) fn face(ui: &Ui, cell: Rect, left: bool, active: bool, hovered: bool) -> egui::Color32 {
-    let c = crate::theme::t(ui);
-    if !active {
-        return crate::theme::face(ui, cell.shrink(3.), false, hovered, true);
+    let ink = crate::theme::face(ui, cell.shrink2(Vec2::new(5., 3.)), active, hovered, true);
+    let id = crate::motion::spot(ui, cell).with("barra");
+    let k = crate::motion::fade(ui.ctx(), id, active);
+    if k > 0. {
+        let x = if left { cell.left() } else { cell.right() };
+        let size = Vec2::new(6., (cell.height() - 14.).max(8.) * k);
+        let bar = Rect::from_center_size(egui::pos2(x, cell.center().y), size);
+        let c = crate::theme::t(ui);
+        ui.painter().rect_filled(bar, 3., c.primaria);
     }
-    let area = cell.shrink2(Vec2::new(0., 1.));
-    ui.painter().rect_filled(area, 0., c.tinta_ativa);
-    let (near, far) = area.split_left_right_at_x(if left {
-        area.left() + 3.
-    } else {
-        area.right() - 3.
-    });
-    ui.painter()
-        .rect_filled(if left { near } else { far }, 0., c.primaria);
-    c.primaria
+    ink
 }
 
 /// Borda de arraste. Devolve a nova largura pedida, ou `None` dentro de `Some` para o padrão.

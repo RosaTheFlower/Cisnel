@@ -594,7 +594,7 @@ impl App {
             " mm",
         );
         row(ui, "Corte da base", &mut o.sink, 0. ..=100., " mm");
-        ui.checkbox(&mut self.util.score, "Vincar as dobras em vez de perfurar");
+        ui.check(&mut self.util.score, "Vincar as dobras em vez de perfurar");
         if !self.util.score {
             o.perforation = o.perforation.max(0.5);
             row(
@@ -605,7 +605,7 @@ impl App {
                 " mm",
             );
         }
-        ui.checkbox(&mut self.util.card, "Criar o cartão");
+        ui.check(&mut self.util.card, "Criar o cartão");
         if self.util.card {
             row(
                 ui,
@@ -746,7 +746,7 @@ impl App {
             "Selecione o objeto e a linha. A linha é a peça de trás.",
         );
         entry(ui, "Cópias", &mut self.util.path.0, 1.0..=500., "", 0);
-        ui.checkbox(&mut self.util.path.1, "Girar junto com a linha");
+        ui.check(&mut self.util.path.1, "Girar junto com a linha");
         row(
             ui,
             "Afastar da linha",
@@ -871,8 +871,8 @@ impl App {
         amount(ui, "Opacidade", &mut t.opacity, 0. ..=100., "%", 0);
         ui.horizontal(|ui| {
             ui.label("Espelhar");
-            ui.checkbox(&mut t.mirror[0], "Horizontal");
-            ui.checkbox(&mut t.mirror[1], "Vertical");
+            ui.check(&mut t.mirror[0], "Horizontal");
+            ui.check(&mut t.mirror[1], "Vertical");
         });
         ui.collapsing("Posição e proporção", |ui| {
             for (v, label) in t.shift.iter_mut().zip(["Mover em X", "Mover em Y"]) {
@@ -947,7 +947,7 @@ impl App {
         Ok(())
     }
     fn magnet_ui(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.util.keep, "Recortar o fundo da imagem");
+        ui.check(&mut self.util.keep, "Recortar o fundo da imagem");
         if let Some(m) = &self.util.magnet {
             ui.label(format!("{} ponto(s) marcados", m.anchors.len()));
             note(

@@ -3,6 +3,7 @@
 mod design_tools;
 use super::*;
 use crate::icons::Icon;
+use crate::motion;
 use crate::shell::edit_sections::{bar, entry, icon_tile, push, share};
 pub use crate::theme::style;
 use crate::theme::{t, titulo};
@@ -16,7 +17,70 @@ pub(crate) fn option(ui: &Ui, text: impl Into<RichText>, on: bool) -> Button<'st
     if on {
         text = text.color(t(ui).primaria);
     }
-    Button::new(text).selected(on)
+    // O egui deixa reto o canto do botão escolhido.
+    Button::new(text)
+        .selected(on)
+        .corner_radius(crate::theme::RAIO)
+}
+/// Caixa de marcar do programa, no lugar da do egui.
+pub(crate) trait Check {
+    fn check(&mut self, on: &mut bool, text: impl Into<String>) -> egui::Response;
+}
+impl Check for Ui {
+    fn check(&mut self, on: &mut bool, text: impl Into<String>) -> egui::Response {
+        const BOX: f32 = 18.;
+        const GAP: f32 = 7.;
+        let text = text.into();
+        let wide = (self.available_width() - BOX - GAP).max(40.);
+        let wrap = match self.wrap_mode() {
+            egui::TextWrapMode::Extend => f32::INFINITY,
+            _ => wide,
+        };
+        let font = egui::TextStyle::Button.resolve(self.style());
+        let c = t(self);
+        let text_ink = c.tinta;
+        let galley = self.painter().layout(text.clone(), font, text_ink, wrap);
+        let gap = if text.is_empty() { 0. } else { GAP };
+        let height = galley.size().y.max(BOX).max(self.spacing().interact_size.y);
+        let size = vec2(BOX + gap + galley.size().x, height);
+        let (r, mut res) = self.allocate_exact_size(size, Sense::click());
+        if res.clicked() {
+            *on = !*on;
+            res.mark_changed();
+        }
+        res.widget_info(|| {
+            let kind = egui::WidgetType::Checkbox;
+            egui::WidgetInfo::selected(kind, self.is_enabled(), *on, &text)
+        });
+        let k = motion::fade(self.ctx(), res.id.with("marca"), *on);
+        let hot = motion::fade(self.ctx(), res.id.with("ponteiro"), res.hovered());
+        let center = egui::pos2(r.left() + BOX / 2., r.center().y);
+        let square = egui::Rect::from_center_size(center, vec2(BOX, BOX));
+        let edge = c.borda_forte.lerp_to_gamma(c.primaria, hot.max(k));
+        let p = self.painter();
+        p.rect(
+            square,
+            6.,
+            c.elevado.lerp_to_gamma(c.tinta_ativa, hot),
+            Stroke::new(1.5_f32, edge),
+            egui::StrokeKind::Inside,
+        );
+        if k > 0. {
+            p.rect_filled(
+                square.shrink((1. - k) * BOX / 2.),
+                6. * k,
+                c.primaria.gamma_multiply(k),
+            );
+            let point = |x: f32, y: f32| center + vec2(x, y) * k;
+            p.line(
+                vec![point(-4.2, 0.2), point(-1.2, 3.2), point(4.4, -3.2)],
+                Stroke::new(2_f32, c.sobre_primaria.gamma_multiply(k)),
+            );
+        }
+        let at = egui::pos2(square.right() + gap, r.center().y - galley.size().y / 2.);
+        p.galley(at, galley, text_ink);
+        res
+    }
 }
 /// Bolinha de cor antes de um texto. É desenho: nem toda letra tem o sinal.
 pub(crate) fn dot(ui: &mut Ui, color: Color) {

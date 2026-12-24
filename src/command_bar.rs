@@ -2,6 +2,7 @@
 //! Moldura da janela: navegação, comandos, contexto e estado.
 use super::*;
 use crate::icons::{self, Icon};
+use crate::motion;
 use crate::ui::marca;
 use egui::{Align2, FontId, Rect, Sense, pos2};
 
@@ -114,6 +115,16 @@ impl App {
                     if command_icon(ui, Icon::Theme, tip, false, true).clicked() {
                         self.desktop.dark = !self.desktop.dark;
                     }
+                    let find = command_icon(
+                        ui,
+                        Icon::Search,
+                        "Buscar função • Ctrl+Shift+K",
+                        self.finder.open,
+                        true,
+                    );
+                    if find.clicked() {
+                        self.open_finder();
+                    }
                     ui.add_space(6.);
                     if !self.desktop.home && !self.workspace.library {
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.tabs(ui));
@@ -133,7 +144,14 @@ impl App {
         } else {
             Some(0)
         };
-        let (all, _) = ui.allocate_exact_size(vec2(width * 3., 26.), Sense::hover());
+        let (all, _) = ui.allocate_exact_size(vec2(width * 3., 28.), Sense::hover());
+        let edge = Stroke::new(1_f32, c.borda);
+        ui.painter()
+            .rect(all, theme::RAIO, c.elevado, edge, egui::StrokeKind::Inside);
+        let inside = all.shrink(2.);
+        let size = vec2(inside.width() / 3., inside.height());
+        let cell = |n: usize| Rect::from_min_size(inside.min + vec2(size.x * n as f32, 0.), size);
+        let thumb = open.map(|n| theme::thumb(ui, ui.id().with("lugar"), all, cell(n)));
         for (n, (name, mark)) in [
             ("Desenhar", "nav.desenhar"),
             ("Biblioteca", "nav.biblioteca"),
@@ -142,29 +160,19 @@ impl App {
         .into_iter()
         .enumerate()
         {
-            let r = Rect::from_min_size(all.min + vec2(width * n as f32, 0.), vec2(width, 26.));
+            let r = cell(n);
             marca(ui, mark, r);
             let on = open == Some(n);
             let res = ui.interact(r, ui.id().with(mark), Sense::click());
             res.widget_info(|| {
                 egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
             });
-            let (mut fill, ink) = theme::segment(ui, on);
-            if !on && res.hovered() {
-                fill = c.tinta_ativa;
+            let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered() && !on);
+            if hot > 0. {
+                let fill = c.tinta_ativa.gamma_multiply(hot);
+                ui.painter().rect_filled(r, theme::RAIO - 2, fill);
             }
-            let round = |on| if on { theme::RAIO } else { 0 };
-            let radius = egui::CornerRadius {
-                nw: round(n == 0),
-                sw: round(n == 0),
-                ne: round(n == 2),
-                se: round(n == 2),
-            };
-            ui.painter().rect_filled(r, radius, fill);
-            if n > 0 {
-                ui.painter()
-                    .vline(r.left(), r.y_range(), Stroke::new(1_f32, c.borda_forte));
-            }
+            let ink = theme::covered(ui, thumb, r);
             ui.painter().text(
                 r.center(),
                 Align2::CENTER_CENTER,
@@ -176,14 +184,8 @@ impl App {
                 self.navigate(n);
             }
         }
-        ui.painter().rect_stroke(
-            all,
-            theme::RAIO,
-            Stroke::new(1_f32, c.borda_forte),
-            egui::StrokeKind::Inside,
-        );
     }
-    /// Abas dos documentos. A ativa tem o canto cortado da marca.
+    /// Abas dos documentos. A ativa se junta à faixa de baixo.
     fn tabs(&mut self, ui: &mut Ui) {
         let c = t(ui);
         let height = ui.max_rect().height();
@@ -213,29 +215,30 @@ impl App {
                         let text = ui.painter().layout_job(job);
                         let size = vec2(text.size().x + if on { 42. } else { 24. }, height - 4.);
                         let (r, res) = ui.allocate_exact_size(size, Sense::click());
-                        if on {
-                            let cut = 8.;
-                            ui.painter().add(egui::Shape::convex_polygon(
-                                vec![
-                                    r.left_top(),
-                                    r.right_top() - vec2(cut, 0.),
-                                    r.right_top() + vec2(0., cut),
-                                    r.right_bottom() + vec2(0., 1.),
-                                    r.left_bottom() + vec2(0., 1.),
-                                ],
-                                c.painel,
-                                Stroke::NONE,
-                            ));
-                            ui.painter().hline(
-                                r.left()..=r.right() - cut,
-                                r.top() + 1.,
-                                Stroke::new(2_f32, c.primaria),
+                        let top = egui::CornerRadius {
+                            nw: theme::RAIO + 2,
+                            ne: theme::RAIO + 2,
+                            ..Default::default()
+                        };
+                        let id = ui.id().with(("aba", index));
+                        let lit = motion::fade(ui.ctx(), id, on);
+                        let hot = motion::fade(ui.ctx(), id.with("ponteiro"), res.hovered() && !on);
+                        if hot > 0. {
+                            let fill = c.elevado.gamma_multiply(hot);
+                            ui.painter().rect_filled(r, top, fill);
+                        }
+                        if lit > 0. {
+                            let fill = c.painel.gamma_multiply(lit);
+                            ui.painter().rect_filled(r, top, fill);
+                            let half = (r.width() / 2. - 12.) * lit;
+                            let line = Rect::from_center_size(
+                                pos2(r.center().x, r.top() + 2.),
+                                vec2(half * 2., 3.),
                             );
-                            if moved {
-                                ui.scroll_to_rect(r, None);
-                            }
-                        } else if res.hovered() {
-                            ui.painter().rect_filled(r, 0., c.elevado);
+                            ui.painter().rect_filled(line, 1.5, c.primaria);
+                        }
+                        if on && moved {
+                            ui.scroll_to_rect(r, None);
                         }
                         let at = pos2(r.left() + 12., r.center().y - text.size().y / 2. + 1.);
                         ui.painter().galley(at, text, ink);
@@ -541,7 +544,7 @@ impl App {
             "Cor de preenchimento",
             |p, r| swatch(p, r, fill),
             |ui| {
-                ui.checkbox(&mut self.settings.outline_only, "Sem preenchimento");
+                ui.check(&mut self.settings.outline_only, "Sem preenchimento");
                 if palette(ui, &mut self.color) {
                     self.settings.outline_only = false;
                 }
@@ -575,8 +578,18 @@ impl App {
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                             let text = RichText::new(&self.message).size(12.);
-                            ui.add(egui::Label::new(text).truncate())
+                            let back = ui.painter().add(egui::Shape::Noop);
+                            let res = ui
+                                .add(egui::Label::new(text).truncate())
                                 .on_hover_text(&self.message);
+                            // Uma mensagem nova acende e apaga devagar.
+                            let glow = motion::flash(ui.ctx(), res.id, &self.message);
+                            if glow > 0. {
+                                let fill = t(ui).tinta_ativa.gamma_multiply(glow);
+                                let r = res.rect.expand2(vec2(7., 2.));
+                                ui.painter()
+                                    .set(back, egui::Shape::rect_filled(r, theme::RAIO, fill));
+                            }
                         });
                     });
                 });
@@ -648,7 +661,7 @@ const PIECE: &[(usize, Icon, &str, &str)] = &[
 ];
 /// Amostra cheia, ou papel riscado quando não há cor.
 fn swatch(p: &egui::Painter, r: Rect, color: Option<Color32>) {
-    p.rect_filled(r, 2., color.unwrap_or(theme::CLARO.painel));
+    p.rect_filled(r, 4., color.unwrap_or(theme::CLARO.painel));
     if color.is_none() {
         p.line_segment(
             [r.left_bottom(), r.right_top()],
@@ -657,7 +670,7 @@ fn swatch(p: &egui::Painter, r: Rect, color: Option<Color32>) {
     }
     p.rect_stroke(
         r,
-        2.,
+        4.,
         Stroke::new(1_f32, theme::of(p.ctx()).borda_forte),
         egui::StrokeKind::Inside,
     );
@@ -667,7 +680,7 @@ fn ring(p: &egui::Painter, r: Rect, color: Color32) {
     swatch(p, r, Some(theme::CLARO.painel));
     p.rect_stroke(
         r.shrink(3.),
-        0.,
+        2.,
         Stroke::new(3_f32, color),
         egui::StrokeKind::Inside,
     );

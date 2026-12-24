@@ -245,7 +245,7 @@ impl History {
                         ui.selectable_value(&mut self.destination, Some(name.to_owned()), name);
                     }
                 });
-            ui.checkbox(&mut self.errors_only, "Somente falhas");
+            ui.check(&mut self.errors_only, "Somente falhas");
             egui::ScrollArea::vertical()
                 .id_salt("queue_history_entries")
                 .max_height(240.)
