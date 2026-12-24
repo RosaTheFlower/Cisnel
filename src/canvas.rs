@@ -1,0 +1,2942 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::curves::{Contour, Handle, Node};
+use crate::theme::{self, CLARO, ENCAIXE, GUIA, GUIA_ATIVA, SELECAO, t, tag};
+use crate::ui::rgb;
+use crate::{App, Gesture, Panel, Tool, model::*};
+use anyhow::Context;
+use eframe::egui::{self, Align2, Color32, FontId, Mesh, Pos2, Rect, Sense, Stroke, Vec2, vec2};
+use geo::TriangulateEarcut;
+
+fn constrain_line(a: Pt, b: Pt) -> Pt {
+    let theta = (b[1] - a[1]).atan2(b[0] - a[0]);
+    let step = std::f64::consts::FRAC_PI_4;
+    let (sin, cos) = ((theta / step).round() * step).sin_cos();
+    let length = distance(a, b);
+    [a[0] + length * cos, a[1] + length * sin]
+}
+pub(crate) fn arc(b: Bounds, start: f64, sweep: f64) -> Contour {
+    let center = b.center();
+    let [x, y] = b.size().map(|v| v * 0.5);
+    let steps = (sweep.abs() / 90.).ceil().max(1.) as usize;
+    let step = sweep.to_radians() / steps as f64;
+    let k = 4. / 3. * (step / 4.).tan();
+    let mut nodes = Vec::new();
+    for i in 0..=steps {
+        let (sn, cs) = (start.to_radians() + step * i as f64).sin_cos();
+        let [u, v] = [center[0] + x * cs, center[1] + y * sn];
+        nodes.push(Node {
+            point: [u, v],
+            incoming: (i > 0).then_some([u + x * k * sn, v - y * k * cs]),
+            outgoing: (i < steps).then_some([u - x * k * sn, v + y * k * cs]),
+        });
+    }
+    let closed = sweep.abs() == 360.;
+    if closed {
+        nodes[0].incoming = nodes.pop().unwrap().incoming;
+    }
+    Contour { nodes, closed }
+}
+pub(crate) fn rounded(b: Bounds, radius: f64) -> Contour {
+    let [x, y] = b.min;
+    let [u, v] = b.max;
+    let r = radius.min((u - x) * 0.5).min((v - y) * 0.5);
+    let mut nodes: Vec<Node> = vec![];
+    for (i, c) in [
+        [u - r, y + r],
+        [u - r, v - r],
+        [x + r, v - r],
+        [x + r, y + r],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let corner = arc(Bounds::between(c, c).pad(r), 90. * i as f64 - 90., 90.);
+        let mut pair = corner.nodes.into_iter();
+        let start = pair.next().unwrap();
+        if let Some(last) = nodes
+            .last_mut()
+            .filter(|n| distance(n.point, start.point) < 1e-8)
+        {
+            last.outgoing = start.outgoing;
+        } else {
+            nodes.push(start);
+        }
+        nodes.push(pair.next().unwrap());
+    }
+    if distance(nodes[0].point, nodes.last().unwrap().point) < 1e-8 {
+        nodes[0].incoming = nodes.pop().unwrap().incoming;
+    }
+    Contour {
+        nodes,
+        closed: true,
+    }
+}
+pub(crate) struct Inline {
+    origin: Pt,
+    index: Option<usize>,
+    rect: Rect,
+    focus: bool,
+    previous: String,
+}
+
+impl App {
+    pub(crate) fn begin_inline(&mut self, at: Pt, index: Option<usize>) {
+        self.gesture = None;
+        self.panel = Panel::Text;
+        self.desktop.inspector = true;
+        self.tool = Tool::Text;
+        self.sel.clear();
+        let previous = std::mem::take(&mut self.text);
+        let mut origin = at;
+        if let Some(i) = index
+            && let Some(settings) = self.doc.shapes[i].text.clone()
+        {
+            self.sel.push(i);
+            self.load_lettering(&settings);
+            origin = self.doc.shapes[i].bbox().min;
+        }
+        self.inline = Some(Inline {
+            origin,
+            index,
+            rect: Rect::NOTHING,
+            focus: true,
+            previous,
+        });
+    }
+    pub(crate) fn finish_inline(&mut self, cancel: bool) {
+        let Some(edit) = self.inline.take() else {
+            return;
+        };
+        self.tool = Tool::Select;
+        self.gesture = None;
+        if cancel || self.text.trim().is_empty() {
+            self.text = edit.previous;
+            return;
+        }
+        self.run(|a| {
+            if let Some(i) = edit.index {
+                let mut s = a.doc.shapes.get(i).cloned().context("Texto removido")?;
+                if s.text.as_ref().is_some_and(|old| old.content == a.text) {
+                    return Ok(());
+                }
+                a.update_text(&mut s)?;
+                a.checkpoint();
+                a.doc.shapes[i] = s;
+                a.sel = vec![i];
+            } else {
+                let mut s = a.styled_text(&a.text, a.color)?;
+                let b = s.bbox().min;
+                s.translate([edit.origin[0] - b[0], edit.origin[1] - b[1]]);
+                a.add(vec![s], false);
+            }
+            Ok(())
+        });
+    }
+    pub(crate) fn inline_keys(&mut self, ctx: &egui::Context) -> bool {
+        let Some(edit) = &self.inline else {
+            return false;
+        };
+        let (esc, done, save) = ctx.input(|i| {
+            let save = i.modifiers.command && i.key_pressed(egui::Key::S);
+            (
+                i.key_pressed(egui::Key::Escape),
+                save || !i.raw.dropped_files.is_empty()
+                    || (i.modifiers.command && i.key_pressed(egui::Key::Enter))
+                    || (i.pointer.any_pressed()
+                        && i.pointer
+                            .interact_pos()
+                            .is_some_and(|p| !edit.rect.contains(p))),
+                save,
+            )
+        });
+        if esc || done {
+            ctx.memory_mut(|m| m.surrender_focus(egui::Id::new("inline_text")));
+            self.finish_inline(esc);
+            if save {
+                self.run(|a| a.save(crate::output::PROJECT_EXT, false));
+            }
+        }
+        true
+    }
+    fn inline_widget(&mut self, ui: &mut egui::Ui, view: &View, canvas: Rect) {
+        let Some(edit) = &mut self.inline else {
+            return;
+        };
+        let pos = view.screen(edit.origin);
+        let size = ((self.pt * 25.4 / 72.) as f32 * view.k).clamp(14., 72.);
+        let width = (self
+            .text
+            .lines()
+            .map(|s| s.chars().count())
+            .max()
+            .unwrap_or(0) as f32
+            * size
+            * 0.76
+            + size * 2.)
+            .max(180.)
+            .min(canvas.width().max(1.));
+        let height = (size * 1.35 * (self.text.lines().count() + 1) as f32 + 8.)
+            .min(canvas.height().max(1.));
+        let rect = Rect::from_min_size(
+            egui::pos2(
+                pos.x.min(canvas.right() - width).max(canvas.left()),
+                pos.y.min(canvas.bottom() - height).max(canvas.top()),
+            ),
+            vec2(width, height),
+        );
+        let id = egui::Id::new("inline_text");
+        ui.scope(|ui| {
+            // O texto é digitado no papel, que é claro nos dois temas.
+            let look = ui.visuals_mut();
+            look.extreme_bg_color = CLARO.painel;
+            look.override_text_color = Some(CLARO.tinta);
+            look.text_cursor.stroke.color = SELECAO;
+            look.selection.bg_fill = CLARO.tinta_ativa;
+            look.selection.stroke = Stroke::new(1_f32, SELECAO);
+            let response = ui.put(
+                rect,
+                egui::TextEdit::multiline(&mut self.text)
+                    .id(id)
+                    .font(FontId::proportional(size))
+                    .desired_width(width)
+                    .desired_rows(1)
+                    .hint_text("Digite aqui"),
+            );
+            edit.rect = response.rect;
+            if edit.focus {
+                response.request_focus();
+                edit.focus = false;
+            }
+        });
+    }
+}
+impl App {
+    pub(crate) fn zoom_center(&mut self, factor: f32) {
+        let next = (self.zoom * factor).clamp(0.15, 24.);
+        self.pan *= next / self.zoom;
+        self.zoom = next;
+    }
+    fn zoom_region(&mut self, rect: Rect, area: Rect) {
+        let center = rect.center();
+        let factor = if area.width() < 4. || area.height() < 4. {
+            1.5
+        } else {
+            ((rect.width() - 32.) / area.width()).min((rect.height() - 42.) / area.height())
+        };
+        let next = (self.zoom * factor).clamp(0.15, 24.);
+        self.pan = (center + self.pan - area.center()) * (next / self.zoom);
+        self.zoom = next;
+    }
+}
+// Consume the current pass in document units, before mirroring and zoom.
+fn preview_segment(path: &[Pt], remaining: &mut f64) -> Option<(usize, Pt)> {
+    if *remaining <= 0. {
+        return None;
+    }
+    for (i, pair) in path.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let length = distance(a, b);
+        if length <= 0. {
+            continue;
+        }
+        if *remaining <= length {
+            let t = *remaining / length;
+            *remaining = 0.;
+            return Some((i + 1, std::array::from_fn(|j| a[j] + t * (b[j] - a[j]))));
+        }
+        *remaining -= length;
+    }
+    (path.len() >= 2).then(|| (path.len() - 1, path[path.len() - 1]))
+}
+
+fn holder_color(active: u8) -> Color32 {
+    if active == 2 {
+        CLARO.suporte2
+    } else {
+        CLARO.suporte1
+    }
+}
+
+pub(crate) const SCROLL_WIDTH: f32 = 10.;
+
+// Use the current event rather than smoothed deltas that can keep drifting after release.
+pub(crate) fn wheel_navigation(
+    ui: &egui::Ui,
+    anchor: Vec2,
+    pan: &mut Vec2,
+    zoom: &mut f32,
+    wheel_zoom: bool,
+) {
+    let (mut scroll, pinch, ctrl) = ui.input(|input| {
+        let mut pinch = 1.;
+        let mut ctrl = input.modifiers.command || input.modifiers.ctrl;
+        for event in &input.events {
+            match event {
+                egui::Event::Zoom(factor) => pinch *= *factor,
+                egui::Event::MouseWheel { modifiers, .. } => {
+                    ctrl = modifiers.command || modifiers.ctrl
+                }
+                _ => {}
+            }
+        }
+        (input.raw_scroll_delta, pinch, ctrl)
+    });
+    // egui has already converted Shift + wheel into a horizontal displacement.
+    let factor = if ctrl != wheel_zoom {
+        let amount = scroll.y;
+        scroll.y = 0.;
+        (amount * 0.002).exp()
+    } else {
+        1.
+    };
+    *pan += scroll;
+    let next = (*zoom * factor * pinch).clamp(0.15, 24.);
+    if next.is_finite() && next != *zoom {
+        *pan = anchor - (anchor - *pan) * (next / *zoom);
+        *zoom = next;
+    }
+}
+
+fn scroll_canvas(ui: &mut egui::Ui, rect: Rect, extent: Vec2, pan: &mut Vec2) {
+    // O trilho é a própria área de desenho; só a alça aparece.
+    let track = t(ui).area;
+    let thumb = t(ui).borda_forte;
+    ui.painter().rect_filled(
+        Rect::from_min_size(rect.max, Vec2::splat(SCROLL_WIDTH)),
+        0.,
+        track,
+    );
+    for axis in 0..2 {
+        let length = rect.size()[axis];
+        if length <= 4. {
+            continue;
+        }
+        let mut rail = rect;
+        rail.min[1 - axis] = rect.max[1 - axis];
+        rail.max[1 - axis] += SCROLL_WIDTH;
+        ui.painter().rect_filled(rail, 0., track);
+        let response = ui.interact(
+            rail,
+            ui.id().with(("canvas_scroll", axis)),
+            Sense::click_and_drag(),
+        );
+        // Leave more space for artwork to the right and below the cutting mat.
+        let page = extent[axis];
+        let dimension = if axis == 0 {
+            (length * 0.212 + page * 2.55).max(length * 0.65)
+        } else {
+            length * 0.25 + page * 2.39
+        };
+        let origin = if length < 900. {
+            0.5
+        } else if axis == 0 {
+            0.35
+        } else {
+            0.336
+        };
+        let before = (dimension * 2. * origin).max(pan[axis]);
+        let after = (dimension * 2. * (1. - origin)).max(-pan[axis]);
+        let range = (before + after) / 2.;
+        let mut handle = rail;
+        let size = (handle.size()[axis] * length / (length + 2. * range))
+            .max(24.)
+            .min(handle.size()[axis]);
+        let travel = handle.size()[axis] - size;
+        let start = handle.min[axis];
+        let offset = |v: f32| start + travel * ((before - v) / (2. * range));
+        if travel > 0.
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            let id = response.id;
+            if response.is_pointer_button_down_on() || response.drag_stopped() {
+                let origin = response
+                    .ctx
+                    .input(|i| i.pointer.press_origin())
+                    .unwrap_or(pos);
+                let grab = ui.data_mut(|d| {
+                    *d.get_temp_mut_or_insert_with(id, || {
+                        let dist = origin[axis] - offset(pan[axis]);
+                        if (0. ..=size).contains(&dist) {
+                            dist
+                        } else {
+                            size / 2.
+                        }
+                    })
+                });
+                pan[axis] =
+                    before - 2. * ((pos[axis] - start - grab) / travel).clamp(0., 1.) * range;
+            }
+        }
+        if !response.is_pointer_button_down_on() {
+            ui.data_mut(|d| d.remove::<f32>(response.id));
+        }
+        handle.min[axis] = offset(pan[axis]);
+        handle.max[axis] = handle.min[axis] + size;
+        ui.painter().rect_filled(handle, 8., thumb);
+    }
+}
+
+/// Reduz o tremor e liga os pontos restantes com curvas contínuas.
+fn smooth_stroke(s: &mut Shape) {
+    let raw = s.paths[0].clone();
+    let mut soft = raw.clone();
+    for _ in 0..3 {
+        let last = soft.clone();
+        for i in 1..soft.len().saturating_sub(1) {
+            soft[i] = std::array::from_fn(|k| {
+                last[i - 1][k] * 0.25 + last[i][k] * 0.5 + last[i + 1][k] * 0.25
+            });
+        }
+    }
+    s.paths = vec![soft];
+    s.simplify(0.4);
+    let pts = s.paths[0].clone();
+    let nodes = (0..pts.len())
+        .map(|i| {
+            let mut n = Node::corner(pts[i]);
+            if i > 0 && i + 1 < pts.len() {
+                let d: Pt = std::array::from_fn(|k| pts[i + 1][k] - pts[i - 1][k]);
+                let l = d[0].hypot(d[1]).max(1e-9);
+                let reach = |q: Pt| distance(pts[i], q) / 3. / l;
+                let (a, b) = (reach(pts[i - 1]), reach(pts[i + 1]));
+                n.incoming = Some(std::array::from_fn(|k| pts[i][k] - d[k] * a));
+                n.outgoing = Some(std::array::from_fn(|k| pts[i][k] + d[k] * b));
+            }
+            n
+        })
+        .collect();
+    s.curves = vec![Contour {
+        nodes,
+        closed: false,
+    }];
+    s.rebuild_paths();
+}
+
+/// Menor ajuste que alinha uma borda ou o centro a uma peça vizinha ou à página.
+fn smart_align(
+    targets: &[Bounds],
+    axis: usize,
+    edges: &[f64; 3],
+    tol: f64,
+) -> Option<(f64, f64, Bounds)> {
+    targets
+        .iter()
+        .flat_map(|t| [t.min[axis], t.center()[axis], t.max[axis]].map(|at| (at, *t)))
+        .flat_map(|(at, t)| edges.map(|edge| (at - edge, at, t)))
+        .filter(|(d, ..)| d.abs() <= tol)
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+}
+
+const MAT_MARGIN: Vec2 = vec2(10.16, 20.1);
+
+fn canvas_fit(area: Vec2, page: Vec2, turns: u8, mat: bool) -> f32 {
+    let extent = turn(page + if mat { MAT_MARGIN * 2. } else { Vec2::ZERO }, turns).abs();
+    // Leave room around the mat for the rulers and work surface.
+    ((area.x * 0.908).min(area.x - 40.) / extent.x)
+        .min((area.y * 0.908).min(area.y - 40.) / extent.y)
+        .max(0.001)
+}
+
+fn turn(v: Vec2, turns: u8) -> Vec2 {
+    match turns % 4 {
+        1 => vec2(-v.y, v.x),
+        2 => -v,
+        3 => vec2(v.y, -v.x),
+        _ => v,
+    }
+}
+pub(crate) fn unturn([x, y]: Pt, turns: u8) -> Pt {
+    match turns % 4 {
+        1 => [y, -x],
+        2 => [-x, -y],
+        3 => [-y, x],
+        _ => [x, y],
+    }
+}
+fn dash_preview(points: &[Pos2], stroke: Stroke, pattern: &[f32], scale: f32) -> Vec<egui::Shape> {
+    let period = pattern.iter().sum::<f32>() * scale;
+    let length = points.windows(2).map(|p| p[0].distance(p[1])).sum::<f32>();
+    // Bound the preview cost and avoid stalled f32 steps on long segments.
+    if period < 0.5
+        || length / period * pattern.len() as f32 > 100000.
+        || pattern
+            .iter()
+            .any(|&v| !v.is_finite() || v * scale <= length * f32::EPSILON)
+    {
+        return vec![egui::Shape::line(points.to_vec(), stroke)];
+    }
+    let (dashes, gaps): (Vec<_>, Vec<_>) = pattern
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| (pair[0] * scale, pair[1] * scale))
+        .unzip();
+    let mut lines = Vec::new();
+    egui::Shape::dashed_line_many_with_offset(points, stroke, &dashes, &gaps, 0., &mut lines);
+    lines
+}
+// Clip a triangle to a linear-gradient band before interpolating vertex colors.
+fn clip_band(input: &[(Pos2, f32)], out: &mut Vec<(Pos2, f32)>, level: f32, above: bool) {
+    out.clear();
+    let Some(&last) = input.last() else {
+        return;
+    };
+    let mut prev = last;
+    let inside = |t: f32| if above { t >= level } else { t <= level };
+    for &next in input {
+        if inside(prev.1) != inside(next.1) {
+            out.push((
+                prev.0.lerp(next.0, (level - prev.1) / (next.1 - prev.1)),
+                level,
+            ));
+        }
+        if inside(next.1) {
+            out.push(next);
+        }
+        prev = next;
+    }
+}
+fn gradient_mesh(
+    mesh: &mut Mesh,
+    vertices: &[(Pos2, f32)],
+    indices: &[usize],
+    stops: &[(f32, Color)],
+    opacity: &[u8],
+    alpha: f32,
+) {
+    let mut first = Vec::with_capacity(6);
+    let mut second = Vec::with_capacity(6);
+    for triangle in indices.as_chunks::<3>().0 {
+        let input = triangle.map(|i| vertices[i]);
+        let lo = input.iter().map(|v| v.1).fold(1., f32::min);
+        let hi = input.iter().map(|v| v.1).fold(0., f32::max);
+        for (index, band) in stops.windows(2).enumerate() {
+            let opacity_at = |i: usize| opacity.get(i).copied().unwrap_or(100) as f32 / 100.;
+            let (a0, a1) = (opacity_at(index), opacity_at(index + 1));
+            let [(left, a), (right, b)] = [band[0], band[1]];
+            if left >= right || lo > right || hi < left {
+                continue;
+            }
+            clip_band(&input, &mut first, left, true);
+            clip_band(&first, &mut second, right, false);
+            if second.len() < 3 {
+                continue;
+            }
+            let base = mesh.vertices.len() as u32;
+            for &(pos, value) in &second {
+                let t = ((value - left) / (right - left)).clamp(0., 1.);
+                let c = std::array::from_fn(|i| {
+                    (a[i] as f32 * (1. - t) + b[i] as f32 * t).round() as u8
+                });
+                mesh.colored_vertex(pos, rgb(c).gamma_multiply(alpha * (a0 * (1. - t) + a1 * t)));
+            }
+            for j in 2..second.len() as u32 {
+                mesh.indices.extend([base, base + j - 1, base + j]);
+            }
+        }
+    }
+}
+fn radial_image(s: &Shape, end: Color) -> egui::ColorImage {
+    let stops = std::iter::once((0., s.color))
+        .chain(s.appearance.gradient_stops.iter().copied())
+        .chain([(1., end)])
+        .collect::<Vec<_>>();
+    let mut image = egui::ColorImage::new([257, 257], Color32::TRANSPARENT);
+    for y in 0..=256 {
+        for x in 0..=256 {
+            let t = (x as f32 - 128.).hypot(y as f32 - 128.) / 128.;
+            let j = stops
+                .partition_point(|&(offset, _)| offset <= t)
+                .min(stops.len() - 1);
+            let (a, c) = stops[j - 1];
+            let (b, d) = stops[j];
+            let f = if b > a {
+                ((t - a) / (b - a)).clamp(0., 1.)
+            } else {
+                1.
+            };
+            let mix = |x: u8, y: u8| (x as f32 * (1. - f) + y as f32 * f).round() as u8;
+            let color = std::array::from_fn(|i| mix(c[i], d[i]));
+            image[(x, y)] = rgb(color).gamma_multiply(
+                mix(s.appearance.stop_alpha(j - 1), s.appearance.stop_alpha(j)) as f32 / 100.,
+            );
+        }
+    }
+    image
+}
+#[derive(Clone, Default)]
+struct RadialCache {
+    pass: u64,
+    textures: std::collections::HashMap<egui::Id, (u64, egui::TextureHandle)>,
+}
+fn radial_texture(ctx: &egui::Context, s: &Shape, end: Color) -> egui::TextureId {
+    let pass = ctx.cumulative_pass_nr();
+    let cache_id = egui::Id::new("radial-fill-cache");
+    let key = egui::Id::new((
+        s.color,
+        end,
+        &s.appearance.gradient_alpha,
+        s.appearance
+            .gradient_stops
+            .iter()
+            .map(|(t, c)| (t.to_bits(), c))
+            .collect::<Vec<_>>(),
+    ));
+    let hit = ctx.data_mut(|data| {
+        let cache = data.get_temp_mut_or_default::<RadialCache>(cache_id);
+        if cache.pass != pass {
+            cache
+                .textures
+                .retain(|_, (last, _)| pass.saturating_sub(*last) <= 1);
+            cache.pass = pass;
+        }
+        cache.textures.get_mut(&key).map(|(last, texture)| {
+            *last = pass;
+            texture.id()
+        })
+    });
+    if let Some(id) = hit {
+        return id;
+    }
+    let texture = ctx.load_texture("radial", radial_image(s, end), egui::TextureOptions::LINEAR);
+    let id = texture.id();
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<RadialCache>(cache_id)
+            .textures
+            .insert(key, (pass, texture));
+    });
+    id
+}
+struct View {
+    turns: u8,
+    origin: Pos2,
+    k: f32,
+}
+impl View {
+    fn screen(&self, [x, y]: Pt) -> Pos2 {
+        self.origin + turn(vec2(x as f32, y as f32), self.turns) * self.k
+    }
+    fn world(&self, p: Pos2) -> Pt {
+        let d = (p - self.origin) / self.k;
+        unturn([d.x as f64, d.y as f64], self.turns)
+    }
+    fn axis(&self, axis: usize) -> usize {
+        axis ^ usize::from(self.turns & 1)
+    }
+    fn rect(&self, b: Bounds) -> Rect {
+        Rect::from_two_pos(self.screen(b.min), self.screen(b.max))
+    }
+    fn visible_bounds(&self, clip: Rect, s: &Shape) -> Option<(Bounds, bool)> {
+        let bounds = bounds([s])?;
+        let rect = self.rect(bounds);
+        let fill_visible = clip.intersects(rect.expand(2.));
+        // Allow for stroke joins and antialiasing even when the fill is offscreen.
+        let stroke_visible = !s.fill || s.appearance.edge.is_some();
+        let margin = (s.appearance.width * self.k).max(1.1) + 2.;
+        (fill_visible || (stroke_visible && clip.intersects(rect.expand(margin))))
+            .then_some((bounds, fill_visible))
+    }
+
+    fn draw(&self, p: &egui::Painter, s: &Shape) {
+        let Some((bounds, fill_visible)) = self.visible_bounds(p.clip_rect(), s) else {
+            return;
+        };
+        let alpha = s.appearance.paint_alpha(true) as f32 / 100.;
+        let color = rgb(s.color).gamma_multiply(alpha);
+        if s.fill && fill_visible {
+            let [a, b] = s.appearance.gradient_axis(bounds);
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let norm = (d[0] * d[0] + d[1] * d[1]).max(1e-12);
+            let radial = s.appearance.gradient.zip(s.appearance.radial_gradient);
+            let mut mesh = radial.map_or_else(Mesh::default, |(end, _)| {
+                Mesh::with_texture(radial_texture(p.ctx(), s, end))
+            });
+            for poly in s.polygons() {
+                let t = poly.earcut_triangles_raw();
+                if let Some((_, params)) = radial {
+                    let offset = mesh.vertices.len() as u32;
+                    let size = bounds.size();
+                    for &v in t.vertices.as_chunks::<2>().0 {
+                        let uv: [f32; 2] = std::array::from_fn(|i| {
+                            let local = (v[i] - bounds.min[i]) / size[i].max(1e-12);
+                            (0.5 + (local - params[i]) * 128. / (257. * params[i + 2])) as f32
+                        });
+                        mesh.vertices.push(egui::epaint::Vertex {
+                            pos: self.screen(v),
+                            uv: uv.into(),
+                            color: Color32::WHITE.gamma_multiply(alpha),
+                        });
+                    }
+                    mesh.indices
+                        .extend(t.triangle_indices.iter().map(|&i| offset + i as u32));
+                    continue;
+                }
+                if let Some(end) = s.appearance.gradient
+                    && (!s.appearance.gradient_stops.is_empty()
+                        || !s.appearance.gradient_alpha.is_empty())
+                {
+                    let stops = std::iter::once((0., s.color))
+                        .chain(s.appearance.gradient_stops.iter().copied())
+                        .chain([(1., end)])
+                        .collect::<Vec<_>>();
+                    let vertices = t
+                        .vertices
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|&v| {
+                            let value = (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm)
+                                .clamp(0., 1.);
+                            (self.screen(v), value as f32)
+                        })
+                        .collect::<Vec<_>>();
+                    gradient_mesh(
+                        &mut mesh,
+                        &vertices,
+                        &t.triangle_indices,
+                        &stops,
+                        &s.appearance.gradient_alpha,
+                        alpha,
+                    );
+                    continue;
+                }
+                let offset = mesh.vertices.len() as u32;
+                for v in t.vertices.as_chunks::<2>().0 {
+                    let vertex_color = if let Some(end) = s.appearance.gradient {
+                        let t =
+                            (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm).clamp(0., 1.);
+                        rgb(std::array::from_fn(|i| {
+                            (s.color[i] as f64 * (1. - t) + end[i] as f64 * t).round() as u8
+                        }))
+                        .gamma_multiply(alpha)
+                    } else {
+                        color
+                    };
+                    mesh.colored_vertex(self.screen([v[0], v[1]]), vertex_color)
+                }
+                mesh.indices
+                    .extend(t.triangle_indices.iter().map(|&i| offset + i as u32));
+            }
+            if !mesh.indices.is_empty() {
+                p.add(egui::Shape::mesh(mesh));
+            }
+        }
+        if s.fill && s.appearance.edge.is_none() {
+            return;
+        }
+        let stroke = Stroke::new(
+            (s.appearance.width * self.k).max(1.1),
+            rgb(if s.fill {
+                s.appearance.edge.unwrap_or(s.color)
+            } else {
+                s.color
+            })
+            .gamma_multiply(s.appearance.paint_alpha(false) as f32 / 100.),
+        );
+        let pattern = s.appearance.dashed.then(|| s.appearance.dash_pattern());
+        for path in &s.paths {
+            let points: Vec<_> = path.iter().map(|&pt| self.screen(pt)).collect();
+            if let Some(pattern) = &pattern {
+                p.extend(dash_preview(&points, stroke, pattern, self.k));
+            } else {
+                p.add(egui::Shape::line(points, stroke));
+            }
+        }
+    }
+    /// Lado da base que entra primeiro na máquina, na margem de cima.
+    fn entry_edge(&self, p: &egui::Painter, base: Pt, ink: Color32) {
+        let center = self.screen([base[0] / 2., -11.]);
+        let at = |x: f32, y: f32| center + turn(vec2(x, y), self.turns);
+        let font = FontId::proportional((5.5 * self.k).clamp(8., 15.));
+        let text = p.layout_no_wrap("ENTRA PRIMEIRO".into(), font, ink);
+        let half = text.size() / 2.;
+        let mut gap = 0.;
+        // Com a base muito pequena na tela ficam só as duas pontas.
+        if self.k > 0.55 {
+            gap = half.x + 8.;
+            let angle = f32::from(self.turns) * std::f32::consts::FRAC_PI_2;
+            let shape = egui::epaint::TextShape::new(at(-half.x, -half.y), text, ink);
+            p.add(shape.with_angle(angle));
+        }
+        let u = (2. * self.k).clamp(2., 5.);
+        for side in [-1., 1.] {
+            let x = side * (gap + 2. * u);
+            let points = [(-2. * u, u), (0., -u), (2. * u, u)].map(|(dx, y)| at(x + dx, y));
+            p.line(points.to_vec(), Stroke::new(1.75_f32, ink));
+        }
+    }
+    fn grid(&self, p: &egui::Painter, rect: Rect, app: &App, base: Pt) {
+        let size = app.doc.size;
+        let page = Rect::from_two_pos(self.origin, self.screen(size));
+        let cut = app.panel == Panel::Cut;
+        let c = theme::of(p.ctx());
+        p.rect_filled(rect, 0., c.area);
+        let line = c.base_tinta;
+        if app.fleet.setup.mat != "no_mat" {
+            let grid = Rect::from_two_pos(self.origin, self.screen(base));
+            let mat = grid.expand2(turn(MAT_MARGIN, self.turns).abs() * self.k);
+            let radius = 2. * self.k;
+            p.rect_filled(mat, radius, c.base);
+            p.rect_stroke(
+                mat,
+                radius,
+                Stroke::new(1_f32, c.borda_forte),
+                egui::StrokeKind::Inside,
+            );
+            self.entry_edge(p, base, line);
+            if !cut {
+                let steps = base.map(|v| (v / 25.4).round() as usize);
+                let thin = Stroke::new(1_f32, line.gamma_multiply(0.6));
+                let arm = (self.k as f64).max(2.) / self.k as f64;
+                let segment = |a: Pt, b: Pt| p.line_segment([self.screen(a), self.screen(b)], thin);
+                // Uma cruz a cada polegada, em vez da malha inteira.
+                for x in (1..steps[0]).map(|i| 25.4 * i as f64) {
+                    for y in (1..steps[1]).map(|i| 25.4 * i as f64) {
+                        segment([x - arm, y], [x + arm, y]);
+                        segment([x, y - arm], [x, y + arm]);
+                    }
+                }
+                for axis in 0..2 {
+                    for i in 1..=steps[axis] {
+                        let along = 25.4 * i as f64;
+                        let at = |across: f64| {
+                            let mut q = [across; 2];
+                            q[axis] = along;
+                            q
+                        };
+                        if i < steps[axis] {
+                            let far = base[1 - axis];
+                            segment(at(0.), at(2. * arm));
+                            segment(at(far), at(far - 2. * arm));
+                        }
+                        if self.k > 0.6 {
+                            let offset = if axis == 0 {
+                                vec2(-8., 8.)
+                            } else {
+                                vec2(8., -8.)
+                            };
+                            p.text(
+                                self.screen(at(0.)) + turn(offset, self.turns),
+                                Align2::CENTER_CENTER,
+                                i.to_string(),
+                                FontId::proportional(9.),
+                                line,
+                            );
+                        }
+                    }
+                }
+                p.rect_stroke(grid, 0., thin, egui::StrokeKind::Inside);
+            }
+        }
+        let [r, g, b] = if cut { [255; 3] } else { app.desktop.paper };
+        p.rect_filled(
+            page,
+            0.,
+            // A folha tem a cor escolhida pela pessoa.
+            Color32::from_rgba_unmultiplied(
+                r,
+                g,
+                b,
+                if cut {
+                    255
+                } else {
+                    (255. * (1. - app.desktop.reveal as f32 / 100.)) as u8
+                },
+            ),
+        );
+        // Sobre papel escuro, as linhas de apoio usam os tons claros.
+        let dark = [r, g, b].iter().map(|&v| u32::from(v)).sum::<u32>() < 300;
+        let on_paper = if dark { &theme::ESCURO } else { &CLARO };
+        p.rect_stroke(
+            page,
+            0.,
+            Stroke::new(1_f32, c.borda),
+            egui::StrokeKind::Outside,
+        );
+        if app.desktop.print_border && !cut {
+            let area = page.shrink(app.desktop.print_margin as f32 * self.k);
+            if area.is_positive() {
+                let ring = [
+                    area.left_top(),
+                    area.right_top(),
+                    area.right_bottom(),
+                    area.left_bottom(),
+                    area.left_top(),
+                ];
+                p.extend(egui::Shape::dotted_line(&ring, on_paper.apoio, 5., 0.9));
+            }
+        }
+        let [r, g, b] = app.desktop.grid_color;
+        let ink_of = |alpha: u8| Color32::from_rgba_unmultiplied(r, g, b, alpha);
+        if app.grid && app.desktop.isometric && !cut {
+            let clip = p.with_clip_rect(page.intersect(p.clip_rect()));
+            let mut step = app.step;
+            while step * (self.k as f64) < 9. {
+                step *= 2.;
+            }
+            let ink = Stroke::new(1_f32, ink_of(70));
+            let tan = 30f64.to_radians().tan();
+            let rise = size[0] * tan;
+            let pitch = step / 30f64.to_radians().cos();
+            for i in 0..=(size[0] / step).floor() as usize {
+                let x = i as f64 * step;
+                clip.line_segment([self.screen([x, 0.]), self.screen([x, size[1]])], ink);
+            }
+            for i in -((rise / pitch).ceil() as i64)..=((size[1] + rise) / pitch).ceil() as i64 {
+                let y = i as f64 * pitch;
+                clip.line_segment(
+                    [self.screen([0., y]), self.screen([size[0], y + rise])],
+                    ink,
+                );
+                clip.line_segment(
+                    [self.screen([0., y]), self.screen([size[0], y - rise])],
+                    ink,
+                );
+            }
+        } else if app.grid && !cut {
+            let parts = usize::from(app.desktop.grid_parts.max(1));
+            for axis in 0..2 {
+                // As divisões somem primeiro quando o zoom diminui.
+                let fine = app.step / parts as f64 * f64::from(self.k) >= 5.;
+                let parts = if fine { parts } else { 1 };
+                let mut step = app.step / parts as f64;
+                while step * (self.k as f64) < 5. {
+                    step *= 2.
+                }
+                for i in 0..=(size[axis] / step).floor() as usize {
+                    let mut a = [0.; 2];
+                    let mut b = size;
+                    a[axis] = step * i as f64;
+                    b[axis] = a[axis];
+                    p.line_segment(
+                        [self.screen(a), self.screen(b)],
+                        Stroke::new(1_f32, ink_of(if i % parts == 0 { 105 } else { 40 })),
+                    );
+                }
+            }
+        }
+        if cut || app.desktop.border {
+            let border = page.shrink((1.5 * self.k).min(page.width().min(page.height()) * 0.45));
+            let ink = on_paper.apoio;
+            let arm = (8. * self.k).min(border.width().min(border.height()) * 0.3);
+            let corners = [
+                border.left_top(),
+                border.right_top(),
+                border.right_bottom(),
+                border.left_bottom(),
+            ];
+            for i in 0..4 {
+                let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                let along = (b - a).normalized() * arm;
+                for (from, to) in [(a, a + along), (b - along, b)] {
+                    p.line_segment([from, to], Stroke::new(1.75_f32, ink));
+                }
+                let thin = Stroke::new(1_f32, ink.gamma_multiply(0.6));
+                p.extend(egui::Shape::dashed_line(
+                    &[a + along, b - along],
+                    thin,
+                    4.,
+                    4.,
+                ));
+            }
+        }
+        if app.desktop.rulers && !cut {
+            let shade = c.painel;
+            let mut scale = match app.settings.unit {
+                crate::settings::Unit::Inch => 25.4 / 10.,
+                _ => 1.,
+            };
+            while scale * self.k < 4. {
+                scale *= 2.;
+            }
+            for axis in 0..2 {
+                let (lo, hi, zero) = if axis == 0 {
+                    (rect.left(), rect.right(), self.origin.x)
+                } else {
+                    (rect.top(), rect.bottom(), self.origin.y)
+                };
+                let pitch = scale * self.k;
+                let strip = if axis == 0 {
+                    Rect::from_min_max(rect.left_top(), rect.right_top() + vec2(0., 17.))
+                } else {
+                    Rect::from_min_max(rect.right_top() - vec2(20., 0.), rect.right_bottom())
+                };
+                p.rect_filled(strip, 0., shade);
+                for i in ((lo - zero) / pitch).floor() as i32..=((hi - zero) / pitch).ceil() as i32
+                {
+                    let mark = zero + i as f32 * pitch;
+                    let len = if i % 10 == 0 {
+                        6.
+                    } else if i % 5 == 0 {
+                        4.
+                    } else {
+                        2.
+                    };
+                    let (a, d, t) = if axis == 0 {
+                        (
+                            egui::pos2(mark, strip.bottom()),
+                            vec2(0., -len),
+                            egui::pos2(mark, strip.top() + 6.),
+                        )
+                    } else {
+                        (
+                            egui::pos2(strip.left(), mark),
+                            vec2(len, 0.),
+                            egui::pos2(strip.right() - 9., mark),
+                        )
+                    };
+                    p.line_segment([a, a + d], Stroke::new(1_f32, c.apoio));
+                    if i % 10 == 0 {
+                        p.text(
+                            t,
+                            Align2::CENTER_CENTER,
+                            format!(
+                                "{:.0}",
+                                turn(vec2(1., 1.), self.turns)[axis] * scale * i as f32
+                                    / app.settings.unit.factor() as f32
+                            ),
+                            FontId::proportional(9.),
+                            c.tinta,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+pub(crate) fn mat_size(mat: &str, page: Pt) -> Pt {
+    match mat {
+        "cameo_12x12" => [304.8; 2],
+        "cameo_12x24" => [304.8, 609.6],
+        "cameo_plus_15x15" => [381.; 2],
+        "cameo_pro_24x24" => [609.6; 2],
+        "portrait_8x12" => [203.2, 304.8],
+        "portrait_8_5x12" => [215.9, 304.8],
+        _ => page,
+    }
+}
+fn anchors(b: Bounds) -> [Pt; 8] {
+    let [x, y] = b.min;
+    let [u, v] = b.max;
+    let [cx, cy] = b.center();
+    [
+        [x, y],
+        [cx, y],
+        [u, y],
+        [u, cy],
+        [u, v],
+        [cx, v],
+        [x, v],
+        [x, cy],
+    ]
+}
+fn angle(center: Pt, at: Pt) -> f64 {
+    (at[1] - center[1]).atan2(at[0] - center[0]).to_degrees()
+}
+fn resize_coords(b: Bounds, index: usize, at: Pt, lock: bool) -> (Pt, Pt) {
+    let handles = anchors(b);
+    let anchor = handles[(index + 4) % 8];
+    let handle = handles[index];
+    let mut scale: Pt = std::array::from_fn(|i| {
+        let span = handle[i] - anchor[i];
+        if span.abs() < 1e-6 {
+            1.
+        } else {
+            ((at[i] - anchor[i]) / span).max(0.001)
+        }
+    });
+    if lock {
+        let mut num = 0.;
+        let mut den = 0.;
+        for i in 0..2 {
+            let d = handle[i] - anchor[i];
+            num += d * (at[i] - anchor[i]);
+            den += d * d;
+        }
+        if den > 1e-9 {
+            scale = [(num / den).max(0.001); 2]
+        }
+    }
+    (anchor, scale)
+}
+impl App {
+    fn drawing(&self, a: Pt, b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
+        let mut s = self.build_drawing(a, b, trail, shift, alt);
+        if self.settings.outline_only {
+            s.fill = false;
+        }
+        if s.fill {
+            s.appearance.edge = Some(self.desktop.line_color)
+        } else {
+            s.color = self.desktop.line_color;
+        }
+        s.appearance.width = self.desktop.line_pt * 25.4 / 72.;
+        s.appearance.dashed = self.desktop.line_dashed;
+        s
+    }
+    fn build_drawing(&self, a: Pt, mut b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
+        if shift && self.tool == Tool::Line {
+            b = constrain_line(a, b);
+        }
+        let from_center = matches!(
+            self.tool,
+            Tool::Rect | Tool::Rounded | Tool::Arc | Tool::Ellipse | Tool::Star | Tool::Polygon
+        );
+        if shift && from_center {
+            let side = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
+            b = std::array::from_fn(|i| a[i] + side.copysign(b[i] - a[i]));
+        }
+        let bounds = Bounds::between(
+            if alt && from_center {
+                [2. * a[0] - b[0], 2. * a[1] - b[1]]
+            } else {
+                a
+            },
+            b,
+        );
+        let (name, path) = match self.tool {
+            Tool::Rect => ("Retângulo", bounds.rect()),
+            Tool::Ellipse => {
+                return Shape::from_curves("Elipse", vec![arc(bounds, -90., 360.)], self.color);
+            }
+            Tool::Arc => {
+                return Shape::from_curves(
+                    "Arco",
+                    vec![arc(bounds, self.arc_start, self.arc_sweep)],
+                    self.color,
+                );
+            }
+            Tool::Rounded => {
+                return Shape::from_curves(
+                    "Retângulo arredondado",
+                    vec![rounded(bounds, self.corner_radius)],
+                    self.color,
+                );
+            }
+            Tool::Star => ("Estrela", radial(bounds, 10, true)),
+            Tool::Polygon => ("Polígono", radial(bounds, self.sides, false)),
+            Tool::Pencil | Tool::Erase | Tool::Smooth => ("Traço", trail.clone()),
+            Tool::Knife if self.util.knife == 1 => ("Corte", trail.clone()),
+            Tool::Knife if self.util.knife == 2 => ("Corte", bounds.rect()),
+            Tool::Knife if self.util.knife == 3 => ("Corte", radial(bounds, 96, false)),
+            _ => ("Linha", vec![a, b]),
+        };
+        Shape::new(name, vec![path], self.color)
+    }
+    fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, shift: bool) {
+        let tol = 7. / view.k as f64;
+        if matches!(self.tool, Tool::Bezier | Tool::Polyline) {
+            let draft = &mut self.pen.draft;
+            if draft.can_close() && distance(draft.nodes[0].point, at) < tol {
+                self.finish_pen(true);
+            } else if draft.nodes.last().is_none_or(|n| n.point != snap) {
+                draft.nodes.push(Node::corner(snap));
+                self.pen.press = (self.tool == Tool::Bezier).then_some(at);
+                self.gesture = Some(Gesture::Pen);
+            }
+            return;
+        }
+        if self.images.pick_area
+            && self.tool == Tool::Select
+            && self.panel == Panel::Image
+            && self.desktop.inspector
+        {
+            self.gesture = Some(Gesture::Select(at));
+            return;
+        }
+        if self.tool == Tool::Lasso {
+            if !shift {
+                self.sel.clear();
+            }
+            self.gesture = Some(Gesture::Lasso(vec![at]));
+            return;
+        }
+        if self.tool == Tool::Magnet {
+            self.magnet_click(at);
+            return;
+        }
+        if self.tool == Tool::Dropper {
+            self.pick_look(at, tol * 0.7);
+            return;
+        }
+        if self.tool == Tool::Edit {
+            self.pen.selected = None;
+            for &i in &self.sel {
+                let shape = &self.doc.shapes[i];
+                if shape.raster.is_some() || shape.hidden || shape.locked {
+                    continue;
+                }
+                for (j, path) in shape.paths.iter().enumerate() {
+                    let line;
+                    let contour = if let Some(c) = shape.curves.get(j) {
+                        c
+                    } else {
+                        line = Contour::from_path(path);
+                        &line
+                    };
+                    for (k, n) in contour.nodes.iter().enumerate() {
+                        for (pt, h) in [
+                            (Some(n.point), Handle::Anchor),
+                            (n.incoming, Handle::Incoming),
+                            (n.outgoing, Handle::Outgoing),
+                        ] {
+                            if pt.is_some_and(|v| distance(v, at) < tol) {
+                                self.pen.selected = Some((i, j, k));
+                                self.pen.press = None;
+                                self.gesture = Some(Gesture::Node(i, j, k, h));
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if matches!(self.tool, Tool::Select | Tool::Edit) {
+            if let Some(knob) = self.shadow_knob()
+                && distance(at, knob) < tol * 1.5
+            {
+                self.checkpoint();
+                self.gesture = Some(Gesture::Shadow(at));
+                return;
+            }
+            if self.tool == Tool::Select
+                && let Some(b) = self.bbox()
+            {
+                let rotation = view.world(view.rect(b).center_top() - vec2(0., 24.));
+                if distance(at, rotation) < tol {
+                    self.checkpoint();
+                    let center = self.pivot(b);
+                    self.gesture = Some(Gesture::Rotate(center, angle(center, at), self.chosen()));
+                    return;
+                }
+                if let Some(index) = anchors(b).iter().position(|&pt| distance(pt, at) < tol) {
+                    self.checkpoint();
+                    self.gesture = Some(Gesture::Resize(b, index, self.chosen()));
+                    return;
+                }
+            }
+            let hit = self
+                .doc
+                .shapes
+                .iter()
+                .rposition(|s| !s.hidden && !s.locked && s.hit(at, tol * 0.7));
+            if let Some(i) = hit {
+                if !self.sel.contains(&i) || shift {
+                    self.choose(i, shift)
+                }
+                if self.sel.contains(&i) {
+                    self.gesture = Some(Gesture::Move(snap, self.chosen(), self.snap_targets()))
+                }
+            } else {
+                if !shift {
+                    self.sel.clear()
+                }
+                self.gesture = Some(Gesture::Select(at))
+            }
+        } else {
+            self.gesture = Some(Gesture::Draw(snap, vec![snap]))
+        }
+    }
+    fn drag(
+        &mut self,
+        snap: Pt,
+        at: Pt,
+        delta: Vec2,
+        release: bool,
+        view: &View,
+        p: &egui::Painter,
+    ) {
+        let Some(mut gesture) = self.gesture.take() else {
+            return;
+        };
+        match &mut gesture {
+            Gesture::Zoom(origin, rect, start_zoom, start_pan) => {
+                let pointer = p
+                    .ctx()
+                    .input(|i| i.pointer.interact_pos())
+                    .unwrap_or(*origin);
+                if self.tool == Tool::ZoomDrag {
+                    let rel = *origin - rect.center();
+                    self.zoom =
+                        (*start_zoom * ((origin.y - pointer.y) * 0.009).exp()).clamp(0.15, 24.);
+                    self.pan = rel - (rel - *start_pan) * (self.zoom / *start_zoom);
+                } else if self.tool == Tool::ZoomBox {
+                    let area = Rect::from_two_pos(*origin, rect.clamp(pointer));
+                    if release {
+                        self.zoom_region(*rect, area);
+                        self.tool = Tool::Select;
+                    } else {
+                        p.rect_filled(area, 0., SELECAO.gamma_multiply(0.14));
+                        p.rect_stroke(
+                            area,
+                            0.,
+                            Stroke::new(1.5_f32, SELECAO),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+                p.ctx().request_repaint();
+            }
+            Gesture::Guide(_, _) => {}
+            Gesture::Pan(previous, button) => {
+                // On a short drag, press and release may arrive in one frame.
+                // Ignore pointer movement after the captured button was released.
+                let (pos, down) = p.ctx().input(|i| {
+                    let released_at = i.events.iter().find_map(|e| match e {
+                        egui::Event::PointerButton {
+                            pos,
+                            button: b,
+                            pressed: false,
+                            ..
+                        } if b == button => Some(*pos),
+                        _ => None,
+                    });
+                    (
+                        released_at.or_else(|| i.pointer.interact_pos()),
+                        i.pointer.button_down(*button),
+                    )
+                });
+                if let Some(pos) = pos
+                    && pos != *previous
+                {
+                    self.pan += pos - *previous;
+                    *previous = pos;
+                    p.ctx().request_repaint();
+                }
+                if !down {
+                    return;
+                }
+                p.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            Gesture::Move(start, items, targets) => {
+                let mut shift = [snap[0] - start[0], snap[1] - start[1]];
+                let mut smart = Vec::new();
+                if !p.ctx().input(|i| i.modifiers.alt)
+                    && shift != [0.; 2]
+                    && let Some(b) = bounds(items.iter())
+                {
+                    for (axis, delta) in shift.iter_mut().enumerate() {
+                        let edges =
+                            [b.min[axis], b.center()[axis], b.max[axis]].map(|v| v + *delta);
+                        let tol = 5. / view.k as f64;
+                        let near = self.desktop.tolerance;
+                        if let Some(d) = self.doc.guides.align(axis, &edges, tol) {
+                            *delta += d;
+                        } else if let Some((d, at, target)) =
+                            smart_align(targets, axis, &edges, near)
+                        {
+                            *delta += d;
+                            smart.push((axis, at, target));
+                        }
+                    }
+                }
+                if shift != [0.; 2] || self.chosen() != *items {
+                    if self.chosen() == *items {
+                        self.checkpoint()
+                    }
+                    for (&i, item) in self.sel.iter().zip(items) {
+                        let mut s = item.clone();
+                        s.translate(shift);
+                        self.doc.shapes[i] = s;
+                    }
+                }
+                if !release && let Some(b) = self.bbox() {
+                    for (axis, at, target) in smart {
+                        let mut ends = [[at; 2]; 2];
+                        // Passa das peças para não sumir sob o contorno da seleção.
+                        let over = 14. / view.k as f64;
+                        ends[0][1 - axis] = b.min[1 - axis].min(target.min[1 - axis]) - over;
+                        ends[1][1 - axis] = b.max[1 - axis].max(target.max[1 - axis]) + over;
+                        p.line_segment(ends.map(|pt| view.screen(pt)), Stroke::new(1_f32, ENCAIXE));
+                    }
+                }
+            }
+            Gesture::Pen => {
+                if self
+                    .pen
+                    .press
+                    .is_some_and(|start| distance(at, start) * view.k as f64 > 3.)
+                    && let Some(n) = self.pen.draft.nodes.last_mut()
+                {
+                    n.drag(Handle::Symmetric, snap, true);
+                }
+                if release {
+                    self.pen.press = None;
+                }
+            }
+            Gesture::Node(i, j, k, h) => {
+                if self.pen.press.is_none() {
+                    if delta.length() < 2. {
+                        if !release {
+                            self.gesture = Some(gesture);
+                        }
+                        return;
+                    }
+                    self.checkpoint();
+                    self.pen.press = Some(at);
+                }
+                let shape = &mut self.doc.shapes[*i];
+                shape.make_editable();
+                let c = &mut shape.curves[*j];
+                c.nodes[*k].drag(*h, snap, !p.ctx().input(|i| i.modifiers.alt));
+                shape.text = None;
+                shape.paths[*j] = c.flatten();
+                if release {
+                    self.pen.press = None;
+                }
+            }
+            Gesture::Shadow(last) => {
+                let step = [at[0] - last[0], at[1] - last[1]];
+                *last = at;
+                for &i in &self.sel {
+                    let s = &mut self.doc.shapes[i];
+                    if let Some(w) = &mut s.appearance.shadow {
+                        let [x, y] = w.at(s.angle);
+                        w.put([x + step[0], y + step[1]], s.angle);
+                    }
+                }
+            }
+            Gesture::Rotate(center, start, items) => {
+                let mut degrees = angle(*center, at) - *start;
+                if p.ctx().input(|i| i.modifiers.shift) {
+                    degrees = (degrees / 15.).round() * 15.;
+                }
+                for (&i, item) in self.sel.iter().zip(items) {
+                    let mut s = item.clone();
+                    s.rotate(*center, degrees);
+                    self.doc.shapes[i] = s;
+                }
+                tag(
+                    p,
+                    view.screen(at) + vec2(12., -8.),
+                    Align2::LEFT_BOTTOM,
+                    format!("{degrees:.1}°"),
+                    FontId::proportional(13.),
+                );
+            }
+            Gesture::Resize(b, index, items) => {
+                let (origin, scale) = resize_coords(*b, *index, snap, self.ratio);
+                for (&i, item) in self.sel.iter().zip(items) {
+                    let mut s = item.clone();
+                    s.transform(|pt| {
+                        std::array::from_fn(|j| origin[j] + scale[j] * (pt[j] - origin[j]))
+                    });
+                    self.doc.shapes[i] = s
+                }
+            }
+            Gesture::Lasso(trail) => {
+                if distance(*trail.last().unwrap(), at) * view.k as f64 > 2. {
+                    trail.push(at);
+                }
+                p.add(egui::Shape::closed_line(
+                    trail.iter().map(|&pt| view.screen(pt)).collect(),
+                    Stroke::new(1.5_f32, SELECAO),
+                ));
+                if release && trail.len() > 2 {
+                    self.lasso_select(trail);
+                }
+            }
+            Gesture::Select(start) => {
+                let b = Bounds::between(*start, at);
+                p.rect_filled(view.rect(b), 0., SELECAO.gamma_multiply(0.1));
+                p.rect_stroke(
+                    view.rect(b),
+                    0.,
+                    Stroke::new(1_f32, SELECAO),
+                    egui::StrokeKind::Outside,
+                );
+                if release && self.images.pick_area {
+                    self.images.pick_area = false;
+                    self.images.area = (b.size().iter().all(|v| *v > 0.5)).then_some(b);
+                } else if release {
+                    let b = if self.panel == Panel::Cut {
+                        let setup = &self.fleet.setup;
+                        let width = self.doc.size[0];
+                        Bounds::between(
+                            setup.output_point(b.min, width),
+                            setup.output_point(b.max, width),
+                        )
+                    } else {
+                        b
+                    };
+                    for (i, s) in self.doc.shapes.iter().enumerate() {
+                        if s.hidden || s.locked || self.sel.contains(&i) {
+                            continue;
+                        }
+                        let sb = s.bbox();
+                        if b.contains(sb.min) && b.contains(sb.max) {
+                            self.sel.push(i)
+                        }
+                    }
+                }
+            }
+            Gesture::Draw(start, trail) => {
+                if distance(*trail.last().unwrap(), snap) > 0.25 {
+                    trail.push(snap)
+                }
+                let mut s = self.drawing(
+                    *start,
+                    snap,
+                    trail,
+                    p.ctx().input(|i| i.modifiers.shift),
+                    p.ctx().input(|i| i.modifiers.alt),
+                );
+                if release {
+                    if s.paths[0].len() >= 2 && (distance(*start, snap) > 0.1 || trail.len() > 3) {
+                        if self.tool == Tool::Pencil {
+                            s.simplify(0.15)
+                        } else if self.tool == Tool::Smooth {
+                            smooth_stroke(&mut s);
+                        }
+                        match self.tool {
+                            Tool::Knife => self.slice(s.paths[0].clone(), 0.02),
+                            Tool::Erase => self.slice(trail.clone(), self.eraser),
+                            _ => self.add(vec![s], false),
+                        }
+                        let cuts = matches!(self.tool, Tool::Knife | Tool::Erase);
+                        if !cuts && self.settings.keep_tool == Some(false) {
+                            self.tool = Tool::Select;
+                        }
+                    }
+                } else {
+                    if self.tool == Tool::Erase {
+                        // Rastro translúcido, para ver o que será apagado.
+                        p.add(egui::Shape::line(
+                            trail.iter().map(|&pt| view.screen(pt)).collect(),
+                            Stroke::new(view.k * self.eraser as f32, Color32::from_black_alpha(50)),
+                        ));
+                    } else {
+                        view.draw(p, &s)
+                    }
+                }
+            }
+        }
+        if !release {
+            self.gesture = Some(gesture)
+        }
+    }
+    /// Seleciona as peças que ficam inteiras dentro do laço, com o grupo.
+    fn lasso_select(&mut self, trail: &Path) {
+        use geo::Contains;
+        let area = geo::Polygon::new(geo::LineString::from(trail.clone()), vec![]);
+        let hits: Vec<usize> = (0..self.doc.shapes.len())
+            .filter(|&i| {
+                let s = &self.doc.shapes[i];
+                !s.hidden
+                    && !s.locked
+                    && s.paths
+                        .iter()
+                        .flatten()
+                        .all(|p| area.contains(&geo::Point::new(p[0], p[1])))
+            })
+            .collect();
+        for i in hits {
+            if !self.sel.contains(&i) {
+                self.choose(i, true);
+            }
+        }
+    }
+    /// Copia cor, linha e ação da peça clicada para a seleção.
+    fn pick_look(&mut self, at: Pt, tol: f64) {
+        let Some(i) = self
+            .doc
+            .shapes
+            .iter()
+            .rposition(|s| !s.hidden && s.raster.is_none() && s.hit(at, tol))
+        else {
+            self.message = "Clique em uma peça vetorial para copiar a aparência".into();
+            return;
+        };
+        let source = self.doc.shapes[i].clone();
+        self.color = source.color;
+        if self.sel.iter().any(|&k| k != i) {
+            self.change(|s| {
+                if s.raster.is_none() {
+                    s.appearance = source.appearance.clone();
+                    s.color = source.color;
+                    s.action = source.action;
+                    s.fill = source.fill && s.paths.iter().all(closed);
+                }
+            });
+            self.message = "Aparência copiada".into();
+        } else {
+            self.message = "Cor copiada. Selecione peças antes de usar o conta-gotas.".into();
+        }
+    }
+    fn snap_targets(&self) -> Vec<Bounds> {
+        if !self.desktop.smart {
+            return Vec::new();
+        }
+        // Calculado uma vez por arraste, para não percorrer todos os nós a cada quadro.
+        let selected: std::collections::HashSet<_> = self.sel.iter().copied().collect();
+        self.doc
+            .shapes
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| !s.hidden && !selected.contains(i))
+            .map(|(_, s)| s.bbox())
+            .chain([Bounds::between([0.; 2], self.doc.size)])
+            .collect()
+    }
+    pub fn canvas(&mut self, ui: &mut egui::Ui) {
+        let (id, full) = ui.allocate_space(ui.available_size());
+        let rect = Rect::from_min_size(
+            full.min,
+            (full.size() - Vec2::splat(SCROLL_WIDTH)).max(Vec2::ZERO),
+        );
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        crate::ui::marca(ui, "área", rect);
+        let p = ui.painter_at(rect);
+        let base = mat_size(&self.fleet.setup.mat, self.doc.size);
+        let [w, h] = [base[0].max(self.doc.size[0]), base[1].max(self.doc.size[1])];
+        let turns = self.desktop.view_turns;
+        let page = vec2(w as f32, h as f32);
+        let has_mat = self.fleet.setup.mat != "no_mat";
+        let fit = canvas_fit(rect.size(), page, turns, has_mat)
+            * if self.panel == Panel::Cut {
+                0.894 / 0.908
+            } else {
+                1.
+            };
+        let pointer = ui
+            .input(|i| i.pointer.interact_pos())
+            .unwrap_or(rect.center());
+        if response.hovered() {
+            wheel_navigation(
+                ui,
+                pointer - rect.center(),
+                &mut self.pan,
+                &mut self.zoom,
+                self.settings.wheel_zoom,
+            );
+        }
+        let k = fit * self.zoom;
+        scroll_canvas(
+            ui,
+            rect,
+            turn(vec2(w as f32, h as f32), turns).abs() * k,
+            &mut self.pan,
+        );
+        let view = View {
+            origin: rect.center() + self.pan - turn(vec2(w as f32, h as f32), turns) * k / 2.,
+            turns,
+            k,
+        };
+        let at = view.world(pointer);
+        let alt = ui.input(|i| i.modifiers.alt);
+        let mut snap = if self.snap && !alt {
+            at.map(|x| (x / self.step).round() * self.step)
+        } else {
+            at
+        };
+        if !alt
+            && (self.tool != Tool::Select || matches!(self.gesture, Some(Gesture::Resize(..))))
+            && !matches!(self.gesture, Some(Gesture::Move(..)))
+        {
+            for axis in 0..2 {
+                if let Some(delta) = self.doc.guides.align(axis, &[at[axis]], 5. / k as f64) {
+                    snap[axis] = at[axis] + delta;
+                }
+            }
+        }
+        let ruler = if self.panel == Panel::Cut || !self.desktop.rulers {
+            None
+        } else if pointer.y <= rect.top() + 17. {
+            Some(1)
+        } else if pointer.x >= rect.right() - 20. {
+            Some(0)
+        } else {
+            None
+        };
+        let guide_hit = if self.panel != Panel::Cut
+            && !self.doc.guides.locked
+            && !self.doc.guides.hidden
+            && !alt
+            && self.images.calibration.is_none()
+        {
+            ruler.map(|axis| (view.axis(axis), None)).or_else(|| {
+                if self.tool != Tool::Select {
+                    return None;
+                }
+                (0..2).find_map(|axis| {
+                    self.doc
+                        .guides
+                        .closest(axis, at[axis], 3. / k as f64)
+                        .map(|(i, _)| (axis, Some(i)))
+                })
+            })
+        } else {
+            None
+        };
+        view.grid(&p, rect, self, base);
+        crate::ui::marca(
+            ui,
+            "papel",
+            view.rect(Bounds::between([0.; 2], self.doc.size)),
+        );
+        let (pressed, shift, pan, released, delta) = ui.input(|i| {
+            let m = &i.pointer;
+            (
+                m.primary_pressed() || m.button_pressed(egui::PointerButton::Middle),
+                i.modifiers.shift,
+                i.key_down(egui::Key::Space)
+                    || m.button_pressed(egui::PointerButton::Middle)
+                    || m.button_down(egui::PointerButton::Middle),
+                !m.primary_down() && !m.button_down(egui::PointerButton::Middle),
+                pointer - m.press_origin().unwrap_or(pointer),
+            )
+        });
+        if self.tool == Tool::Polyline
+            && shift
+            && let Some(n) = self.pen.draft.nodes.last()
+        {
+            snap = constrain_line(n.point, snap);
+        }
+        if matches!(self.tool, Tool::Polyline | Tool::Bezier)
+            && response.double_clicked()
+            && self.pen.draft.nodes.len() >= 2
+        {
+            let nodes = &mut self.pen.draft.nodes;
+            if nodes.len() > 2
+                && distance(nodes[nodes.len() - 1].point, nodes[nodes.len() - 2].point)
+                    < 3. / k as f64
+            {
+                nodes.pop();
+            }
+            self.finish_pen(false);
+        } else if self.tool == Tool::Edit
+            && self.panel != Panel::Cut
+            && (response.double_clicked() || response.secondary_clicked())
+        {
+            self.gesture = None;
+            self.edit_node(at, 7. / k as f64, response.secondary_clicked());
+        }
+        if self.tool == Tool::Select && self.panel != Panel::Cut && self.inline.is_none() {
+            if response.secondary_clicked() {
+                self.aim(at, 7. / k as f64);
+            }
+            response.context_menu(|ui| self.canvas_menu(ui));
+        }
+        let text_hit = (pressed || response.double_clicked())
+            .then(|| {
+                self.doc.shapes.iter().rposition(|s| {
+                    s.text.is_some() && !s.locked && !s.hidden && s.bbox().contains(at)
+                })
+            })
+            .flatten();
+        if self.inline.is_none()
+            && self.panel != Panel::Cut
+            && self.tool == Tool::Select
+            && response.double_clicked()
+            && let Some(i) = text_hit
+        {
+            self.begin_inline(at, Some(i));
+        }
+        if self.inline.is_none() && response.hovered() && pressed && (pan || self.tool == Tool::Pan)
+        {
+            let (origin, button) = ui.input(|i| {
+                let button = if i.pointer.button_pressed(egui::PointerButton::Middle) {
+                    egui::PointerButton::Middle
+                } else {
+                    egui::PointerButton::Primary
+                };
+                let start = i.events.iter().find_map(|event| match event {
+                    egui::Event::PointerButton {
+                        pos,
+                        button: b,
+                        pressed: true,
+                        ..
+                    } if *b == button => Some(*pos),
+                    _ => None,
+                });
+                (start.unwrap_or(pointer), button)
+            });
+            if rect.contains(origin) {
+                self.gesture = Some(Gesture::Pan(origin, button));
+            }
+        } else if self.inline.is_none()
+            && response.hovered()
+            && pressed
+            && matches!(self.tool, Tool::ZoomBox | Tool::ZoomDrag)
+        {
+            self.gesture = Some(Gesture::Zoom(pointer, rect, self.zoom, self.pan));
+        } else if self.inline.is_none() && response.hovered() && pressed && self.panel != Panel::Cut
+        {
+            if self.tool == Tool::Text && !pan {
+                self.begin_inline(snap, text_hit);
+            } else if let Some((axis, index)) = guide_hit
+                && !pan
+            {
+                self.gesture = Some(Gesture::Guide(axis, index));
+            } else if self.images.calibration.is_some() && !pan {
+                self.calibration_click(at)
+            } else {
+                self.start_gesture(at, snap, &view, shift)
+            }
+        }
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(match self.tool {
+                Tool::Text => egui::CursorIcon::Text,
+                Tool::ZoomBox => egui::CursorIcon::ZoomIn,
+                Tool::ZoomDrag => egui::CursorIcon::ResizeVertical,
+                Tool::Pan => egui::CursorIcon::Grab,
+                Tool::Select => egui::CursorIcon::Default,
+                _ => egui::CursorIcon::Crosshair,
+            })
+        }
+        if self.panel == Panel::Cut {
+            if self.tool == Tool::Select
+                && !pan
+                && response.drag_started_by(egui::PointerButton::Primary)
+                && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            {
+                if !shift {
+                    self.sel.clear();
+                }
+                self.gesture = Some(Gesture::Select(view.world(origin)));
+            }
+            if matches!(
+                self.gesture,
+                Some(Gesture::Zoom(..) | Gesture::Pan(..) | Gesture::Select(_))
+            ) {
+                self.drag(snap, at, delta, released, &view, &p);
+            }
+            if response.clicked() && self.tool == Tool::Select && !pan {
+                let point = self.fleet.setup.output_point(at, self.doc.size[0]);
+                if let Some(i) = self
+                    .doc
+                    .shapes
+                    .iter()
+                    .rposition(|s| !s.hidden && !s.locked && s.hit(point, 5. / k as f64))
+                {
+                    self.choose(i, shift);
+                } else if !shift {
+                    self.sel.clear();
+                }
+            }
+            let turning = self.smart_view();
+            let screen = |pt| view.screen(self.fleet.setup.output_point(pt, self.doc.size[0]));
+            let clip = p.clip_rect().expand(5.);
+            let on_screen = |shape: &Shape| {
+                let b = shape.bbox();
+                clip.intersects(Rect::from_two_pos(screen(b.min), screen(b.max)))
+            };
+            for (index, shape) in self
+                .doc
+                .shapes
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !s.hidden && on_screen(s))
+            {
+                let stroke = if self.sel.contains(&index) {
+                    Stroke::new(4_f32, SELECAO.gamma_multiply(0.4))
+                } else {
+                    Stroke::new(1_f32, CLARO.borda)
+                };
+                for path in shape.paths.iter().filter(|path| path.len() > 1) {
+                    p.add(egui::Shape::line(
+                        path.iter()
+                            .map(|&pt| {
+                                view.screen(self.fleet.setup.output_point(pt, self.doc.size[0]))
+                            })
+                            .collect(),
+                        stroke,
+                    ));
+                }
+            }
+            let cut_doc = self.cut_document();
+            let paths = crate::plotter::preview_passes(&cut_doc, &self.fleet.setup);
+            let total: f64 = paths
+                .iter()
+                .flat_map(|(_, _, path)| path.windows(2))
+                .map(|pair| distance(pair[0], pair[1]))
+                .sum();
+            let mut remaining = total * f64::from(self.preview.clamp(0., 1.));
+            let mut tip = None;
+            let mut visibility = std::collections::HashMap::new();
+            for (holder, shape, path) in paths {
+                let Some((n, end)) = preview_segment(path, &mut remaining) else {
+                    continue;
+                };
+                if *visibility
+                    .entry(std::ptr::from_ref(shape))
+                    .or_insert_with(|| on_screen(shape))
+                {
+                    p.add(egui::Shape::line(
+                        path[..n].iter().copied().chain([end]).map(screen).collect(),
+                        Stroke::new(1.7_f32, holder_color(holder)),
+                    ));
+                }
+                tip = Some(screen(end));
+                if remaining == 0. {
+                    break;
+                }
+            }
+            for path in &turning.0 {
+                p.add(egui::Shape::line(
+                    path.iter().copied().map(screen).collect(),
+                    Stroke::new(1.2_f32, CLARO.giro),
+                ));
+            }
+            if let Some(point) = tip.filter(|point| clip.contains(*point)) {
+                p.circle_filled(point, 4., CLARO.tinta);
+            }
+        } else {
+            self.images.sync(ui.ctx(), &self.doc);
+            if self.panel == Panel::Marks && self.gesture.is_none() {
+                for s in self.bleed_preview() {
+                    view.draw(&p, s);
+                }
+            }
+            let effect = self.pending_effect();
+            let mut previews = std::collections::HashMap::new();
+            if let Some((effect, targets)) = &effect {
+                for &i in targets {
+                    if let Some(data) = self.doc.shapes[i].raster.clone()
+                        && let Some(id) = self.effect_texture(ui.ctx(), &data, *effect)
+                    {
+                        previews.insert(i, id);
+                    }
+                }
+            } else {
+                self.drop_effect_previews();
+            }
+            for (index, s) in self
+                .doc
+                .shapes
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !s.hidden)
+            {
+                if let Some(shade) = s.shadow_view() {
+                    if let Some(data) = &shade.raster {
+                        if let Some(id) = self.images.texture(data) {
+                            let [r, g, b] = shade.color;
+                            picture(&p, &view, &shade, id, Color32::from_rgb(r, g, b));
+                        }
+                    } else {
+                        view.draw(&p, &shade);
+                    }
+                }
+                if let Some(data) = &s.raster {
+                    if !p.clip_rect().intersects(view.rect(s.bbox()).expand(2.)) {
+                        continue;
+                    }
+                    if let Some(id) = previews
+                        .get(&index)
+                        .copied()
+                        .or_else(|| self.images.texture(data))
+                    {
+                        picture(&p, &view, s, id, Color32::WHITE);
+                    }
+                } else if let Some((effect, targets)) = &effect
+                    && targets.contains(&index)
+                    && let Ok(changed) = effect.apply(s)
+                {
+                    view.draw(&p, &changed)
+                } else {
+                    view.draw(&p, s)
+                }
+            }
+            if let Some((_, points)) = &self.images.calibration {
+                for (i, &pt) in points.iter().enumerate() {
+                    p.circle_filled(view.screen(pt), 10., SELECAO);
+                    p.text(
+                        view.screen(pt),
+                        Align2::CENTER_CENTER,
+                        (i + 1).to_string(),
+                        FontId::proportional(13.),
+                        CLARO.painel,
+                    );
+                }
+            }
+            if let Some(knob) = self.shadow_knob() {
+                let c = view.screen(knob);
+                p.circle(c, 8., CLARO.painel, Stroke::new(2_f32, SELECAO));
+                for d in [vec2(4., 0.), vec2(0., 4.)] {
+                    p.line_segment([c - d, c + d], Stroke::new(1.4_f32, SELECAO));
+                }
+            }
+            if self.panel != Panel::Cut && !self.doc.guides.hidden {
+                let active = match self.gesture {
+                    Some(Gesture::Guide(axis, index)) => Some((axis, index)),
+                    _ => None,
+                };
+                if let Some((axis, _)) = active.or(guide_hit.filter(|_| response.hovered() && !pan))
+                {
+                    ui.ctx().set_cursor_icon(if view.axis(axis) == 0 {
+                        egui::CursorIcon::ResizeHorizontal
+                    } else {
+                        egui::CursorIcon::ResizeVertical
+                    });
+                }
+                let paint = |axis: usize, value: f64, highlight: bool| {
+                    let mut a = rect.min;
+                    let mut b = rect.max;
+                    let axis = view.axis(axis);
+                    a[axis] = view.screen([value; 2])[axis];
+                    b[axis] = a[axis];
+                    p.line_segment(
+                        [a, b],
+                        Stroke::new(
+                            if highlight { 2_f32 } else { 1_f32 },
+                            if highlight { GUIA_ATIVA } else { GUIA },
+                        ),
+                    );
+                };
+                for (axis, lines) in self.doc.guides.lines.iter().enumerate() {
+                    for (i, &value) in lines.iter().enumerate() {
+                        if active != Some((axis, Some(i))) {
+                            paint(axis, value, false);
+                        }
+                    }
+                }
+                if let Some((axis, index)) = active {
+                    let value = at[axis].clamp(-10000., 10000.);
+                    paint(axis, value, true);
+                    tag(
+                        &p,
+                        pointer + vec2(10., 12.),
+                        Align2::LEFT_TOP,
+                        self.settings.unit.format(value),
+                        FontId::monospace(13.),
+                    );
+                    if released {
+                        self.gesture = None;
+                        let mut guides = self.doc.guides.clone();
+                        let lines = &mut guides.lines[axis];
+                        if let Some(i) = index.filter(|&i| i < lines.len()) {
+                            if ruler.is_some() {
+                                lines.remove(i);
+                            } else if rect.contains(pointer) {
+                                lines[i] = value;
+                            }
+                        } else if index.is_none() && ruler.is_none() && rect.contains(pointer) {
+                            lines.push(value);
+                        }
+                        if guides != self.doc.guides {
+                            self.checkpoint();
+                            self.doc.guides = guides;
+                        }
+                    }
+                }
+            }
+            self.drag(snap, at, delta, released, &view, &p);
+            for s in self.ghost() {
+                let trace = self.ghost_is_trace();
+                let mut s = Shape {
+                    color: if trace { [242, 183, 5] } else { theme::PREVIA },
+                    fill: trace && !self.trace_outline(),
+                    ..s.clone()
+                };
+                if trace {
+                    s.appearance = Appearance {
+                        fill_opacity: 65,
+                        edge: s.fill.then_some([138, 83, 0]),
+                        width: 0.35,
+                        ..Default::default()
+                    };
+                }
+                view.draw(&p, &s);
+            }
+            if let Some(area) = self.images.area.filter(|_| {
+                self.panel == Panel::Image
+                    && self.desktop.inspector
+                    && self.desktop.section.is_none()
+            }) {
+                p.rect_stroke(
+                    view.rect(area),
+                    0.,
+                    Stroke::new(1.5_f32, ENCAIXE),
+                    egui::StrokeKind::Middle,
+                );
+            }
+            if let Some(m) = &self.util.magnet
+                && let Some(s) = self.doc.shapes.get(m.index).filter(|s| s.raster.is_some())
+            {
+                let line = m
+                    .trail
+                    .iter()
+                    .map(|&q| view.screen(m.point(s, q)))
+                    .collect();
+                p.add(egui::Shape::line(line, Stroke::new(2_f32, ENCAIXE)));
+                for &q in &m.anchors {
+                    p.circle(
+                        view.screen(m.point(s, q)),
+                        4.,
+                        CLARO.painel,
+                        Stroke::new(1.5_f32, ENCAIXE),
+                    );
+                }
+            }
+            if self.desktop.crosshair && response.hovered() {
+                // Meio-tom que aparece no papel e na área dos dois temas.
+                let ink = Stroke::new(1_f32, CLARO.borda_forte);
+                p.line_segment(
+                    [
+                        egui::pos2(rect.left(), pointer.y),
+                        egui::pos2(rect.right(), pointer.y),
+                    ],
+                    ink,
+                );
+                p.line_segment(
+                    [
+                        egui::pos2(pointer.x, rect.top()),
+                        egui::pos2(pointer.x, rect.bottom()),
+                    ],
+                    ink,
+                );
+            }
+            let paint_node = |n: &Node, selected: bool| {
+                let pos = view.screen(n.point);
+                for h in [n.incoming, n.outgoing].into_iter().flatten() {
+                    p.line_segment([pos, view.screen(h)], Stroke::new(1_f32, SELECAO));
+                    p.circle_filled(view.screen(h), 3., CLARO.tinta);
+                }
+                p.circle(
+                    pos,
+                    4.,
+                    if selected { SELECAO } else { CLARO.painel },
+                    Stroke::new(1_f32, SELECAO),
+                );
+            };
+            if matches!(self.tool, Tool::Bezier | Tool::Polyline)
+                && !self.pen.draft.nodes.is_empty()
+            {
+                let mut preview = self.pen.draft.clone();
+                if response.hovered() && released {
+                    preview.nodes.push(Node::corner(snap));
+                }
+                if preview.nodes.len() > 1 {
+                    p.add(egui::Shape::line(
+                        preview
+                            .flatten()
+                            .into_iter()
+                            .map(|pt| view.screen(pt))
+                            .collect(),
+                        Stroke::new(1.5_f32, SELECAO),
+                    ));
+                }
+                for node in &self.pen.draft.nodes {
+                    paint_node(node, false);
+                }
+            }
+            if let Some(b) = self.bbox() {
+                let r = view.rect(b);
+                // Um fio claro por baixo separa a seleção de peças da mesma cor.
+                p.rect_stroke(
+                    r.expand(1.5),
+                    0.,
+                    Stroke::new(1.25_f32, CLARO.painel),
+                    egui::StrokeKind::Outside,
+                );
+                p.rect_stroke(
+                    r,
+                    0.,
+                    Stroke::new(1.5_f32, SELECAO),
+                    egui::StrokeKind::Outside,
+                );
+                if self.tool == Tool::Edit {
+                    for &i in &self.sel {
+                        let s = &self.doc.shapes[i];
+                        if s.raster.is_some() || s.locked || s.hidden {
+                            continue;
+                        }
+                        for (j, path) in s.paths.iter().enumerate() {
+                            let line;
+                            let c = if let Some(c) = s.curves.get(j) {
+                                c
+                            } else {
+                                line = Contour::from_path(path);
+                                &line
+                            };
+                            for (k, n) in c.nodes.iter().enumerate() {
+                                paint_node(n, self.pen.selected == Some((i, j, k)));
+                            }
+                        }
+                    }
+                } else {
+                    let shade = SELECAO;
+                    let pivot = r.center_top() - vec2(0., 24.);
+                    p.line_segment([r.center_top(), pivot], Stroke::new(1_f32, shade));
+                    p.circle(pivot, 5., CLARO.trena, Stroke::new(1.25_f32, CLARO.tinta));
+                    for point in anchors(b) {
+                        let halo = Rect::from_center_size(view.screen(point), Vec2::splat(10.));
+                        p.rect_filled(halo, 2., CLARO.painel);
+                        p.rect(
+                            Rect::from_center_size(view.screen(point), Vec2::splat(8.)),
+                            1.,
+                            CLARO.painel,
+                            Stroke::new(1.5_f32, shade),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    let [w, h] = [b.size()[view.axis(0)], b.size()[view.axis(1)]];
+                    for (loc, anchor, dimension) in [
+                        (r.center_bottom() + vec2(0., 7.), Align2::CENTER_TOP, w),
+                        (r.left_center() - vec2(7., 0.), Align2::RIGHT_CENTER, h),
+                    ] {
+                        tag(
+                            &p,
+                            loc,
+                            anchor,
+                            self.settings.unit.format(dimension),
+                            FontId::proportional(11.),
+                        );
+                    }
+                }
+            }
+        }
+        if self.doc.marks && self.doc.registration_valid() {
+            for zone in self.doc.registration_zones() {
+                let area = view.rect(zone).intersect(rect);
+                if area.is_positive() {
+                    // Véu sobre o papel: a zona das marcas deve ficar livre.
+                    p.rect_filled(area, 0., Color32::from_black_alpha(22));
+                    let clip = p.with_clip_rect(area);
+                    let mut x = area.left() - area.height();
+                    while x < area.right() {
+                        clip.line_segment(
+                            [
+                                egui::pos2(x, area.bottom()),
+                                egui::pos2(x + area.height(), area.top()),
+                            ],
+                            Stroke::new(1_f32, Color32::from_black_alpha(52)),
+                        );
+                        x += 6.;
+                    }
+                }
+            }
+        }
+        for s in self.doc.registration() {
+            view.draw(&p, &s)
+        }
+        self.inline_widget(ui, &view, rect);
+        if response.hovered() {
+            tag(
+                &p,
+                rect.left_bottom() + vec2(14., -12.),
+                Align2::LEFT_BOTTOM,
+                format!(
+                    "X {}   Y {}",
+                    self.settings.unit.format(at[0]),
+                    self.settings.unit.format(at[1])
+                ),
+                FontId::monospace(11.),
+            );
+        }
+    }
+}
+#[cfg(test)]
+mod checks {
+    use super::*;
+    #[test]
+    fn handles_use_opposite_anchor() {
+        let b = Bounds {
+            min: [0., 0.],
+            max: [40., 20.],
+        };
+        for (i, h) in anchors(b).into_iter().enumerate() {
+            let a = anchors(b)[(i + 4) % 8];
+            let pt = std::array::from_fn(|j| a[j] + 0.5 * (h[j] - a[j]));
+            assert_eq!(resize_coords(b, i, pt, true), (a, [0.5; 2]));
+        }
+        assert_eq!(
+            resize_coords(b, 7, [10., 10.], false),
+            ([40., 10.], [0.75, 1.])
+        );
+        assert_eq!(angle([1., 1.], [1., 3.]), 90.);
+    }
+}
+
+#[test]
+fn ruler_guides_drag_snap_and_undo() {
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.desktop.rulers = true;
+    let frame = |app: &mut App, events: Vec<Event>| {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| app.canvas(ui));
+        });
+    };
+    let drag = |app: &mut App, a, b| {
+        let click = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(app, vec![Event::PointerMoved(a)]);
+        frame(app, vec![click(a, true)]);
+        frame(app, vec![Event::PointerMoved(b)]);
+        frame(app, vec![click(b, false)]);
+    };
+    frame(&mut app, vec![]);
+    drag(&mut app, pos2(250., 8.), pos2(250., 200.));
+    drag(&mut app, pos2(774., 260.), pos2(310., 260.));
+    assert_eq!(app.doc.guides.lines.each_ref().map(Vec::len), [1, 1]);
+    let x = app.doc.guides.lines[0][0];
+    assert_eq!(app.doc.guides.align(0, &[x + 8., x - 1.], 3.), Some(1.));
+    assert_eq!(app.doc.guides.align(0, &[x + 4.], 3.), None);
+    let bytes = serde_json::to_vec(&app.doc).unwrap();
+    assert_eq!(serde_json::from_slice::<Doc>(&bytes).unwrap(), app.doc);
+    assert!(crate::output::cut_paths(&app.doc).is_empty());
+    drag(&mut app, pos2(310., 320.), pos2(774., 320.));
+    assert!(app.doc.guides.lines[0].is_empty());
+    app.history(true);
+    assert_eq!(app.doc.guides.lines[0], vec![x]);
+    let unchanged = app.doc.clone();
+    app.desktop.view_turns = 1;
+    frame(&mut app, vec![]);
+    assert_eq!(app.doc, unchanged);
+    drag(&mut app, pos2(250., 8.), pos2(250., 230.));
+    assert_eq!(app.doc.guides.lines.each_ref().map(Vec::len), [2, 1]);
+}
+
+#[test]
+fn quarter_turns_preserve_document_coordinates() {
+    for turns in 0..4 {
+        let v = View {
+            origin: egui::pos2(320., 180.),
+            k: 2.,
+            turns,
+        };
+        let pt = [42., 103.5];
+        assert_eq!(v.world(v.screen(pt)), pt);
+        let right = unturn([1., 0.], turns);
+        assert_eq!(v.screen(right) - v.origin, vec2(2., 0.));
+        assert_eq!(v.axis(v.axis(0)), 0);
+    }
+}
+
+#[test]
+fn drawing_modifiers_and_curves() {
+    let mut app = App {
+        tool: Tool::Rounded,
+        ..Default::default()
+    };
+    let shape = app.drawing([40., 40.], [50., 47.], &vec![], true, true);
+    assert_eq!(shape.bbox().size(), [20., 20.]);
+    assert_eq!(shape.bbox().center(), [40., 40.]);
+    assert!(shape.curves[0].closed);
+    assert!(!shape.fill);
+    assert_eq!(shape.color, [200, 30, 60]);
+    app.settings.outline_only = false;
+    assert_eq!(shape.curves[0].nodes.len(), 8);
+    app.tool = Tool::Ellipse;
+    let circle = app.drawing([0., 0.], [10., 3.], &vec![], true, false);
+    assert_eq!(circle.curves[0].nodes.len(), 4);
+    assert!(circle.fill);
+    app.tool = Tool::Arc;
+    let quarter = app.drawing([0., 0.], [10., 10.], &vec![], false, false);
+    assert!(!quarter.fill);
+    assert!(distance(quarter.paths[0][0], [10., 5.]) < 1e-8);
+    assert!(distance(*quarter.paths[0].last().unwrap(), [5., 10.]) < 1e-8);
+    let end = constrain_line([0.; 2], [8., 6.]);
+    assert!((end[0] - end[1]).abs() < 1e-8);
+    assert!((distance([0.; 2], end) - 10.).abs() < 1e-8);
+}
+
+#[test]
+fn inline_text_input_history() {
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    crate::ui::style(&ctx);
+    let mut app = App {
+        tool: Tool::Text,
+        ..Default::default()
+    };
+    let frame = |app: &mut App, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200., 800.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.render(ctx));
+    };
+    let p = pos2(430., 310.);
+    let click = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![Event::PointerMoved(p)]);
+    frame(&mut app, vec![click(p, true)]);
+    frame(&mut app, vec![click(p, false)]);
+    let origin = app.inline.as_ref().unwrap().origin;
+    frame(&mut app, vec![Event::Text("Ação".into())]);
+    assert_eq!(app.text, "Ação");
+    let q = pos2(450., 610.);
+    frame(&mut app, vec![Event::PointerMoved(q), click(q, true)]);
+    frame(&mut app, vec![click(q, false)]);
+    assert!(app.inline.is_none());
+    assert_eq!(app.doc.shapes.len(), 1);
+    assert!(distance(origin, app.doc.shapes[0].bbox().min) < 0.001);
+    let first = app.doc.clone();
+    // Separate the outside click from the next double click in egui time.
+    for _ in 0..40 {
+        frame(&mut app, vec![]);
+    }
+    // O inspetor abriu ao lado e a página andou.
+    let paper = crate::ui::marcado(&ctx, "papel").unwrap();
+    let k = paper.width() / app.doc.size[0] as f32;
+    let point = paper.min + vec2(origin[0] as f32, origin[1] as f32) * k + vec2(14., 12.);
+    for _ in 0..2 {
+        frame(
+            &mut app,
+            vec![Event::PointerMoved(point), click(point, true)],
+        );
+        frame(&mut app, vec![click(point, false)]);
+    }
+    assert_eq!(app.inline.as_ref().and_then(|e| e.index), Some(0));
+    app.text = "Nova".into();
+    app.finish_inline(true);
+    assert_eq!(first, app.doc);
+    app.begin_inline(origin, Some(0));
+    app.text = "Nova".into();
+    app.finish_inline(false);
+    assert_eq!(app.doc.shapes[0].text.as_ref().unwrap().content, "Nova");
+    app.history(true);
+    assert_eq!(first, app.doc);
+}
+
+#[test]
+fn preview_distance_carries_between_passes() {
+    let path = [[0., 0.], [3., 0.], [3., 0.], [3., 9.]];
+    let mut remaining = 18.; // 75% of two 12 mm passes
+    assert_eq!(preview_segment(&path, &mut remaining), Some((3, [3., 9.])));
+    assert_eq!(remaining, 6.);
+    assert_eq!(preview_segment(&path, &mut remaining), Some((3, [3., 3.])));
+    assert_eq!(remaining, 0.);
+    assert_eq!(preview_segment(&path, &mut remaining), None);
+    remaining = 3.;
+    assert_eq!(preview_segment(&path, &mut remaining), Some((1, [3., 0.])));
+    assert_eq!(remaining, 0.);
+}
+
+#[test]
+fn cut_marquee_respects_mirror_and_shift() {
+    use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+    assert_eq!(holder_color(1), CLARO.suporte1);
+    assert_eq!(holder_color(2), CLARO.suporte2);
+    let mut app = App {
+        panel: Panel::Cut,
+        tool: Tool::Select,
+        ..Default::default()
+    };
+    app.doc.size = [300., 300.];
+    app.fleet.setup.mat = "no_mat".into();
+    let mut setup = serde_json::to_value(&app.fleet.setup).unwrap();
+    setup["mirror_x"] = true.into();
+    app.fleet.setup = serde_json::from_value(setup).unwrap();
+    for x in [40., 240.] {
+        let b = Bounds {
+            min: [x, 140.],
+            max: [x + 20., 160.],
+        };
+        app.doc
+            .shapes
+            .push(Shape::new("Teste", vec![b.rect()], INK));
+    }
+    let before = app.doc.clone();
+    let ctx = egui::Context::default();
+    let drag = |app: &mut App, x: f32, shift| {
+        let modifiers = Modifiers {
+            shift,
+            ..Default::default()
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        let a = pos2(x - 45., 250.);
+        let b = pos2(x + 45., 350.);
+        for event in [
+            Event::PointerMoved(a),
+            button(a, true),
+            Event::PointerMoved(b),
+            button(b, false),
+        ] {
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+                events: vec![event],
+                modifiers,
+                ..Default::default()
+            };
+            let _ = ctx.run(raw, |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ctx, |ui| app.canvas(ui));
+            });
+        }
+    };
+    drag(&mut app, 568., false);
+    assert_eq!(app.sel, [0]);
+    drag(&mut app, 216., true);
+    assert_eq!(app.sel, [0, 1]);
+    assert_eq!(app.doc, before);
+    assert!(app.undo.is_empty());
+}
+
+#[test]
+fn design_mat_fit() {
+    let area = vec2(3268., 1274.);
+    let page = Vec2::splat(304.8);
+    for turns in 0..4 {
+        let fit = canvas_fit(turn(area, turns).abs(), page, turns, true);
+        let mat = (page + 2. * MAT_MARGIN) * fit;
+        assert!((mat.x - 1090.).abs() < 1.);
+        assert!((mat.y - 1157.).abs() < 1.);
+        assert!((page.x * fit - 1022.).abs() < 1.);
+    }
+}
+
+#[test]
+fn viewport_culling_includes_wide_edges_and_off_page_art() {
+    let mut shape = Shape::new(
+        "Contorno",
+        vec![Bounds::between([-20., 10.], [-10., 20.]).rect()],
+        INK,
+    );
+    shape.fill = true;
+    shape.appearance.edge = Some(INK);
+    shape.appearance.width = 20.;
+    for turns in 0..4 {
+        let view = View {
+            origin: Pos2::ZERO,
+            turns,
+            k: 2.,
+        };
+        let clip = |x| view.rect(Bounds::between([x, 10.], [x + 5., 20.]));
+        assert!(view.visible_bounds(clip(50.), &shape).is_none());
+        assert!(!view.visible_bounds(clip(-5.), &shape).unwrap().1);
+        assert!(view.visible_bounds(clip(-16.), &shape).unwrap().1);
+    }
+}
+
+#[test]
+fn canvas_wheel_and_off_sheet_selection() {
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.select_tool(Tool::Select);
+    app.fleet.setup.mat = "no_mat".into();
+    app.doc.size = [300.; 2];
+    let mut shape = Shape::new(
+        "Fora",
+        vec![Bounds::between([-60., 140.], [-40., 160.]).rect()],
+        INK,
+    );
+    shape.fill = true;
+    app.doc.shapes.push(shape);
+    let frame = |a: &mut App, event| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+            events: vec![event],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| a.canvas(ui));
+        });
+    };
+    let drag = |a: &mut App, start, end| {
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(a, Event::PointerMoved(start));
+        frame(a, button(start, true));
+        frame(a, Event::PointerMoved(end));
+        frame(a, button(end, false));
+    };
+    drag(&mut app, pos2(12., 260.), pos2(80., 340.));
+    assert_eq!(app.sel, [0]);
+    let cursor = pos2(38., 295.);
+    drag(&mut app, cursor, cursor + vec2(30., 0.));
+    let moved = app.doc.shapes[0].bbox();
+    assert!(moved.min[0] > -50. && moved.max[0] < 0.);
+    let original = app.doc.clone();
+    let center = pos2(395., 295.);
+    app.pan = vec2(13., -7.);
+    app.desktop.view_turns = 1;
+    frame(&mut app, Event::PointerMoved(cursor));
+    let before = cursor - center - app.pan;
+    frame(
+        &mut app,
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0., 120.),
+            modifiers: egui::Modifiers::CTRL,
+        },
+    );
+    assert!(app.zoom > 1.);
+    assert!(((cursor - center - app.pan) / app.zoom - before).length() < 0.001);
+    let state = (app.zoom, app.pan);
+    frame(&mut app, Event::PointerMoved(center));
+    assert_eq!((app.zoom, app.pan), state);
+    frame(&mut app, Event::Zoom(1.5));
+    assert!((app.zoom - state.0 * 1.5).abs() < 0.001);
+    assert_eq!(app.doc, original);
+}
+
+#[test]
+fn camera_does_not_jump_back_on_release() {
+    use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+    for panel in [Panel::Design, Panel::Cut] {
+        let ctx = egui::Context::default();
+        let mut app = App {
+            panel,
+            ..Default::default()
+        };
+        let frame = |a: &mut App, events: Vec<Event>| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ctx, |ui| a.canvas(ui));
+            });
+        };
+        let start = pos2(260., 230.);
+        let end = pos2(497., 114.);
+        frame(&mut app, vec![]);
+        for (tool, button, space) in [
+            (Tool::Select, PointerButton::Middle, false),
+            (Tool::Pan, PointerButton::Primary, false),
+            (Tool::Select, PointerButton::Primary, true),
+        ] {
+            app.select_tool(tool);
+            app.panel = panel;
+            let before = app.pan;
+            let key = |pressed| Event::Key {
+                key: egui::Key::Space,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            let click = |pos, pressed| Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            frame(&mut app, vec![Event::PointerMoved(start)]);
+            if space {
+                frame(&mut app, vec![key(true)]);
+            }
+            frame(&mut app, vec![click(start, true)]);
+            frame(&mut app, vec![Event::PointerMoved(end)]);
+            assert_eq!(app.pan, before + (end - start));
+            let last = end + vec2(7., -5.);
+            frame(&mut app, vec![click(last, false)]);
+            if space {
+                frame(&mut app, vec![key(false)]);
+            }
+            frame(&mut app, vec![Event::PointerMoved(start)]);
+            assert_eq!(
+                app.pan,
+                before + (last - start),
+                "A câmera voltou ao soltar"
+            );
+            assert!(app.gesture.is_none());
+            if !space {
+                let current = app.pan;
+                frame(
+                    &mut app,
+                    vec![
+                        click(start, true),
+                        Event::PointerMoved(end),
+                        click(last, false),
+                        Event::PointerMoved(start),
+                    ],
+                );
+                assert_eq!(app.pan, current + (last - start), "Arraste curto perdido");
+                assert!(app.gesture.is_none());
+            }
+        }
+        let old = app.pan;
+        for (modifiers, delta) in [
+            (Modifiers::NONE, vec2(0., -110.)),
+            (Modifiers::SHIFT, vec2(0., -70.)),
+            (Modifiers::NONE, vec2(12., 14.)),
+        ] {
+            frame(
+                &mut app,
+                vec![Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta,
+                    modifiers,
+                }],
+            );
+        }
+        frame(&mut app, vec![]);
+        assert_eq!(app.pan, old + vec2(-58., -96.));
+        assert_eq!(app.zoom, 1.);
+        app.settings.wheel_zoom = true;
+        let wheel = |modifiers| Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0., 100.),
+            modifiers,
+        };
+        frame(&mut app, vec![wheel(Modifiers::NONE)]);
+        assert!(app.zoom > 1.);
+        let zoom = app.zoom;
+        let before = app.pan;
+        frame(&mut app, vec![wheel(Modifiers::CTRL)]);
+        assert_eq!(app.pan, before + vec2(0., 100.));
+        assert_eq!(app.zoom, zoom);
+        assert!(app.undo.is_empty());
+        assert_eq!(app.doc, Doc::default());
+    }
+}
+
+#[test]
+fn zoom_tools_preserve_document_and_anchor() {
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    let rect = Rect::from_min_size(Pos2::ZERO, vec2(800., 600.));
+    let mut app = App::default();
+    let frame = |a: &mut App, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(rect),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| a.canvas(ui));
+        });
+    };
+    let drag = |a: &mut App, start, end| {
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(a, vec![Event::PointerMoved(start)]);
+        frame(a, vec![button(start, true)]);
+        frame(a, vec![Event::PointerMoved(end)]);
+        frame(a, vec![button(end, false)]);
+    };
+    let center = rect.center() - Vec2::splat(SCROLL_WIDTH / 2.);
+    frame(&mut app, vec![]);
+    drag(&mut app, pos2(392., 592.), pos2(455., 592.));
+    assert!(app.pan.x < -60. && app.pan.y == 0.);
+    let x = app.pan.x;
+    drag(&mut app, pos2(792., 292.), pos2(792., 220.));
+    assert!(app.pan.y > 70. && app.pan.x == x && app.zoom == 1.);
+    app.pan = Vec2::ZERO;
+    app.select_tool(Tool::ZoomBox);
+    drag(&mut app, pos2(100., 100.), pos2(300., 300.));
+    assert!(app.zoom > 2. && app.tool == Tool::Select);
+    assert!((app.pan / app.zoom - (center - pos2(200., 200.))).length() < 0.01);
+    let center = rect.center() - Vec2::splat(SCROLL_WIDTH / 2.);
+    let anchor = pos2(240., 310.);
+    let before = (anchor - center - app.pan) / app.zoom;
+    let old = app.zoom;
+    app.panel = Panel::Cut;
+    app.select_tool(Tool::ZoomDrag);
+    drag(&mut app, anchor, anchor - vec2(0., 90.));
+    assert!(app.zoom > old && app.panel == Panel::Cut);
+    assert!(((anchor - center - app.pan) / app.zoom - before).length() < 0.001);
+    assert_eq!(app.doc, Doc::default());
+    assert!(app.undo.is_empty());
+}
+
+#[test]
+fn dash_sequence_crosses_vertices() {
+    use egui::pos2;
+    let path = [pos2(0., 0.), pos2(3., 0.), pos2(3., 9.)];
+    let lines = dash_preview(
+        &path,
+        Stroke::new(1_f32, CLARO.tinta),
+        &[4., 2., 1., 2.],
+        1.,
+    );
+    let segments: Vec<_> = lines
+        .iter()
+        .filter_map(|line| match line {
+            egui::Shape::LineSegment { points, .. } => Some(*points),
+            _ => None,
+        })
+        .collect();
+    assert!(segments.contains(&[pos2(3., 3.), pos2(3., 4.)]));
+    assert!(segments.contains(&[pos2(3., 6.), pos2(3., 9.)]));
+}
+
+#[test]
+fn gradient_stop_splits_triangle_without_area_loss() {
+    use egui::pos2;
+    let input = [
+        (pos2(0., 0.), 0.),
+        (pos2(100., 0.), 1.),
+        (pos2(0., 100.), 0.),
+    ];
+    let mut mesh = Mesh::default();
+    let stops = [
+        (0., [0; 3]),
+        (0.25, [255, 0, 0]),
+        (0.5, [0, 255, 0]),
+        (0.5, [0, 0, 255]),
+        (1., [255; 3]),
+    ];
+    gradient_mesh(&mut mesh, &input, &[0, 1, 2], &stops, &[], 1.);
+    for &(value, c) in &stops {
+        assert!(
+            mesh.vertices
+                .iter()
+                .any(|v| v.pos.x == value * 100. && v.color == rgb(c))
+        );
+    }
+    let area: f32 = mesh
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|tri| {
+            let [a, b, c] = tri.map(|i| mesh.vertices[i as usize].pos);
+            ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).abs() * 0.5
+        })
+        .sum();
+    assert!((area - 5000.).abs() < 0.01);
+}
+
+#[test]
+fn radial_preview_and_svg_roundtrip() -> anyhow::Result<()> {
+    let mut s = Shape::new(
+        "Radial",
+        vec![Bounds::between([10., 20.], [70., 40.]).rect()],
+        [255, 0, 0],
+    );
+    s.fill = true;
+    let end = [0, 0, 255];
+    s.appearance.gradient = Some(end);
+    let params = [0.25, 0.65, 0.45, 0.3];
+    s.appearance.radial_gradient = Some(params);
+    s.appearance.gradient_stops = vec![(0.5, [0, 255, 0])];
+    s.appearance.gradient_alpha = vec![100, 50, 100];
+    let texture = radial_image(&s, end);
+    assert_eq!(texture[(128, 128)], rgb(s.color));
+    assert_eq!(texture[(192, 128)], rgb([0, 255, 0]).gamma_multiply(0.5));
+    assert_eq!(texture[(128, 0)], rgb(end));
+    assert_eq!(texture[(256, 256)], rgb(end));
+    let doc = Doc {
+        shapes: vec![s],
+        ..Default::default()
+    };
+    let loaded = crate::import::svg(crate::output::svg(&doc).as_bytes(), &Default::default())?;
+    let style = &loaded[0].appearance;
+    assert_eq!(style.gradient_alpha, [100, 50, 100]);
+    for (got, expected) in style.radial_gradient.unwrap().into_iter().zip(params) {
+        assert!((got - expected).abs() < 0.0001, "{got} vs {expected}");
+    }
+    Ok(())
+}
+
+#[test]
+fn smart_snap_aligns_to_neighbours_and_page_with_one_undo() {
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let square = |x: f64, y: f64| {
+        Shape::new(
+            "Q",
+            vec![Bounds::between([x, y], [x + 40., y + 40.]).rect()],
+            INK,
+        )
+    };
+    let run = |smart: bool, alt: bool| {
+        let ctx = egui::Context::default();
+        let mut app = App::default();
+        app.fleet.setup.mat = "no_mat".into();
+        app.doc.size = [300.; 2];
+        app.desktop.smart = smart;
+        app.doc.shapes = vec![square(50., 50.), square(150., 170.)];
+        app.select_tool(Tool::Select);
+        let modifiers = egui::Modifiers {
+            alt,
+            ..Default::default()
+        };
+        let frame = |a: &mut App, event| {
+            let _ = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+                    events: vec![event],
+                    modifiers,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ctx, |ui| a.canvas(ui));
+                },
+            );
+        };
+        let k = canvas_fit(
+            vec2(800. - SCROLL_WIDTH, 600. - SCROLL_WIDTH),
+            Vec2::splat(300.),
+            0,
+            false,
+        );
+        let center = pos2(395., 295.);
+        let screen = |x: f32, y: f32| center + vec2(x - 150., y - 150.) * k;
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        // Sobe quase até alinhar o topo com o da vizinha: sobra 1,5 mm.
+        let (a, b) = (screen(170., 190.), screen(183., 71.5));
+        frame(&mut app, Event::PointerMoved(a));
+        frame(&mut app, button(a, true));
+        for t in [0.5, 1.] {
+            frame(&mut app, Event::PointerMoved(a + (b - a) * t));
+        }
+        frame(&mut app, button(b, false));
+        let y = app.doc.shapes[1].bbox().min[1];
+        assert_eq!(app.undo.len(), 1);
+        app.history(true);
+        assert_eq!(app.doc.shapes[1], square(150., 170.));
+        y
+    };
+    assert!((run(true, false) - 50.).abs() < 1e-6);
+    assert!((run(false, false) - 51.5).abs() < 0.3);
+    assert!((run(true, true) - 51.5).abs() < 0.3);
+}
+
+/// Desenha a imagem da peça, multiplicada por `tint`.
+fn picture(p: &egui::Painter, view: &View, s: &Shape, id: egui::TextureId, tint: Color32) {
+    let mut mesh = Mesh::with_texture(id);
+    for (&pt, uv) in s.paths[0]
+        .iter()
+        .zip([[0., 0.], [1., 0.], [1., 1.], [0., 1.]])
+    {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: view.screen(pt),
+            uv: uv.into(),
+            color: tint.gamma_multiply(s.appearance.opacity as f32 / 100.),
+        });
+    }
+    mesh.indices.extend([0, 1, 2, 0, 2, 3]);
+    p.add(egui::Shape::mesh(mesh));
+}

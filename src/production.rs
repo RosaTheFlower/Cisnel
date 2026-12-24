@@ -1,0 +1,892 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::icons::Icon;
+use crate::shell::edit_sections::{
+    amount, bar, choice, dropdown, entry, icon_tile, push, share, title,
+};
+use crate::ui::*;
+use egui::{Ui, Vec2};
+
+#[derive(Clone, Copy)]
+enum Replication {
+    Side {
+        axis: usize,
+        sign: f64,
+        mirror: bool,
+    },
+    Rotate(f64),
+}
+
+impl App {
+    fn replicate_selection(&mut self, mode: Replication, count: usize) -> Result<()> {
+        let frame = self.bbox().context("Selecione as peças para replicar")?;
+        ensure!(
+            (1..=100).contains(&count) && self.sel.len() * count <= 5000,
+            "Limite de 5.000 peças"
+        );
+        let center = frame.center();
+        let mut next = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
+        let mut copies = Vec::new();
+        for index in 1..=count {
+            let mut groups = std::collections::BTreeMap::new();
+            for mut item in self.chosen() {
+                if item.group != 0 {
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        groups.entry(item.group)
+                    {
+                        next = next.checked_add(1).context("Limite de grupos atingido")?;
+                        entry.insert(next);
+                    }
+                    item.group = groups[&item.group];
+                }
+                match mode {
+                    Replication::Side { axis, sign, mirror } => {
+                        let delta = sign * (frame.size()[axis] + self.gap) * index as f64;
+                        item.transform(|mut p| {
+                            if mirror {
+                                p[axis] = 2. * center[axis] - p[axis];
+                            }
+                            p[axis] += delta;
+                            p
+                        });
+                    }
+                    Replication::Rotate(step) => {
+                        ensure!(step.is_finite(), "Ângulo inválido");
+                        item.rotate(center, step * index as f64);
+                    }
+                }
+                copies.push(item);
+            }
+        }
+        self.add(copies, false);
+        Ok(())
+    }
+
+    /// Espaço entre as cópias e quantidade, em qualquer dos quatro lados.
+    pub(crate) fn copies_beside(&mut self, ui: &mut Ui) {
+        entry(ui, "Espaço", &mut self.gap, 0. ..=100., "mm", 2);
+        let id = ui.make_persistent_id("copias");
+        let (mut total, mut mirror) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((1_usize, false));
+        entry(ui, "Cópias", &mut total, 1.0..=100., "", 0);
+        ui.checkbox(&mut mirror, "Espelhar cada cópia");
+        ui.horizontal(|ui| {
+            let size = share(ui, 4, 34.);
+            for (axis, sign, icon, side) in [
+                (0, -1., Icon::ArrowLeft, "à esquerda"),
+                (0, 1., Icon::ArrowRight, "à direita"),
+                (1, -1., Icon::ArrowUp, "acima"),
+                (1, 1., Icon::ArrowDown, "abaixo"),
+            ] {
+                let on = ui.is_enabled();
+                if icon_tile(ui, icon, &format!("Repetir {side}"), on, false, size) {
+                    self.run(|a| {
+                        a.replicate_selection(Replication::Side { axis, sign, mirror }, total)
+                    });
+                }
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, (total, mirror)));
+    }
+    pub(crate) fn copies_grid(&mut self, ui: &mut Ui) {
+        entry(ui, "Colunas", &mut self.cols, 1.0..=100., "", 0);
+        entry(ui, "Linhas", &mut self.rows, 1.0..=100., "", 0);
+        entry(ui, "Espaço", &mut self.gap, 0. ..=100., "mm", 2);
+        if bar(ui, "Repetir em grade", true).clicked()
+            && let Some(b) = self.bbox()
+        {
+            self.run(|a| a.repeat(b));
+        }
+    }
+    /// Cópias giradas no centro da seleção, com passo livre.
+    pub(crate) fn copies_around(&mut self, ui: &mut Ui) {
+        let id = ui.make_persistent_id("custom_rotation");
+        let (mut step, mut count) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((30_f64, 3_usize));
+        entry(
+            ui,
+            "Ângulo entre as cópias",
+            &mut step,
+            -360. ..=360.,
+            "°",
+            1,
+        );
+        entry(ui, "Cópias", &mut count, 1.0..=100., "", 0);
+        if bar(ui, "Repetir em círculo", true).clicked() {
+            self.run(|a| a.replicate_selection(Replication::Rotate(step), count));
+        }
+        ui.data_mut(|d| d.insert_temp(id, (step, count)));
+    }
+
+    pub fn pro(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
+        entry(
+            ui,
+            "Espaço entre as peças",
+            &mut self.gap,
+            0.1..=100.,
+            "mm",
+            2,
+        );
+        if self.sel.is_empty() {
+            note(ui, "Selecione as peças para organizar.");
+            if bar(ui, "Selecionar tudo", true).clicked() {
+                self.all()
+            }
+        }
+        let enabled = !self.sel.is_empty()
+            && self
+                .sel
+                .iter()
+                .all(|&i| self.doc.shapes[i].raster.is_none());
+        ui.add_enabled_ui(enabled, |ui| self.vector_operations(ui));
+        if self.panel == Panel::Pro {
+            ui.add_enabled_ui(!self.sel.is_empty(), |ui| {
+                for (name, build) in [
+                    (
+                        "Repetir ao lado",
+                        App::copies_beside as fn(&mut App, &mut Ui),
+                    ),
+                    ("Repetir em grade", App::copies_grid),
+                    ("Repetir em círculo", App::copies_around),
+                ] {
+                    egui::CollapsingHeader::new(name)
+                        .id_salt(("repetir", name))
+                        .default_open(true)
+                        .show_unindented(ui, |ui| build(self, ui));
+                }
+            });
+            self.panel_exports(ui);
+        }
+    }
+    fn vector_operations(&mut self, ui: &mut Ui) {
+        if self.panel == Panel::Pro {
+            heading(ui, "Aproveitar o material");
+            let rectangles = primary(ui, "Encaixar com rotação");
+            let contour = bar(ui, "Encaixar pelo contorno", true).clicked();
+            if rectangles || contour {
+                self.run(|a| {
+                    let mut items = a.chosen();
+                    arrange(&mut items, a.doc.size, a.gap, contour)?;
+                    let indices: std::collections::HashSet<_> = a.sel.iter().copied().collect();
+                    for (i, s) in a.doc.shapes.iter().enumerate() {
+                        if indices.contains(&i) || s.hidden {
+                            continue;
+                        }
+                        let b = s.bbox();
+                        ensure!(
+                            !items.iter().any(|item| {
+                                let r = item.bbox();
+                                (0..2).all(|j| r.max[j] > b.min[j] && r.min[j] < b.max[j])
+                            }),
+                            "Inclua as peças que ocupam a área de encaixe"
+                        );
+                    }
+                    a.replace(items);
+                    Ok(())
+                })
+            }
+            if bar(ui, "Gerar linhas de depilação", true).clicked() {
+                self.run(|a| {
+                    let s = weed(&a.chosen(), a.gap)?;
+                    a.add(vec![s], false);
+                    Ok(())
+                })
+            }
+        }
+        if self.panel == Panel::Pro {
+            heading(ui, "Preencher com linhas");
+            entry(ui, "Ângulo", &mut self.angle, -360. ..=360., "°", 2);
+            if bar(ui, "Hachurar", true).clicked() {
+                self.run(|a| {
+                    let lines = a
+                        .chosen()
+                        .iter()
+                        .map(|s| editing::hatch(s, a.gap, a.angle))
+                        .collect::<Result<Vec<_>>>()?;
+                    a.add(lines, false);
+                    Ok(())
+                });
+            }
+        }
+        if matches!(self.panel, Panel::Pro | Panel::Rhinestones) {
+            heading(ui, "Strass");
+            entry(
+                ui,
+                "Diâmetro da pedra",
+                &mut self.diameter,
+                0.5..=50.,
+                "mm",
+                2,
+            );
+            if bar(ui, "Aplicar strass no contorno", true).clicked() {
+                self.run(|a| {
+                    let s = stones(&a.chosen(), a.diameter, a.gap)?;
+                    a.add(vec![s], false);
+                    Ok(())
+                })
+            }
+            ui.horizontal(|ui| {
+                let size = share(ui, 2, 32.);
+                for (label, hex) in [("Grade de strass", false), ("Grade hexagonal", true)] {
+                    if push(ui, label, true, size).clicked() {
+                        self.run(|a| {
+                            let s = stone_grid(&a.chosen(), a.diameter, a.gap, hex)?;
+
+                            a.add(vec![s], false);
+                            Ok(())
+                        })
+                    }
+                }
+            });
+        }
+        if self.panel == Panel::Rhinestones {
+            self.gem_controls(ui);
+        }
+        if !matches!(self.panel, Panel::Pro | Panel::Warp) {
+            return;
+        }
+        heading(ui, "Curvar e simplificar");
+        amount(ui, "Arco", &mut self.warp, -200. ..=200., "mm", 1);
+        ui.horizontal(|ui| {
+            let size = share(ui, 2, 32.);
+            if push(ui, "Curvar", true, size).clicked() {
+                let b = self.bbox().unwrap();
+                let height = self.warp;
+                self.change(|s| {
+                    for path in &mut s.paths {
+                        let mut dense = vec![path[0]];
+                        for edge in path.windows(2) {
+                            let parts =
+                                (distance(edge[0], edge[1]) / 2.).ceil().clamp(1., 300.) as usize;
+                            for j in 1..parts {
+                                dense.push(std::array::from_fn(|i| {
+                                    edge[0][i] + (edge[1][i] - edge[0][i]) * j as f64 / parts as f64
+                                }))
+                            }
+                            dense.push(edge[1]);
+                        }
+                        *path = dense;
+                    }
+                    s.transform(|[x, y]| {
+                        [
+                            x,
+                            y - height
+                                * ((x - b.min[0]) / b.size()[0].max(0.01) * std::f64::consts::PI)
+                                    .sin(),
+                        ]
+                    });
+                });
+            }
+            if push(ui, "Simplificar nós", true, size).clicked() {
+                self.change(|s| s.simplify(0.25))
+            }
+        });
+    }
+    pub fn panel_exports(&mut self, ui: &mut Ui) {
+        ui.separator();
+        if self.panel != Panel::Data {
+            self.tile_panel(ui);
+        }
+        if self.panel == Panel::Tiles {
+            return;
+        }
+        heading(ui, "Dados variáveis");
+        self.data_panel(ui);
+    }
+    pub fn cut(&mut self, ui: &mut Ui) {
+        heading(ui, "O que cortar");
+        self.marks_notice(ui);
+        self.fleet.setup.filters(ui, &self.doc);
+        let cut_doc = self.cut_document();
+        let paths = plotter::selected_paths(&cut_doc, &self.fleet.setup);
+        note(
+            ui,
+            &format!(
+                "{} caminhos • {:.2} m com as passadas",
+                paths.len(),
+                plotter::travel_mm(&cut_doc, &self.fleet.setup) / 1000.
+            ),
+        );
+        let duration = plotter::preview_seconds(&cut_doc, &self.fleet.setup);
+        preview_controls(ui, &mut self.preview, duration);
+
+        if !self.sel.is_empty() {
+            heading(ui, "Ação da seleção");
+            let mut action = self.doc.shapes[self.sel[0]].action;
+            let options =
+                [Action::Cut, Action::Score, Action::Draw, Action::Print].map(|a| (a, a.name()));
+            // O filtro logo acima usa as mesmas opções: o nome separa os dois controles.
+            if ui
+                .push_id("seleção", |ui| choice(ui, &mut action, &options))
+                .inner
+            {
+                self.change(|s| {
+                    if s.raster.is_none() {
+                        s.action = action
+                    }
+                })
+            }
+            title(ui, "Suporte da seleção");
+            let first = self.doc.shapes[self.sel[0]].send_holder;
+            let same = |&i: &usize| self.doc.shapes[i].send_holder == first;
+            // Com suportes diferentes na seleção, nenhum fica marcado.
+            let mut holder = if self.sel.iter().all(same) {
+                first
+            } else {
+                u8::MAX
+            };
+            let options = [(0, "Da etapa"), (1, "Suporte 1"), (2, "Suporte 2")];
+            if choice(ui, &mut holder, &options) {
+                self.change(|s| s.send_holder = holder);
+            }
+            title(ui, "Escolher também");
+            ui.horizontal(|ui| {
+                let size = share(ui, 2, 30.);
+                for (label, by_color) in [("Mesma cor", true), ("Mesma camada", false)] {
+                    if push(ui, label, true, size).clicked() {
+                        let first = &self.doc.shapes[self.sel[0]];
+                        self.sel = self
+                            .doc
+                            .shapes
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, s)| {
+                                !s.locked
+                                    && !s.hidden
+                                    && (if by_color {
+                                        s.color == first.color
+                                    } else {
+                                        s.layer == first.layer
+                                    })
+                            })
+                            .map(|(i, _)| i)
+                            .collect();
+                    }
+                }
+            });
+        } else {
+            note(
+                ui,
+                "Clique na prévia para selecionar peças. Use Shift para selecionar várias.",
+            )
+        }
+        ui.separator();
+        heading(ui, "Ficha de produção");
+        let mut material = self.doc.material.clone();
+        ui.add(
+            egui::TextEdit::singleline(&mut material)
+                .desired_width(f32::INFINITY)
+                .min_size(egui::vec2(0., 28.))
+                .vertical_align(egui::Align::Center)
+                .hint_text("Nome do material"),
+        );
+        let (mut blade, mut pressure, mut speed, mut passes) = (
+            self.doc.blade,
+            self.doc.pressure,
+            self.doc.speed,
+            self.doc.passes,
+        );
+        let machines: std::collections::BTreeSet<_> = self
+            .materials
+            .iter()
+            .map(|m| &m.machine)
+            .filter(|m| !m.is_empty())
+            .cloned()
+            .collect();
+        if machines.is_empty() {
+            note(
+                ui,
+                "Perfis genéricos. Confira os ajustes e faça um corte de teste.",
+            );
+        } else {
+            let current = "Máquina atual";
+            let shown = if self.machine.is_empty() {
+                current.to_owned()
+            } else {
+                plotter::model_name(&self.machine)
+            };
+            dropdown(ui, "Perfis de", &shown, |ui| {
+                ui.selectable_value(&mut self.machine, String::new(), current);
+                for name in machines {
+                    let label = plotter::model_name(&name);
+                    ui.selectable_value(&mut self.machine, name, label);
+                }
+            });
+        }
+        let (mut keep, mut import, mut erase) = (false, false, None);
+        let undo = ui.make_persistent_id("material-apagado");
+        dropdown(ui, "Perfil", "Carregar perfil de material", |ui| {
+            for (i, m) in self.materials.iter().enumerate() {
+                if !m.applies_to(self.material_machine()) {
+                    continue;
+                }
+                ui.push_id(i, |ui| {
+                    if ui.selectable_label(material == m.name, &m.name).clicked() {
+                        material = m.name.clone();
+                        blade = m.blade;
+                        pressure = m.pressure;
+                        speed = m.speed;
+                        passes = m.passes;
+                    }
+                });
+            }
+        });
+        ui.horizontal(|ui| {
+            let size = share(ui, 2, 30.);
+            keep = push(ui, "Guardar este material", true, size)
+                .on_hover_text(
+                    "Guarda nome, lâmina, força, velocidade e passadas para esta máquina",
+                )
+                .clicked();
+            import = push(ui, "Importar tabela (CSV)…", true, size)
+                .on_hover_text("Colunas: nome;maquina;lamina;forca;velocidade;passadas")
+                .clicked();
+        });
+        if let Some(own) = self.own_material()
+            && bar(ui, "Apagar este material", true)
+                .on_hover_text("Tira da lista o material que você guardou. Dá para desfazer.")
+                .clicked()
+        {
+            erase = Some(own.clone());
+        }
+        if let Some(gone) = ui.data(|d| d.get_temp::<crate::import::Material>(undo))
+            && bar(ui, &format!("Desfazer: “{}”", gone.name), true).clicked()
+        {
+            ui.data_mut(|d| d.remove::<crate::import::Material>(undo));
+            self.run(|a| a.return_material(gone));
+        }
+        amount(ui, "Lâmina", &mut blade, 0. ..=10., "", 0);
+        amount(ui, "Força", &mut pressure, 1. ..=33., "", 0);
+        amount(ui, "Velocidade", &mut speed, 1. ..=10., "", 0);
+        amount(ui, "Passadas", &mut passes, 1. ..=10., "", 0);
+        if (blade, pressure, speed, passes)
+            != (
+                self.doc.blade,
+                self.doc.pressure,
+                self.doc.speed,
+                self.doc.passes,
+            )
+            || material != self.doc.material
+        {
+            self.checkpoint();
+            self.doc.material = material;
+            self.doc.blade = blade;
+            self.doc.pressure = pressure;
+            self.doc.speed = speed;
+            self.doc.passes = passes
+        }
+        if keep {
+            self.run(App::keep_material);
+        }
+        if let Some(item) = erase {
+            self.run(|a| a.drop_material(&item));
+            if self.error.is_none() {
+                ui.data_mut(|d| d.insert_temp(undo, item));
+            }
+        }
+        if import {
+            self.run(App::import_materials);
+        }
+        note(
+            ui,
+            "Os filtros controlam a prévia e o envio. O HPGL exporta todas as operações visíveis.",
+        );
+        if bar(ui, "Exportar HPGL (.plt)…", true).clicked() {
+            self.run(|a| a.save("plt", true))
+        }
+        ui.separator();
+        self.plotter_panel(ui);
+    }
+}
+impl eframe::App for App {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.end_recovery();
+        let _ = self.save_preferences();
+    }
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.pressing = ctx.input(|i| i.pointer.primary_down());
+        self.held &= self.pressing;
+        if self.fleet.setup.auto_mat {
+            let mat = plotter::auto_mat(&self.fleet.setup.model, self.doc.size);
+            if self.fleet.setup.mat != mat {
+                self.fleet.setup.mat = mat.into();
+            }
+        }
+        if ctx.cumulative_pass_nr() == 1 && self.settings.maximized.unwrap_or(true) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.confirm_exit {
+            self.finish_inline(false);
+            if self.data_task.is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.message = "Aguarde a geração do lote ou cancele antes de fechar.".into();
+            } else if self.fleet.busy() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.error = Some("Aguarde a resposta das plotters em atividade.".into());
+            } else if !self.allow_exit() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose)
+            } else {
+                self.confirm_exit = true
+            }
+        }
+        self.render(ctx);
+        self.autosave_preferences(ctx);
+        self.tick_recovery(ctx);
+        #[cfg(feature = "ui-preview")]
+        if std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+            self.preview_screen(ctx);
+        }
+    }
+}
+impl App {
+    pub fn render(&mut self, ctx: &egui::Context) {
+        theme::apply(ctx, self.desktop.dark);
+        for line in self.fleet.poll(ctx) {
+            self.message = line.clone();
+            self.jobs_log.push(line);
+        }
+        if !self.background_open() {
+            self.shortcuts(ctx);
+        }
+        for f in self.background_drop(ctx) {
+            if let Some(path) = f.path {
+                if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("studio3"))
+                {
+                    self.run(|a| a.load_art(path, false))
+                } else {
+                    self.run(|a| a.open(path))
+                }
+            }
+        }
+        self.top(ctx);
+        if self.desktop.home {
+            self.welcome(ctx)
+        } else if self.workspace.library {
+            self.library(ctx)
+        } else {
+            self.editor(ctx)
+        }
+        self.guide_window(ctx);
+        self.background_window(ctx);
+        self.data_progress(ctx);
+        self.display_error(ctx);
+        theme::focus_ring(ctx);
+    }
+    fn display_error(&mut self, ctx: &egui::Context) {
+        if let Some(message) = self.error.clone() {
+            egui::Window::new("Não foi possível concluir")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_max_width(420.);
+                    ui.label(message);
+                    if primary(ui, "Fechar") {
+                        self.error = None
+                    }
+                });
+        }
+    }
+}
+#[cfg(feature = "ui-preview")]
+impl App {
+    // Render actual windows after egui has measured and positioned floating panels.
+    fn preview_screen(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_pass_nr();
+        if frame > 120 {
+            self.confirm_exit = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        let capture = ctx.input(|input| {
+            input.events.iter().find_map(|event| match event {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(img) = capture {
+            let name = if self.panel == Panel::Layers {
+                "camadas"
+            } else if self.panel == Panel::Media && self.media.tiled {
+                "midia-paineis"
+            } else if self.panel == Panel::Media {
+                "midia"
+            } else if self.panel == Panel::Tiles {
+                "paineis"
+            } else if self.panel == Panel::Cut {
+                if self.desktop.send_standard {
+                    "enviar-padrao"
+                } else {
+                    "enviar"
+                }
+            } else if self.desktop.home {
+                "inicio"
+            } else if self.workspace.library {
+                "biblioteca"
+            } else if self.desktop.inspector && self.panel == Panel::Page {
+                "pagina"
+            } else if self.desktop.inspector && self.panel == Panel::Paint {
+                "preencher"
+            } else if self.desktop.dark {
+                "desenho"
+            } else {
+                "desenho-claro"
+            };
+            let mut dir = PathBuf::from("target/validation-art");
+            if let Ok(size) = std::env::var("RUSTCUT_PREVIEW")
+                && matches!(size.as_str(), "1366x768" | "1920x1080")
+            {
+                dir.push(size);
+            }
+            fs::create_dir_all(&dir).unwrap();
+            let pixels: Vec<_> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            image::save_buffer(
+                dir.join(format!("{name}.png")),
+                &pixels,
+                img.width() as u32,
+                img.height() as u32,
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+            match name {
+                "desenho" => {
+                    self.desktop.inspector = true;
+                    self.panel = Panel::Page;
+                }
+                "pagina" => {
+                    self.panel = Panel::Paint;
+                }
+                "preencher" => {
+                    self.desktop.inspector = false;
+                    self.panel = Panel::Page;
+                    self.desktop.dark = false;
+                    self.doc.size = [210., 297.];
+                    for s in &mut self.doc.shapes {
+                        s.translate([-47., 0.]);
+                    }
+                    self.sel.clear();
+                }
+                "desenho-claro" => {
+                    self.desktop.dark = true;
+                    self.doc.size = [304.8; 2];
+                    for s in &mut self.doc.shapes {
+                        s.translate([47., 0.]);
+                    }
+                    self.workspace.library = true;
+                    let examples = dir.join("exemplos");
+                    fs::create_dir_all(&examples).unwrap();
+                    fs::write(examples.join("Flor.svg"), output::svg(&self.doc)).unwrap();
+                    self.remember_file(&examples.join("Flor.svg"));
+                    self.workspace.list(examples).unwrap();
+                    self.desktop.home = true;
+                    self.workspace.library = false;
+                }
+                "inicio" => {
+                    self.desktop.home = false;
+                    self.workspace.library = true;
+                }
+                "biblioteca" => {
+                    self.workspace.library = false;
+                    self.panel = Panel::Layers;
+                    self.desktop.inspector = true;
+                    self.doc.layer_names.insert(1, "Ilustração".into());
+                }
+                "camadas" => {
+                    self.panel = Panel::Media;
+                    self.media.split = true;
+                }
+                "midia" => {
+                    self.tile = [155., 155.];
+                    self.overlap = 4.;
+                    self.media.tiled = true;
+                }
+                "midia-paineis" => {
+                    self.media.tiled = false;
+                    self.panel = Panel::Tiles;
+                }
+                "enviar" => self.desktop.send_standard = true,
+                "paineis" => {
+                    self.panel = Panel::Cut;
+                }
+                _ => {
+                    self.confirm_exit = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+        if frame % 8 == 6 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()))
+        }
+        ctx.request_repaint();
+    }
+}
+
+pub(crate) fn stone_grid(shapes: &[Shape], diameter: f64, gap: f64, hex: bool) -> Result<Shape> {
+    use geo::{Buffer, Contains, Point};
+    let b = bounds(shapes).ok_or_else(|| anyhow::anyhow!("Selecione uma peça"))?;
+    let r = diameter / 2.;
+    let step = diameter + gap;
+    let dy = if hex { step * 3f64.sqrt() / 2. } else { step };
+    let cols = ((b.max[0] - b.min[0]) / step).ceil() as usize;
+    let rows = ((b.max[1] - b.min[1]) / dy).ceil() as usize;
+    ensure!(
+        cols.saturating_mul(rows).saturating_mul(shapes.len()) <= 500000,
+        "Reduza a seleção ou aumente o espaçamento"
+    );
+    let regions: Vec<_> = shapes.iter().map(|s| s.polygons().buffer(-r)).collect();
+    let mut paths = vec![];
+    for row in 0..rows {
+        let y = b.min[1] + r + 0.00001 + dy * row as f64;
+        for col in 0..cols {
+            let x = b.min[0]
+                + r
+                + 0.00001
+                + step * (col as f64 + if hex && row % 2 == 1 { 0.5 } else { 0. });
+            if regions
+                .iter()
+                .any(|region| region.contains(&Point::new(x, y)))
+            {
+                ensure!(paths.len() < 10000, "Limite de 10.000 pedras");
+                paths.push(radial(
+                    Bounds {
+                        min: [x, y],
+                        max: [x, y],
+                    }
+                    .pad(r),
+                    24,
+                    false,
+                ));
+            }
+        }
+    }
+    ensure!(
+        !paths.is_empty(),
+        "Selecione contornos fechados maiores que a pedra"
+    );
+    Ok(Shape::new("Grade de strass", paths, TEAL))
+}
+
+#[test]
+fn replicate_common_center_and_groups() -> Result<()> {
+    let mut app = App::default();
+    let mut left = Shape::new("A", vec![Bounds::between([0.; 2], [2.; 2]).rect()], INK);
+    left.group = 4;
+    let mut right = left.clone();
+    right.translate([8., 0.]);
+    app.doc.shapes = vec![left, right];
+    app.sel = vec![0, 1];
+    app.gap = 1.;
+    app.replicate_selection(
+        Replication::Side {
+            axis: 0,
+            sign: -1.,
+            mirror: true,
+        },
+        1,
+    )?;
+    assert_eq!(app.doc.shapes[2].bbox().min, [-3., 0.]);
+    assert_eq!(app.doc.shapes[3].bbox().min, [-11., 0.]);
+    assert_eq!(app.doc.shapes[2].group, app.doc.shapes[3].group);
+    assert_ne!(app.doc.shapes[2].group, 4);
+    app.sel = vec![0, 1];
+    app.replicate_selection(Replication::Rotate(45.), 3)?;
+    assert_eq!(app.sel.len(), 6);
+    assert!(distance(app.doc.shapes[6].bbox().center(), [5., -3.]) < 1e-6);
+    assert_ne!(app.doc.shapes[6].group, app.doc.shapes[4].group);
+    app.history(true);
+    assert_eq!(app.doc.shapes.len(), 4);
+    app.sel = vec![0, 1];
+    app.replicate_selection(Replication::Rotate(-30.), 4)?;
+    assert_eq!(app.sel.len(), 8);
+    assert!(distance(app.doc.shapes[8].bbox().center(), [5., 5.]) < 1e-6);
+    assert_eq!(app.doc.shapes[8].group, app.doc.shapes[9].group);
+    assert_ne!(app.doc.shapes[8].group, app.doc.shapes[10].group);
+    Ok(())
+}
+
+#[derive(Clone, Copy, Default)]
+struct PreviewClock {
+    last: Option<(u64, f64)>,
+}
+
+impl PreviewClock {
+    fn advance(&mut self, progress: &mut f32, duration: f64, pass: u64, now: f64) {
+        let Some((previous, time)) = self.last else {
+            return;
+        };
+        // A missing UI pass means the preview was hidden. Pause without catching up.
+        if previous.checked_add(1) != Some(pass) || !duration.is_finite() || duration <= 0. {
+            self.last = None;
+            return;
+        }
+        *progress = (*progress + ((now - time).max(0.) / duration) as f32).min(1.);
+        self.last = (*progress < 1.).then_some((pass, now));
+    }
+}
+
+fn preview_controls(ui: &mut Ui, progress: &mut f32, duration: f64) {
+    let id = ui.make_persistent_id("send_preview_clock");
+    let mut clock = ui
+        .data(|data| data.get_temp::<PreviewClock>(id))
+        .unwrap_or_default();
+    let pass = ui.ctx().cumulative_pass_nr();
+    let now = ui.input(|input| input.time);
+    let available = duration.is_finite() && duration > 0.;
+    clock.advance(progress, duration, pass, now);
+    ui.add_enabled_ui(available, |ui| {
+        let mut percent = *progress * 100.;
+        if amount(ui, "Progresso", &mut percent, 0. ..=100., "%", 0) {
+            *progress = percent / 100.;
+            clock.last = None;
+        }
+        ui.horizontal(|ui| {
+            let size = share(ui, 3, 30.);
+            let playing = clock.last.is_some();
+            let label = if playing { "Pausar" } else { "Reproduzir" };
+            if push(ui, label, true, size).clicked() {
+                if !playing && *progress >= 1. {
+                    *progress = 0.;
+                }
+                clock.last = (!playing).then_some((pass, now));
+            }
+            if push(ui, "Reiniciar", true, size).clicked() {
+                *progress = 0.;
+                clock.last = Some((pass, now));
+            }
+            if available {
+                ui.label(format!(
+                    "{:.1} / {:.1} s",
+                    f64::from(*progress) * duration,
+                    duration
+                ));
+            }
+        });
+    });
+    ui.data_mut(|data| data.insert_temp(id, clock));
+    if clock.last.is_some() {
+        ui.ctx().request_repaint();
+    }
+}
+
+#[test]
+fn preview_duration_pause_and_return() {
+    let mut clock = PreviewClock {
+        last: Some((1, 10.)),
+    };
+    let mut progress = 0.;
+    clock.advance(&mut progress, 8., 2, 12.);
+    assert_eq!(progress, 0.25);
+    clock.advance(&mut progress, 4., 3, 13.);
+    assert_eq!(progress, 0.5);
+    clock.advance(&mut progress, 4., 8, 90.);
+    assert_eq!(progress, 0.5);
+    assert!(clock.last.is_none());
+    clock.last = Some((8, 90.));
+    clock.advance(&mut progress, 4., 9, 93.);
+    assert_eq!(progress, 1.);
+    assert!(clock.last.is_none());
+    clock.last = Some((9, 93.));
+    clock.advance(&mut progress, 0., 10, 94.);
+    assert!(clock.last.is_none());
+}

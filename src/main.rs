@@ -1,0 +1,937 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod about;
+mod background;
+mod camera;
+mod canvas;
+mod codes;
+mod commands;
+mod components;
+mod curves;
+mod data;
+mod data_dir;
+mod editing;
+mod embroidery;
+mod font_maker;
+mod gems;
+mod home;
+mod icons;
+mod image_effects;
+mod images;
+mod import;
+mod logo;
+mod media;
+mod model;
+mod object_ops;
+mod output;
+mod plotter;
+mod portable_check;
+mod printing;
+mod production;
+mod rails;
+mod sections;
+mod send_actions;
+mod settings;
+mod shadow;
+mod shape_lab;
+mod shell;
+mod sketch_fx;
+mod smart_cut;
+mod spelling;
+#[cfg(test)]
+mod studio3_samples;
+#[cfg(test)]
+mod tests;
+mod theme;
+mod tiles;
+mod typography;
+mod ui;
+mod vision;
+mod warp;
+mod window_icon;
+mod workspace;
+use anyhow::{Context, Result, ensure};
+use eframe::egui::{self, Vec2};
+use model::*;
+use std::{fs, path::PathBuf, sync::Arc};
+
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Tool {
+    #[default]
+    Select,
+    Edit,
+    Rect,
+    Rounded,
+    Arc,
+    Polyline,
+    Text,
+    Ellipse,
+    Star,
+    Polygon,
+    Line,
+    Bezier,
+    Pencil,
+    Erase,
+    Knife,
+    Pan,
+    ZoomBox,
+    ZoomDrag,
+    Smooth,
+    Lasso,
+    Dropper,
+    Magnet,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Panel {
+    Page,
+    Grid,
+    Marks,
+    Paint,
+    Paths,
+    Image,
+    Text,
+    Tiles,
+    Media,
+    Effects,
+    Rhinestones,
+    Warp,
+    Replicate,
+    Data,
+    Design,
+    Layers,
+    Pro,
+    Utility,
+    Cut,
+}
+enum Gesture {
+    Guide(usize, Option<usize>),
+    Draw(Pt, Path),
+    /// Origem, peças e contornos que servem de referência ao encaixe.
+    Move(Pt, Vec<Shape>, Vec<Bounds>),
+    Pan(egui::Pos2, egui::PointerButton),
+    Zoom(egui::Pos2, egui::Rect, f32, Vec2),
+    Lasso(Path),
+    Select(Pt),
+    Pen,
+    Node(usize, usize, usize, curves::Handle),
+    Resize(Bounds, usize, Vec<Shape>),
+    Rotate(Pt, f64, Vec<Shape>),
+    /// Ponto anterior ao arrastar a sombra viva.
+    Shadow(Pt),
+}
+struct App {
+    settings: settings::Settings,
+    pen: curves::Pen,
+    text_style: typography::TextStyle,
+    desktop: shell::Desktop,
+    util: shell::utilities::State,
+    /// Pasta inicial da próxima janela de salvar.
+    save_dir: Option<PathBuf>,
+    fx: shell::effects_panel::State,
+    edit: shell::edit_sections::State,
+    workspace: workspace::Workspace,
+    recovery: Option<workspace::recovery::Recovery>,
+    doc: Doc,
+    saved: Doc,
+    file: Option<PathBuf>,
+    /// Nome da arte importada; só vale enquanto não há projeto .rustcut.
+    import_name: Option<String>,
+    undo: Vec<Arc<Doc>>,
+    redo: Vec<Arc<Doc>>,
+    /// Botão do mouse pressionado neste quadro.
+    pressing: bool,
+    /// O arraste em curso já tem seu ponto de desfazer.
+    held: bool,
+    sel: Vec<usize>,
+    clipboard: Vec<Shape>,
+    fonts: Arc<resvg::usvg::Options<'static>>,
+    data_task: Option<data::Task>,
+    tab_token: Arc<()>,
+    panel: Panel,
+    tool: Tool,
+    gesture: Option<Gesture>,
+    zoom: f32,
+    pan: Vec2,
+    grid: bool,
+    snap: bool,
+    step: f64,
+    color: Color,
+    text: String,
+    inline: Option<canvas::Inline>,
+    font_filter: String,
+    font: String,
+    height: f64,
+    /// Corpo da letra em pontos.
+    pt: f64,
+    angle: f64,
+    offset: f64,
+    gap: f64,
+    diameter: f64,
+    gems: gems::Pattern,
+    table: data::Table,
+    sides: usize,
+    corner_radius: f64,
+    arc_start: f64,
+    arc_sweep: f64,
+    cols: usize,
+    rows: usize,
+    media: media::Media,
+    layout: tiles::Layout,
+    tile: Pt,
+    overlap: f64,
+    threshold: f64,
+    eraser: f64,
+    images: images::Images,
+    background: background::State,
+    dpi: u32,
+    message: String,
+    error: Option<String>,
+    preview: f32,
+    layer: u32,
+    ratio: bool,
+    warp: f64,
+    fleet: plotter::Fleet,
+    jobs_log: Vec<String>,
+    station: String,
+    materials: Vec<import::Material>,
+    /// Máquina dos perfis de material. Vazio acompanha a máquina atual.
+    machine: String,
+    confirm_exit: bool,
+    /// Laços e ganchos na tela, com a assinatura do que os gerou.
+    smart: (u64, Arc<(Vec<Path>, usize)>),
+}
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            settings: settings::Settings::outline_defaults(),
+            pen: Default::default(),
+            text_style: Default::default(),
+            desktop: Default::default(),
+            util: Default::default(),
+            save_dir: None,
+            fx: Default::default(),
+            edit: Default::default(),
+            workspace: Default::default(),
+            recovery: None,
+            doc: Doc::default(),
+            saved: Doc::default(),
+            file: None,
+            import_name: None,
+            undo: vec![],
+            redo: vec![],
+            sel: vec![],
+            clipboard: vec![],
+            fonts: Arc::new(import::fonts()),
+            data_task: None,
+            tab_token: Arc::default(),
+            panel: Panel::Page,
+            tool: Tool::Select,
+            gesture: None,
+            zoom: 1.,
+            pan: Vec2::ZERO,
+            grid: false,
+            snap: false,
+            step: 5.,
+            color: [166, 63, 126],
+            text: "Minha arte".into(),
+            inline: None,
+            font_filter: String::new(),
+            font: "Arial".into(),
+            height: 18.,
+            pt: 72.,
+            angle: 15.,
+            offset: 2.,
+            gap: 3.,
+            diameter: 3.,
+            gems: Default::default(),
+            table: Default::default(),
+            sides: 6,
+            corner_radius: 5.,
+            arc_start: 0.,
+            arc_sweep: 90.,
+            cols: 3,
+            rows: 2,
+            media: Default::default(),
+            layout: Default::default(),
+            tile: [210., 297.],
+            overlap: 5.,
+            threshold: 150.,
+            eraser: 5.,
+            images: Default::default(),
+            background: Default::default(),
+            dpi: 300,
+            message: "Pronto".into(),
+            error: None,
+            preview: 1.,
+            layer: 1,
+            ratio: true,
+            warp: 12.,
+            fleet: Default::default(),
+            jobs_log: vec![],
+            station: "Mesa 1".into(),
+            materials: import::materials(),
+            machine: String::new(),
+            confirm_exit: false,
+            smart: Default::default(),
+            pressing: false,
+            held: false,
+        }
+    }
+}
+impl App {
+    /// Guarda o documento para desfazer. Um arraste inteiro vale um passo só.
+    fn checkpoint(&mut self) {
+        self.redo.clear();
+        if std::mem::replace(&mut self.held, self.pressing) && self.pressing {
+            return;
+        }
+        if self.undo.last().map(Arc::as_ref) != Some(&self.doc) {
+            self.undo.push(Arc::new(self.doc.clone()));
+        }
+        if self.undo.len() > 60 {
+            self.undo.remove(0);
+        }
+    }
+    fn history(&mut self, back: bool) {
+        let (from, to) = if back {
+            (&mut self.undo, &mut self.redo)
+        } else {
+            (&mut self.redo, &mut self.undo)
+        };
+        while let Some(next) = from.pop() {
+            if *next != self.doc {
+                let previous = std::mem::replace(&mut self.doc, Arc::unwrap_or_clone(next));
+                to.push(Arc::new(previous));
+                break;
+            }
+        }
+        self.held = false;
+        self.sel.clear();
+        self.gesture = None;
+        self.pen = Default::default();
+    }
+    fn chosen(&self) -> Vec<Shape> {
+        self.sel
+            .iter()
+            .map(|&i| self.doc.shapes[i].clone())
+            .collect()
+    }
+    fn bbox(&self) -> Option<Bounds> {
+        bounds(self.sel.iter().map(|&i| &self.doc.shapes[i]))
+    }
+    fn choose(&mut self, i: usize, shift: bool) {
+        let group = self.doc.shapes[i].group;
+        let remove = shift && self.sel.contains(&i);
+        if !shift {
+            self.sel.clear()
+        }
+        for (j, s) in self.doc.shapes.iter().enumerate() {
+            if (j == i || group != 0 && s.group == group) && !s.locked && !s.hidden {
+                self.sel.retain(|&k| k != j);
+                if !remove {
+                    self.sel.push(j)
+                }
+            }
+        }
+        self.sel.sort_unstable();
+    }
+    fn all(&mut self) {
+        self.sel = self
+            .doc
+            .shapes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| (!s.hidden && !s.locked).then_some(i))
+            .collect()
+    }
+    fn change(&mut self, f: impl Fn(&mut Shape)) {
+        if self.sel.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        for &i in &self.sel {
+            f(&mut self.doc.shapes[i])
+        }
+    }
+    fn add(&mut self, mut items: Vec<Shape>, replace: bool) {
+        if items.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        if replace {
+            self.remove_selected()
+        }
+        let start = self.doc.shapes.len();
+        for s in &mut items {
+            s.layer = self.layer
+        }
+        self.doc.shapes.extend(items);
+        self.sel = (start..self.doc.shapes.len()).collect();
+        self.tool = Tool::Select;
+        self.message = format!("{} peça(s) adicionada(s)", self.sel.len());
+    }
+    fn remove_selected(&mut self) {
+        self.sel.sort_unstable();
+        self.sel.dedup();
+        for i in self.sel.drain(..).rev() {
+            self.doc.shapes.remove(i);
+        }
+    }
+    fn delete(&mut self) {
+        if !self.sel.is_empty() {
+            self.checkpoint();
+            self.remove_selected()
+        }
+    }
+    fn available_groups(&self) -> impl Iterator<Item = u32> + use<> {
+        let used = self
+            .doc
+            .shapes
+            .iter()
+            .map(|s| s.group)
+            .collect::<std::collections::BTreeSet<_>>();
+        (1..=u32::MAX).filter(move |id| !used.contains(id))
+    }
+    fn regroup(&mut self, join: bool) {
+        if self.sel.is_empty() {
+            return;
+        }
+        let mut ids = self.available_groups();
+        if join {
+            let first = self.doc.shapes[self.sel[0]].group;
+            if self.sel.len() < 2
+                || (first != 0 && self.sel.iter().all(|&i| self.doc.shapes[i].group == first))
+            {
+                return;
+            }
+            if self
+                .sel
+                .iter()
+                .any(|&i| self.doc.shapes[i].subgroups.len() >= 63)
+            {
+                self.message = "Limite de 64 níveis de grupos".into();
+                return;
+            }
+            let id = ids.next().unwrap();
+            self.change(|s| {
+                if s.group != 0 {
+                    s.subgroups.insert(0, s.group)
+                } else {
+                    s.subgroups.clear()
+                }
+                s.group = id;
+            });
+        } else if self.sel.iter().any(|&i| self.doc.shapes[i].group != 0) {
+            self.checkpoint();
+            let mut children = std::collections::BTreeMap::new();
+            for &i in &self.sel {
+                let s = &mut self.doc.shapes[i];
+                if s.group == 0 {
+                    continue;
+                }
+                s.group = if s.subgroups.is_empty() {
+                    0
+                } else {
+                    let child = s.subgroups.remove(0);
+                    *children
+                        .entry((s.group, child))
+                        .or_insert_with(|| ids.next().unwrap())
+                };
+            }
+        }
+    }
+    fn paste(&mut self, mut items: Vec<Shape>) {
+        let mut ids = self.available_groups();
+        let mut copies = std::collections::BTreeMap::new();
+        for s in &mut items {
+            s.translate([5., 5.]);
+            if s.group != 0 {
+                s.group = *copies.entry(s.group).or_insert_with(|| ids.next().unwrap());
+            }
+        }
+        self.add(items, false)
+    }
+    fn replace(&mut self, items: Vec<Shape>) {
+        self.checkpoint();
+        for (&i, s) in self.sel.iter().zip(items) {
+            self.doc.shapes[i] = s
+        }
+    }
+    fn fit(&mut self) {
+        self.zoom = 1.;
+        self.pan = Vec2::ZERO
+    }
+    fn reset(&mut self, doc: Doc, path: Option<PathBuf>) {
+        self.tab_token = Arc::default();
+        self.undo.clear();
+        self.redo.clear();
+        self.sel.clear();
+        self.gesture = None;
+        self.pen = Default::default();
+        self.fit();
+        self.images.calibration = None;
+        self.util.magnet = None;
+        self.saved = doc.clone();
+        self.doc = doc;
+        self.file = path;
+        self.import_name = None;
+        self.restore_view();
+        self.layer = 1;
+        self.tool = Tool::Select;
+        self.panel = Panel::Page;
+    }
+    fn discard(&self) -> bool {
+        self.doc == self.saved
+            || rfd::MessageDialog::new()
+                .set_title("Alterações pendentes")
+                .set_description("Descartar alterações deste projeto?")
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show()
+                == rfd::MessageDialogResult::Yes
+    }
+    fn open(&mut self, path: PathBuf) -> Result<()> {
+        // Só a arte que ocupa uma aba nova dá nome a ela.
+        let names_tab = self.pristine() && self.redo.is_empty();
+        let stem = path.file_stem().map(|s| s.to_string_lossy().to_string());
+        self.desktop.home = false;
+        self.workspace.library = false;
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        if output::is_project(&ext) {
+            let doc: Doc = serde_json::from_slice(&fs::read(&path)?)?;
+            doc.validate()?;
+            if let Some(index) = self.other_file(&path) {
+                self.activate(index)
+            } else if self.file.as_ref().and_then(|p| p.canonicalize().ok())
+                != Some(path.canonicalize()?)
+            {
+                if self.pristine() {
+                    self.reset(doc, Some(path.clone()))
+                } else {
+                    self.new_tab(doc, Some(path.clone()))
+                }
+                self.message = "Projeto aberto".into();
+            }
+        } else {
+            let mut page = None;
+            let mut names = std::collections::BTreeMap::new();
+            let mut items = if embroidery::supported(&ext) {
+                embroidery::load(&path)?
+            } else if ext == "studio3" {
+                ensure!(fs::metadata(&path)?.len() < 256_000_000, "Limite de 256 MB");
+                let data = fs::read(&path)?;
+                if let Some(doc) = import::load_companion(&path, &data) {
+                    if self.pristine() {
+                        self.checkpoint();
+                        self.doc = doc;
+                        self.sel.clear();
+                        self.fit();
+                    } else {
+                        self.merge_document(doc)?;
+                    }
+                    self.message = "STUDIO3 restaurado com projeto auxiliar".into();
+                    if names_tab {
+                        self.import_name = stem;
+                    }
+                    self.remember_file(&path);
+                    return Ok(());
+                }
+                if self.pristine() {
+                    page = import::studio_page(&data)
+                }
+                match import::studio3::studio_layers(&data, &mut names) {
+                    Ok(items) => items,
+                    Err(_) => vec![images::studio_preview(
+                        &data,
+                        page.unwrap_or(self.doc.size)[0] * 0.65,
+                    )?],
+                }
+            } else {
+                let (art, layers) = import::import_with_layers(
+                    &path,
+                    &self.fonts,
+                    0.,
+                    self.doc.size[0] * 0.65,
+                    self.color,
+                )?;
+                names = layers;
+                art
+            };
+            let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
+            for item in &mut items {
+                if item.group > 0 {
+                    item.group = item.group.checked_add(max).context("Grupos demais")?;
+                }
+            }
+            if ext == "studio3" && items.is_empty() {
+                self.checkpoint();
+                self.sel.clear();
+            }
+            let threads: Vec<_> = items.iter().map(|s| s.layer).collect();
+            self.add(items, false);
+            for (id, name) in names {
+                self.doc.layer_names.entry(id).or_insert(name);
+            }
+            if embroidery::supported(&ext)
+                || matches!(ext.as_str(), "dxf" | "svg" | "svgz" | "studio3")
+            {
+                for (&i, layer) in self.sel.iter().zip(threads) {
+                    self.doc.shapes[i].layer = if embroidery::supported(&ext) {
+                        layer.saturating_add(self.layer.saturating_sub(1))
+                    } else {
+                        layer
+                    };
+                }
+                self.panel = Panel::Layers;
+                self.desktop.inspector = true;
+            }
+            if let Some(size) = page {
+                self.doc.size = size;
+                self.fit()
+            }
+            if ext == "studio3" {
+                self.message = if self.sel.is_empty() {
+                    "STUDIO3 • página vazia"
+                } else if self.sel.len() == 1
+                    && self
+                        .sel
+                        .iter()
+                        .any(|&i| self.doc.shapes[i].name == "Prévia STUDIO3")
+                {
+                    "STUDIO3 • apenas a prévia PNG, sem vetores originais"
+                } else {
+                    "STUDIO3 parcial • confira escala, curvas e posição antes do corte"
+                }
+                .into();
+            }
+            if names_tab {
+                self.import_name = stem;
+            }
+        }
+        self.workspace.library = false;
+        self.remember_file(&path);
+        Ok(())
+    }
+    fn browse(&mut self) -> Result<()> {
+        self.pick(false)
+    }
+    fn pick(&mut self, merge: bool) -> Result<()> {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter(
+                "Projetos e arte",
+                &[
+                    "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg", "jpeg",
+                    "gif", "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt", "hpgl",
+                    "pes", "dst", "exp", "jef", "xxx",
+                ],
+            )
+            .pick_file()
+        {
+            self.load_art(path, merge)?
+        }
+        Ok(())
+    }
+    fn merge_document(&mut self, doc: Doc) -> Result<()> {
+        doc.validate()?;
+        let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
+        let mut items = doc.shapes;
+        for s in &mut items {
+            if s.group > 0 {
+                s.group = s.group.checked_add(max).context("Grupos demais")?;
+            }
+        }
+        if !items.is_empty() || !doc.layer_names.is_empty() {
+            self.checkpoint();
+            for (id, name) in doc.layer_names {
+                self.doc.layer_names.entry(id).or_insert(name);
+            }
+            let start = self.doc.shapes.len();
+            self.doc.shapes.extend(items);
+            self.sel = (start..self.doc.shapes.len())
+                .filter(|&i| !self.doc.shapes[i].locked && !self.doc.shapes[i].hidden)
+                .collect();
+        }
+        self.panel = Panel::Page;
+        self.workspace.library = false;
+        self.desktop.home = false;
+        Ok(())
+    }
+    fn load_art(&mut self, path: PathBuf, merge: bool) -> Result<()> {
+        let project = path
+            .extension()
+            .is_some_and(|e| output::is_project(&e.to_string_lossy()));
+        if project && merge {
+            let doc: Doc = serde_json::from_slice(&fs::read(&path)?)?;
+            doc.validate()?;
+            return self.merge_document(doc);
+        }
+        let create = !project
+            && !merge
+            && (self.file.is_some()
+                || !self.pristine()
+                || !self.undo.is_empty()
+                || !self.redo.is_empty());
+        let previous = self.workspace.current;
+        let name = self.import_name.clone();
+        if create {
+            self.new_tab(Doc::default(), None);
+        }
+        let result = self.open(path);
+        if create && result.is_err() {
+            self.close_tab();
+            self.activate(previous);
+        } else if merge {
+            // Mesclar não renomeia o desenho que recebe a arte.
+            self.import_name = name;
+        }
+        result
+    }
+    fn save(&mut self, ext: &str, ask: bool) -> Result<()> {
+        self.export_file(ext, ask, false)
+    }
+    fn export_file(&mut self, ext: &str, ask: bool, only_selected: bool) -> Result<()> {
+        let project = output::is_project(ext);
+        let file = if ask || only_selected || !project || self.file.is_none() {
+            let dialog = rfd::FileDialog::new();
+            let mut dialog = if project {
+                dialog.add_filter("Projeto RustCut", &[output::PROJECT_EXT, "srust"])
+            } else {
+                dialog.add_filter(ext.to_uppercase(), &[ext])
+            }
+            .set_file_name(format!("{}.{ext}", self.title()));
+            if let Some(dir) = self.save_dir.take() {
+                dialog = dialog.set_directory(dir);
+            }
+            dialog.save_file()
+        } else {
+            self.file.clone()
+        };
+        match file {
+            Some(path) => self.export_to(path, ext, only_selected),
+            None => Ok(()),
+        }
+    }
+    fn export_to(&mut self, mut path: PathBuf, ext: &str, only_selected: bool) -> Result<()> {
+        let project = output::is_project(ext);
+        if path.extension().is_none() {
+            path.set_extension(ext);
+        }
+        let chosen = path.extension().unwrap_or_default().to_string_lossy();
+        ensure!(
+            chosen.eq_ignore_ascii_case(ext) || project && output::is_project(&chosen),
+            "Use a extensão .{ext}"
+        );
+        ensure!(
+            self.other_file(&path).is_none(),
+            "Este projeto está aberto em outra aba"
+        );
+        let bytes = if only_selected {
+            output::encode_selection(&self.doc, &self.sel, ext, self.dpi)?
+        } else if ext == "zip" {
+            self.layout.archive(&self.doc, self.tile, self.overlap)?
+        } else {
+            output::encode(&self.doc, ext, self.dpi)?
+        };
+        write_atomic(&path, &bytes)?;
+        if only_selected {
+            self.message = format!("Seleção salva em {}", path.display());
+        } else if ext == "studio3" {
+            let aux = import::save_companion(&path, &bytes, &self.doc)
+                .context("STUDIO3 salvo, falha ao gravar projeto auxiliar")?;
+            self.message = format!(
+                "Arquivo STUDIO3 e projeto auxiliar salvos em {}",
+                aux.display()
+            );
+        } else {
+            self.message = format!("Salvo em {}", path.display());
+        }
+        if project && !only_selected {
+            self.remember_file(&path);
+            self.file = Some(path);
+            self.saved = self.doc.clone()
+        }
+        Ok(())
+    }
+    fn title(&self) -> String {
+        self.document_name().unwrap_or("Sem título".into())
+    }
+    fn document_name(&self) -> Option<String> {
+        self.file
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().to_string())
+            .or_else(|| self.import_name.clone())
+    }
+    fn run(&mut self, action: impl FnOnce(&mut Self) -> Result<()>) {
+        if let Err(e) = action(self) {
+            self.error = Some(format!("{e:#}"))
+        }
+    }
+    fn resize(&mut self, b: Bounds, size: Pt) {
+        let old = b.size();
+        self.change(|s| {
+            s.transform(|p| {
+                std::array::from_fn(|i| {
+                    if old[i] < 1e-7 {
+                        p[i]
+                    } else {
+                        b.min[i] + (p[i] - b.min[i]) * size[i] / old[i]
+                    }
+                })
+            })
+        });
+    }
+    fn repeat(&mut self, b: Bounds) -> Result<()> {
+        let mut copies = vec![];
+        let [w, h] = b.size();
+        ensure!(
+            self.cols * self.rows * self.sel.len() <= 5000,
+            "Limite de 5.000 peças"
+        );
+        let mut ids = self.available_groups();
+        for x in 0..self.cols {
+            for y in 0..self.rows {
+                if x + y == 0 {
+                    continue;
+                }
+                let mut map = std::collections::BTreeMap::new();
+                for mut s in self.chosen() {
+                    s.translate([x as f64 * (w + self.gap), y as f64 * (h + self.gap)]);
+                    if s.group != 0 {
+                        s.group = *map.entry(s.group).or_insert_with(|| ids.next().unwrap());
+                    }
+                    copies.push(s)
+                }
+            }
+        }
+        self.add(copies, false);
+        Ok(())
+    }
+}
+fn main() -> eframe::Result {
+    let _runtime = components::Session;
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verificar-portatil")) {
+        let result = portable_check::verify();
+        let log = std::env::temp_dir().join(format!("RustCut-{}.log", std::process::id()));
+        let report = match &result {
+            Ok(()) => "OK".to_owned(),
+            Err(e) => format!("{e:#}"),
+        };
+        if let Ok(mut file) = fs::File::create_new(log) {
+            let _ = std::io::Write::write_all(&mut file, report.as_bytes());
+        }
+        drop(_runtime);
+        std::process::exit(i32::from(result.is_err()));
+    }
+    let mut app = App::default();
+    app.bring_old_data();
+    app.restore_preferences();
+    #[cfg(feature = "ui-preview")]
+    if let Ok(size) = std::env::var("RUSTCUT_PREVIEW")
+        && let Some([w, h]) = match size.as_str() {
+            "1366x768" => Some([1366., 768.]),
+            "1920x1080" => Some([1920., 1080.]),
+            _ => None,
+        }
+    {
+        app.settings.window_size = Some([w, h]);
+        app.settings.maximized = Some(false);
+    }
+    let mut viewport = egui::ViewportBuilder::default().with_icon(window_icon::mark());
+    if let Some(size) = app.settings.window_size {
+        viewport = viewport.with_inner_size(size);
+    }
+    if let Some(position) = app.settings.window_position {
+        viewport = viewport.with_position(position);
+    }
+    let opts = eframe::NativeOptions {
+        viewport: viewport
+            .with_maximized(app.settings.maximized.unwrap_or(true))
+            .with_min_inner_size([780., 480.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "RustCut",
+        opts,
+        Box::new(move |cc| {
+            ui::style(&cc.egui_ctx);
+            app.reset(app.blank_doc(), None);
+            app.desktop.home = std::env::var_os("RUSTCUT_PREVIEW").is_none();
+            if let Some(c) = app.settings.default_color {
+                app.color = c;
+            }
+            if let Some(file) = std::env::args_os().nth(1) {
+                app.run(|a| a.open(file.into()));
+            }
+            app.run(App::start_recovery);
+            Ok(Box::new(app))
+        }),
+    )
+}
+fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("Pasta inválida")?)?;
+    std::io::Write::write_all(&mut tmp, bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+#[test]
+fn custom_print_registration() -> Result<()> {
+    let mut d = Doc {
+        size: [210., 297.],
+        marks: true,
+        ..Default::default()
+    };
+    d.registration_settings.inset = [11., 12., 13., 14.];
+    d.registration_settings.length = 16.;
+    d.registration_settings.width = 0.6;
+    let marks = d.registration();
+    assert_eq!(
+        marks[0].paths[0],
+        vec![[181., 12.], [197., 12.], [197., 28.]]
+    );
+    assert_eq!(marks[0].paths[1][1], [11., 283.]);
+    assert_eq!(marks[1].bbox().min, [11., 12.]);
+    assert!(output::cut_paths(&d).is_empty());
+    assert!(output::svg(&d).contains("stroke-width=\"0.6\""));
+    #[cfg(windows)]
+    assert!(printing::print_page(&d, 72, None, true)?);
+    d.registration_settings.inset = [110.; 4];
+    assert!(output::encode(&d, "png", 72).is_err());
+    assert!(output::encode(&d, output::PROJECT_EXT, 72).is_ok());
+    Ok(())
+}
+
+#[test]
+fn bleed_grows_the_print_and_keeps_the_cut() -> Result<()> {
+    let mut doc = Doc {
+        size: [50., 50.],
+        ..Default::default()
+    };
+    let mut s = Shape::new(
+        "R",
+        vec![Bounds::between([20.; 2], [30.; 2]).rect()],
+        [255, 0, 0],
+    );
+    s.fill = true;
+    doc.shapes.push(s);
+    let old = serde_json::to_string(&doc)?;
+    assert!(!old.contains("bleed"));
+    let pixel = |doc: &Doc, mm: f64| -> Result<[u8; 4]> {
+        let img = image::load_from_memory(&output::encode(&doc.for_print(), "png", 254)?)?;
+        Ok(img.to_rgba8().get_pixel((mm * 10.) as u32, 250).0)
+    };
+    assert_ne!(pixel(&doc, 19.)?[..3], [255, 0, 0]);
+    doc.bleed = Some(1.27);
+    assert_eq!(pixel(&doc, 19.)?, [255, 0, 0, 255]);
+    assert_ne!(pixel(&doc, 18.5)?, [255, 0, 0, 255]);
+    let cut = output::cut_paths(&doc);
+    assert_eq!((cut.len(), doc.shapes[0].bbox().size()), (1, [10., 10.]));
+    let back: Doc = serde_json::from_str(&serde_json::to_string(&doc)?)?;
+    assert!(back == doc);
+    Ok(())
+}

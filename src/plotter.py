@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Estende o driver inkscape-silhouette (GPLv2), de seus autores: jw@suse.de,
+# juewei@fabmail.org, Alexander Wenger, Johann Gail e colaboradores.
+"""Process adapter for the pinned inkscape-silhouette driver. One invocation per device."""
+import io
+import json
+import sys
+from pathlib import Path
+
+base = Path(sys.argv[1])
+sys.path[:0] = [str(base / "plotter-libs"), str(base / "inkscape-silhouette-308df83e4e2fb90bfd009b256c8d450971620552")]
+from silhouette.Transport import USBTransport
+from silhouette.Graphtec import (SilhouetteCameo, DEVICE, CAMEO_MATS,
+                                  PRODUCTS_WITH_TWO_TOOLS, PRODUCTS_WITH_AUTOBLADE_DEPTH,
+                                  PRODUCT_LINE_CAMEO4, SILHOUETTE_CAMEO4_TOOL_AUTOBLADE,
+                                  SILHOUETTE_CAMEO4_TOOL_ROTARYBLADE, SILHOUETTE_CAMEO4_TOOL_PEN)
+
+
+def libusb():
+    """The DLL stays a separate, replaceable file. Older folders keep it inside libusb_package."""
+    import usb.backend.libusb1
+    for place in ("libusb-1.0.dll", "libusb_package/libusb-1.0.dll"):
+        dll = base / "plotter-libs" / place
+        if dll.is_file():
+            return usb.backend.libusb1.get_backend(find_library=lambda _: str(dll))
+    return None  # PyUSB then looks for a copy installed in the system.
+
+
+def usb_devices():
+    import usb.core
+    backend = libusb()
+    for model in DEVICE:
+        try:
+            found = usb.core.find(find_all=True, backend=backend,
+                                  idVendor=model["vendor_id"], idProduct=model["product_id"])
+        except usb.core.NoBackendError as error:
+            raise ValueError("O componente USB libusb-1.0.dll falta ou não abriu. "
+                             "Bluetooth e simulação continuam funcionando.") from error
+        for dev in found:
+            key = f"{dev.idVendor:04x}:{dev.idProduct:04x}:{dev.bus}:{dev.address}"
+            yield key, model, dev
+
+
+class Offline(SilhouetteCameo):
+    def _find_usb_device(self):
+        self.hardware = {"name": "Simulador"}
+        return None
+
+
+class USBPrintTransport(USBTransport):
+    def close(self):
+        # The upstream USBTransport relies on PyUSB garbage collection.
+        self.dev.close()
+
+
+class SelectedUSB(SilhouetteCameo):
+    def __init__(self, address, **options):
+        self.address = address
+        super().__init__(**options)
+
+    def _find_usb_device(self):
+        devices = list(usb_devices())
+        matches = [(m, d) for key, m, d in devices if key == self.address]
+        if len(matches) != 1:
+            raise ValueError("Selecione uma única plotter USB conectada.")
+        self.hardware, device = matches[0]
+        if sys.platform == "win32":
+            # USBPRINT paths identify the model but lack the PyUSB bus/address.
+            # Never guess between identical machines or retry after a write.
+            ids = device.idVendor, device.idProduct
+            if sum((d.idVendor, d.idProduct) == ids for _, _, d in devices) == 1:
+                native = open_usbprint(*ids)
+                if native is not None:
+                    self.transport = USBPrintTransport(native)
+                    return None  # Graphtec wraps only non-None returns in PyUSB.
+
+        from usb.core import USBError
+        try:
+            configuration = device.get_active_configuration()
+        except NotImplementedError as error:
+            if sys.platform != "win32":
+                raise
+            raise ValueError("USB indisponível para a plotter selecionada. Confira a conexão "
+                             "e mantenha apenas uma plotter deste modelo conectada.") from error
+        except USBError as error:
+            if "Configuration not set" not in str(error):
+                raise
+            configuration = None
+        if configuration is None:
+            device.set_configuration()
+        return device
+
+
+def usb_status(request):
+    device = SelectedUSB(request["address"], log=io.StringIO(), dry_run=True)
+    try:
+        if device.hardware["name"] != request["model"]:
+            raise ValueError(f'Modelo detectado {device.hardware["name"]}. Confira o modelo selecionado.')
+        if device.transport is None:
+            raise ValueError("Plotter USB indisponível.")
+        state = device.status()
+        return state if state in ("ready", "moving", "unloaded") else "unknown"
+    finally:
+        if device.transport is not None:
+            device.transport.close()
+
+
+def check_knife(device, knife, holder, offline):
+    """The rotary and kraft blades exist from the Cameo 4 line on. Trust the machine's own detection."""
+    if stage_blade_unavailable(device, knife, holder):
+        raise ValueError("Esta lâmina não serve neste suporte ou modelo.")
+    if offline:
+        return
+    # "none" means that the machine did not answer. Holder values follow the pinned driver.
+    answer = device.get_tool_setup()
+    if answer == "none":
+        return
+    try:
+        found = int(answer.split(",")[holder - 1])
+    except (ValueError, IndexError):
+        return
+    wrong = found != SILHOUETTE_CAMEO4_TOOL_ROTARYBLADE if knife == "Rotary" else found in (
+        SILHOUETTE_CAMEO4_TOOL_AUTOBLADE, SILHOUETTE_CAMEO4_TOOL_ROTARYBLADE, SILHOUETTE_CAMEO4_TOOL_PEN)
+    if wrong:
+        name = "rotativa" if knife == "Rotary" else "kraft"
+        raise ValueError(f"A máquina não encontrou a lâmina {name} no suporte {holder}. "
+                         "Confira a ferramenta e a trava antes de enviar.")
+
+
+def stage_blade_unavailable(device, knife, holder):
+    product = device.product_id()
+    if knife == "Rotary" or holder == 2:
+        return holder != 2 or product not in PRODUCT_LINE_CAMEO4 or product not in PRODUCTS_WITH_TWO_TOOLS
+    return knife != "Kraft" or product not in PRODUCTS_WITH_AUTOBLADE_DEPTH
+
+
+def plot(job):
+    link, address = job["link"], job["address"]
+    offline = link == "Sim"
+    log = io.StringIO()
+    stream = io.BytesIO()
+    options = dict(log=log, cmdfile=stream, dry_run=offline)
+    if offline:
+        device = Offline(force_hardware=job["model"], **options)
+    elif link == "USB":
+        device = SelectedUSB(address, **options)
+    elif link == "BLE" and address:
+        device = SilhouetteCameo(bluetooth_le=True, bluetooth_identifier=address, **options)
+    elif link == "RFCOMM" and address:
+        device = SilhouetteCameo(bluetooth_addr=address, **options)
+    else:
+        raise ValueError("Conexão inválida.")
+    try:
+        hardware = device.hardware
+        if hardware["name"] != job["model"]:
+            raise ValueError(f'Modelo detectado {hardware["name"]}. Confira o modelo selecionado.')
+        width, height = job["size"]
+        quad = bool(job["marks"] and job.get("quad"))
+        # The driver silently falls back to three marks on other models.
+        if quad and not hardware.get("quadregmarks"):
+            raise ValueError("Este modelo não lê quatro marcas de registro.")
+        (left, top), (reg_width, reg_height) = job["registration"]
+        if job["marks"] and not (0 <= left and 0 <= top and
+                                 40 < reg_width <= width - left + 0.001 and
+                                 40 < reg_height <= height - top + 0.001):
+            raise ValueError("Área de registro inválida.")
+        if width > hardware["width_mm"] + 0.001 or height > hardware["length_mm"]:
+            raise ValueError("Página maior que a capacidade do modelo.")
+        _, mat_h, mat_w = CAMEO_MATS[job["mat"]]
+        if mat_w and (width > mat_w * 25.4 + 0.001 or height > mat_h * 25.4 + 0.001):
+            raise ValueError("A página excede a base selecionada.")
+        if not offline and device.status() != "ready":
+            raise ValueError("A máquina precisa estar pronta e com o material carregado.")
+        stages = job.get("stages", [job])
+        if not stages:
+            raise ValueError("Nenhuma etapa de corte.")
+        for stage in stages:
+            holder = stage["holder"]
+            if holder not in (1, 2) or (holder == 2 and device.product_id() not in PRODUCTS_WITH_TWO_TOOLS):
+                raise ValueError("Suporte de ferramenta indisponível neste modelo.")
+            knife = stage.get("knife", "Standard")
+            if knife != "Standard":
+                check_knife(device, knife, holder, offline)
+            if stage["auto"] and (holder != 1 or device.product_id() not in PRODUCTS_WITH_AUTOBLADE_DEPTH):
+                raise ValueError("AutoBlade indisponível para o suporte ou modelo.")
+        path_count = point_count = 0
+        bottom = max(point[1] for stage in stages for path in stage["paths"] for point in path)
+        for index, stage in enumerate(stages):
+            first, last = index == 0, index + 1 == len(stages)
+            device.setup(media=300, speed=stage["speed"], pressure=stage["pressure"],
+                         depth=stage["blade"], autoblade=stage["auto"], pen=stage["action"] == "Draw",
+                         cuttingmat=job["mat"], mediawidth=width, mediaheight=height,
+                         toolholder=stage["holder"], sharpencorners=stage["corners"],
+                         sharpencorners_start=stage["overcut"][0], sharpencorners_end=stage["overcut"][1],
+                         trackenhancing=job["track"] and first, skip_init=not first)
+            paths = [path for path in stage["paths"] for _ in range(stage["passes"])]
+            # The driver bases the final feed on the bottom of its last path list only.
+            extra = bottom - max(point[1] for path in paths for point in path)
+            result = device.plot(mediawidth=width, mediaheight=height, pathlist=paths,
+                                 regmark=job["marks"], regsearch=job["marks"], quadregmarks=quad,
+                                 regoriginx=left, regoriginy=top, regwidth=reg_width, reglength=reg_height,
+                                 skip_init=not first, skip_reset=not last,
+                                 endposition="below" if job["feed"] else "start",
+                                 end_paper_offset=extra + job["feed_margin"])
+            if result["bbox"].get("clip", {}).get("count", 0):
+                raise ValueError("O driver detectou coordenadas fora do limite.")
+            if not offline and device.wait_for_ready(timeout=3600) != "ready":
+                raise ValueError("O equipamento não confirmou o fim da etapa. Verifique antes de reenviar.")
+            path_count += len(paths)
+            point_count += result["bbox"]["count"]
+        data = stream.getvalue()
+        if offline:
+            commands = data.split(b"\x03")
+            if job["marks"]:
+                search = device.automatic_quad_regmark_test_mm_cmd if quad else device.automatic_regmark_test_mm_cmd
+                expected = search(
+                    reg_height, reg_width, max(top - 10, 0), max(left - 10, 0))
+                if expected.encode() not in commands:
+                    raise ValueError("O simulador não gerou a busca de registro solicitada.")
+            if device.product_id() in PRODUCTS_WITH_TWO_TOOLS:
+                for stage in stages:
+                    expected = f"J{stage['holder']}".encode()
+                    if expected not in commands:
+                        raise ValueError("O driver não selecionou a ferramenta solicitada.")
+        return {"bytes":len(data), "paths":path_count, "points":point_count}
+    finally:
+        if device.transport is not None:
+            device.transport.close()
+
+
+if __name__ == "__main__":
+    try:
+        request = json.load(sys.stdin)
+        if "status" in request:
+            if request["status"] != "USB":
+                raise ValueError("Consulta de estado disponível apenas por USB.")
+            answer = usb_status(request)
+        elif request.get("scan") == "BLE":
+            from silhouette.Graphtec import _match_bluetooth_hardware
+            from silhouette.BLETransport import BLETransport
+            from bleak.exc import BleakBluetoothNotAvailableError
+            try:
+                devices = BLETransport.discover(timeout=6)
+            except BleakBluetoothNotAvailableError as exc:
+                raise ValueError(f"Bluetooth indisponível. Confira o adaptador e se o rádio está ligado. {exc}") from exc
+            answer = [[address, model["name"]]
+                      for address, name in devices
+                      if (model := _match_bluetooth_hardware(name))]
+        elif request.get("scan"):
+            answer = [[key, model["name"]] for key, model, _ in usb_devices()]
+        else:
+            answer = plot(request)
+        print(json.dumps(answer))
+    except Exception as exc:
+        print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+
+

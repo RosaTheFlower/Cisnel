@@ -1,0 +1,134 @@
+# RustCut
+
+Editor vetorial e de corte para Windows, em português, escrito em Rust. Desenha, prepara impressão com marcas e envia o corte para plotters compatíveis.
+
+**Programa independente.** O RustCut não tem vínculo com os fabricantes das máquinas nem com a Rust Foundation. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.
+
+## Compatibilidade
+
+**Máquinas:** CAMEO 1 a 5, variantes Plus, Pro e Alpha, e Portrait 1 a 4, pelo driver livre [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette). A simulação cobre os modelos do driver. **Corte físico ainda não validado:** faça um teste antes.
+
+**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, bordado e imagens. A leitura e a gravação de STUDIO3 são parciais e experimentais.
+
+## Usar
+
+O programa abre na tela inicial. Escolha um formato pronto, um projeto recente ou **Abrir arquivo…**. Também dá para arrastar um arquivo para a janela.
+
+- Projetos são salvos em `.rustcut`. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
+- Cada projeto abre em uma aba, com histórico e zoom próprios. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
+- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. As seções que não estão no índice ficam no menu **Painéis**.
+- O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
+- **Exibir → Tema** troca entre claro e escuro. **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse e larguras das barras.
+- O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
+- Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\RustCut`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
+
+## Desenhar
+
+- **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro.
+- **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
+- **Combinar formas** une, subtrai, interseciona, divide e cria formas vazadas. **Borda paralela** cria contornos por fora ou por dentro, com prévia.
+- **Nós e caminhos** edita pontos e curvas. A **Faca** corta em reta, livre, retângulo e elipse. A **Borracha** pode ser redonda ou quadrada.
+- **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
+- **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade.
+- **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
+- **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
+- **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
+- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, formas prontas, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
+- **Camadas** organiza, oculta, trava e renomeia peças e grupos.
+
+## Imprimir e cortar
+
+1. Em **Folha e base**, escolha a máquina, a base e o tamanho.
+2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo.
+3. Imprima pelo RustCut ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o preenchimento impresso, nunca o corte.
+4. Em **Enviar → Conexão**, escolha USB ou Bluetooth e conecte. Sem máquina, use a simulação.
+5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas.
+6. Clique em **Simular**. Depois, faça um corte de teste antes de produzir.
+
+- **Todos os ajustes** traz etapas por camada ou cor, pausa para trocar ferramenta, passadas, ordem dos cortes, espelhamento e predefinições em `.srcut`.
+- As lâminas rotativa e kraft desenham laços e ganchos fora da peça. Eles também cortam, então deixe espaço entre as peças. Ainda não foram testadas em máquina.
+- A **fila** guarda cópias dos projetos com a configuração de cada máquina. Toda folha passa pela simulação antes do envio. Filas são salvas em `.srqueue`.
+- **Montagem da folha** repete a arte em grade, encaixa peças e cria linhas de depilação. **Dividir em folhas** corta trabalhos grandes em partes, com sobreposição e mapa de montagem.
+- **Dados variáveis** lê CSV ou TSV e gera etiquetas, abas, fila ou arquivos, com até 500 registros por lote. Escreva `{nome}` no texto para usar a coluna `nome`.
+- **Encaixe e strass** aproveita a folha e distribui pedras. Padrões são salvos em `.srgems`.
+- **Foto da folha** corrige a perspectiva de uma foto e pode calibrar a câmera, ou usar um scanner WIA. Confira a escala antes de cortar.
+
+## Extensões
+
+**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. O resultado troca a imagem, entra como cópia ou vira PNG transparente, e também pode criar o contorno de corte. Tudo roda no computador, sem internet.
+
+## Biblioteca
+
+Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por nome, pasta e palavra-chave, filtros salvos, favoritos, coleções e ações em lote. Renomear, mover e duplicar mantêm junto o arquivo auxiliar do STUDIO3. A biblioteca é local.
+
+## Formatos e limites
+
+| Formato | Abrir | Gravar | Limites |
+|---|---|---|---|
+| `.rustcut` | Sim | Sim | É o formato do projeto. Projetos antigos em `.srust` abrem igual |
+| SVG, SVGZ | Sim | SVG | Efeitos e máscaras complexos podem mudar |
+| DXF | Sim | Sim | Linhas, arcos, polilinhas, elipses, splines e blocos no plano. Sem unidade no arquivo, vale mm |
+| PDF, AI, EPS, CDR | Pelo Inkscape. EPS e AI em PostScript também usam o Ghostscript | PDF e EPS | Transparência pode virar imagem no EPS |
+| STUDIO3 | Parcial | Experimental | Ver abaixo |
+| PES, DST, EXP, JEF, XXX | Sim | Não | Cada fio vira uma camada |
+| PNG, JPEG, BMP, WebP, TIFF | Sim | Sim | Recorte de até 64 megapixels |
+| GIF | Sim | Não | |
+| PLT, HPGL | Parcial | PLT | 40 unidades por milímetro |
+
+**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, imagens retangulares e parte dos textos. O que não for reconhecido abre como imagem da prévia. Ao gravar, o RustCut cria ao lado um arquivo `.studio3.rustcut.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
+
+**Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale os dois se precisar de PDF, AI, EPS ou CDR. O RustCut os procura em `C:\Program Files`.
+
+O que ainda falta validar está em [ROADMAP.md](ROADMAP.md).
+
+## Compilar
+
+Precisa de Windows 10 ou mais novo, de 64 bits, e do [Rust](https://rustup.rs/) estável, 1.97 ou mais novo. Os scripts foram feitos para a versão GNU do Rust e baixam o que ela precisa. Para câmera, bordado e envio, instale também o [Python 3.13](https://www.python.org/) de 64 bits, com o inicializador `py`.
+
+```powershell
+rustup default stable-x86_64-pc-windows-gnu
+./build.ps1
+./target/release/rustcut.exe
+```
+
+Os componentes são opcionais e ficam em `target`. Cada pacote baixado como arquivo é conferido por SHA-256.
+
+| Opção | Traz |
+|---|---|
+| `-WithDriver` | Driver inkscape-silhouette, PyUSB, libusb e Bluetooth |
+| `-WithVision` | OpenCV e NumPy |
+| `-WithEmbroidery` | pyembroidery |
+| `-WithConverter` | Inkscape |
+| `-Test` | Roda a suíte de testes |
+
+Para gerar um único EXE que funciona em outro computador, sem instalar nada:
+
+```powershell
+./build.ps1 -WithDriver -WithVision -WithEmbroidery -WithConverter
+./package-portable.ps1             # target/RustCut.exe, completo
+./package-portable.ps1 -Publico    # target/publico/RustCut.exe, sem Inkscape e Ghostscript
+./test-portable.ps1                # confere o EXE completo sem internet
+```
+
+`-ReusePayload` aproveita o `target/portable.zip` existente. Defina `$env:RUSTCUT_FONTE` com o endereço do código-fonte antes de gerar um EXE para distribuir.
+
+Testes:
+
+```powershell
+cargo fmt --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --release
+py -3.13 -B src/test_usbprint.py
+```
+
+Testes que dependem de um componente ausente são pulados. Para conferir a leitura com os seus arquivos STUDIO3, indique a pasta em `$env:RUSTCUT_STUDIO3_SAMPLES` e rode a suíte. Nenhum teste envia trabalho para uma máquina.
+
+`cargo build --locked --release --no-default-features` compila sem a rede neural do Remover fundo. O recorte pelas cores continua.
+
+## Licença e créditos
+
+Copyright © 2026 Rosa (RosaTheFlower).
+
+O RustCut é software livre, sob a [GPL-3.0](LICENSE) ou posterior, sem garantia. O módulo de comunicação com a máquina, `src/plotter.py` e `src/usbprint.py`, segue a [GPL-2.0](licencas/GPL-2.0.txt) ou posterior, porque estende o inkscape-silhouette.
+
+[CREDITOS.md](CREDITOS.md) lista o trabalho de outras pessoas usado aqui. Os textos das licenças ficam em [licencas](licencas/), com os endereços do código-fonte em [FONTES.md](licencas/FONTES.md). O programa mostra tudo em **Ajuda → Sobre o RustCut**.

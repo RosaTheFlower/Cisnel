@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Painel do Envio, à esquerda da prévia: máquina, conexão e ajustes do corte.
+use super::*;
+use crate::icons::Icon;
+use crate::shell::edit_sections::{choice, dropdown, entry, push, share};
+use crate::theme::{self, RAIO, t};
+use crate::ui::primary;
+use egui::{Align2, FontId, Frame, Rect, RichText, Sense, Stroke, Ui, vec2};
+
+const AUTO: &str = "Lâmina automática (AutoBlade)";
+
+impl App {
+    pub(crate) fn send_side(&mut self, ctx: &egui::Context) {
+        let width = (ctx.screen_rect().width() * 0.36).clamp(340., 460.);
+        egui::SidePanel::left("envio")
+            .exact_width(width)
+            .resizable(false)
+            .frame(Frame::new().fill(theme::of(ctx).painel).inner_margin(12))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6., 8.);
+                self.machine_card(ui);
+                choice(
+                    ui,
+                    &mut self.desktop.send_standard,
+                    &[(false, "Conexão"), (true, "Corte")],
+                );
+                if self.desktop.send_standard {
+                    self.cut_panel(ui);
+                } else {
+                    self.machine_guide(ui);
+                }
+            });
+    }
+    /// Máquina em uso e o estado dela, sempre à vista.
+    fn machine_card(&mut self, ui: &mut Ui) {
+        let (card, _) = ui.allocate_exact_size(vec2(ui.available_width(), 64.), Sense::hover());
+        let c = t(ui);
+        let edge = Stroke::new(1_f32, c.borda);
+        ui.painter()
+            .rect(card, RAIO, c.elevado, edge, egui::StrokeKind::Inside);
+        let cfg = &self.fleet.setup;
+        let (icon, ink, state) = if cfg.link == "Sim" {
+            (
+                Icon::Simulated,
+                c.apoio,
+                "Simulação, sem máquina ligada".to_owned(),
+            )
+        } else if cfg.address.is_empty() {
+            (
+                Icon::Unplugged,
+                c.aviso,
+                format!("{} • Aguardando conexão…", cfg.link),
+            )
+        } else {
+            let known = self.fleet.status_key == format!("{}:{}", cfg.machine_key(), cfg.model)
+                && !self.fleet.status_text.is_empty();
+            let state = if known {
+                self.fleet.status_text.as_str()
+            } else {
+                "Estado não consultado"
+            };
+            (Icon::Plugged, c.ok, format!("{} • {state}", cfg.link))
+        };
+        crate::icons::paint(
+            ui.painter(),
+            card.left_center() + vec2(28., 0.),
+            28.,
+            icon,
+            ink,
+        );
+        let swap = Rect::from_center_size(card.right_center() - vec2(46., 0.), vec2(72., 30.));
+        let text = ui.painter_at(Rect::from_min_max(
+            card.min,
+            egui::pos2(swap.left() - 6., card.bottom()),
+        ));
+        let left = card.left() + 56.;
+        for (y, label, font, ink) in [
+            (-10., model_name(&cfg.model), theme::titulo(16.), c.tinta),
+            (12., state, FontId::proportional(12.), c.apoio),
+        ] {
+            let at = egui::pos2(left, card.center().y + y);
+            text.text(at, Align2::LEFT_CENTER, label, font, ink);
+        }
+        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(swap));
+        let response =
+            push(&mut inner, "Trocar", true, swap.size()).on_hover_text("Escolher outro modelo");
+        let id = response.id.with("máquina");
+        if response.clicked() {
+            ui.memory_mut(|m| m.toggle_popup(id));
+        }
+        egui::popup_below_widget(
+            ui,
+            id,
+            &response,
+            egui::PopupCloseBehavior::CloseOnClick,
+            |ui| {
+                ui.set_min_width(190.);
+                if ui.button("Procurar máquinas…").clicked() {
+                    self.desktop.send_standard = false;
+                }
+                ui.separator();
+                let setup = &mut self.fleet.setup;
+                // Em janela baixa a lista rola em vez de sair da tela.
+                let high = ui.ctx().screen_rect().height() - 210.;
+                egui::ScrollArea::vertical()
+                    .max_height(high)
+                    .show(ui, |ui| {
+                        for &model in MODELS {
+                            if ui
+                                .selectable_label(setup.model == model, model_name(model))
+                                .clicked()
+                                && setup.model != model
+                            {
+                                setup.model = model.into();
+                                setup.address.clear();
+                                setup.link = "Sim".into();
+                                self.message =
+                                    "Modelo alterado. Selecione a conexão antes de enviar.".into();
+                            }
+                        }
+                    });
+            },
+        );
+    }
+    /// Ajustes com rolagem e o rodapé de envio sempre no mesmo lugar.
+    fn cut_panel(&mut self, ui: &mut Ui) {
+        egui::TopBottomPanel::bottom("rodape do envio")
+            .frame(Frame::new().inner_margin(egui::Margin {
+                top: 8,
+                ..Default::default()
+            }))
+            .show_inside(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6., 4.);
+                let cfg = &self.fleet.setup;
+                let status = if cfg.link == "Sim" {
+                    "Nenhuma máquina conectada".to_owned()
+                } else if cfg.address.is_empty() {
+                    format!("Escolha uma máquina por {}", cfg.link)
+                } else {
+                    format!(
+                        "{} • {} • {}",
+                        model_name(&cfg.model),
+                        cfg.link,
+                        cfg.address
+                    )
+                };
+                ui.add(egui::Label::new(RichText::new(status).size(12.)).truncate());
+                let message = if self.message == "Pronto" && cfg.link == "Sim" {
+                    "Use Conexão para ligar a máquina ou simule o trabalho."
+                } else {
+                    &self.message
+                };
+                let text = RichText::new(message).size(12.).color(t(ui).apoio);
+                ui.add(egui::Label::new(text).truncate())
+                    .on_hover_text(message);
+                ui.add_space(2.);
+                self.send_buttons(ui);
+            });
+        egui::ScrollArea::vertical()
+            .id_salt("configurar_envio")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6., 8.);
+                // Folga para a barra de rolagem não cobrir os botões.
+                ui.set_max_width(ui.available_width() - 6.);
+                self.brief_settings(ui);
+                ui.add_space(8.);
+            });
+    }
+    fn holder_cards(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let size = share(ui, 2, 52.);
+            let setup = &mut self.fleet.setup;
+            for n in [1, 2] {
+                let on = setup.finishing.holder == n;
+                // No outro suporte vale a ferramenta comum, a não ser que uma etapa diga outra.
+                let tool = if on {
+                    tool_name(setup)
+                } else {
+                    plain(setup.action)
+                };
+                let (r, res) = ui.allocate_exact_size(size, Sense::click());
+                let name = format!("Suporte {n}");
+                res.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &name)
+                });
+                let c = t(ui);
+                let (fill, width, edge) = match (on, res.hovered()) {
+                    (true, _) => (c.tinta_ativa, 2_f32, c.primaria),
+                    (_, true) => (c.elevado, 1., c.primaria),
+                    _ => (c.elevado, 1., c.borda),
+                };
+                ui.painter().rect(
+                    r,
+                    RAIO,
+                    fill,
+                    Stroke::new(width, edge),
+                    egui::StrokeKind::Inside,
+                );
+                theme::holder_badge(ui, r.left_center() + vec2(18., -10.), n, true);
+                let p = ui.painter_at(r.shrink(4.));
+                for (at, text, size, ink) in [
+                    (vec2(32., -10.), name.as_str(), 13., c.tinta),
+                    (vec2(10., 12.), tool, 11.5, c.apoio),
+                ] {
+                    let at = r.left_center() + at;
+                    p.text(
+                        at,
+                        Align2::LEFT_CENTER,
+                        text,
+                        FontId::proportional(size),
+                        ink,
+                    );
+                }
+                if res.on_hover_text(tool).clicked() {
+                    setup.finishing.holder = n;
+                    setup.knife = Knife::Standard;
+                    if n == 2 {
+                        setup.auto = false;
+                    }
+                }
+            }
+        });
+    }
+    fn brief_settings(&mut self, ui: &mut Ui) {
+        self.marks_notice(ui);
+        self.holder_cards(ui);
+        let current = self.doc.material.clone();
+        let mut selected = None;
+        dropdown(ui, "Material", &current, |ui| {
+            if ui.button("Editar material e ajustes…").clicked() {
+                self.desktop.expanded_send = true;
+                ui.close_menu();
+            }
+            for m in self
+                .materials
+                .iter()
+                .filter(|m| m.applies_to(self.material_machine()))
+            {
+                if ui.selectable_label(m.name == current, &m.name).clicked() {
+                    selected = Some((m.name.clone(), m.blade, m.pressure, m.speed, m.passes));
+                }
+            }
+        });
+        if let Some((name, blade, pressure, speed, passes)) = selected {
+            self.checkpoint();
+            self.doc.material = name;
+            self.doc.blade = blade;
+            self.doc.pressure = pressure;
+            self.doc.speed = speed;
+            self.doc.passes = passes;
+        }
+        let setup = &mut self.fleet.setup;
+        row(ui, "Ação", |ui| {
+            let options = [Action::Cut, Action::Draw, Action::Score].map(|a| (a, a.name()));
+            if choice(ui, &mut setup.action, &options) && setup.action != Action::Cut {
+                setup.auto = false;
+                setup.knife = Knife::Standard;
+            }
+        });
+        let tool = tool_name(setup);
+        if setup.action == Action::Cut {
+            dropdown(ui, "Lâmina", tool, |ui| {
+                let holder = setup.finishing.holder;
+                for knife in [Knife::Standard, Knife::Rotary, Knife::Kraft] {
+                    if knife.fits(&setup.model, holder)
+                        && ui
+                            .selectable_label(
+                                !setup.auto && setup.knife == knife,
+                                knife.name(holder),
+                            )
+                            .clicked()
+                    {
+                        (setup.auto, setup.knife) = (false, knife);
+                    }
+                }
+                if holder == 1 && ui.selectable_label(setup.auto, AUTO).clicked() {
+                    (setup.auto, setup.knife) = (true, Knife::Standard);
+                }
+            });
+        } else {
+            row(ui, "Uso", |ui| ui.label(RichText::new(tool).size(12.5)));
+        }
+        if self.fleet.setup.knife.special() {
+            self.smart_settings(ui);
+        }
+        self.numbers(ui);
+        let warn = t(ui).aviso;
+        let setup = &self.fleet.setup;
+        if !self.desktop.expanded_send {
+            if setup.has_cut_overrides() {
+                ui.colored_label(warn, "Etapas ou perfis por suporte podem alterar esses valores. Confira em Todos os ajustes.");
+            }
+            if self.fleet.selection_only
+                || setup.layer.is_some()
+                || setup.color.is_some()
+                || setup.mirror_x
+                || setup.deduplicate_cuts
+            {
+                ui.colored_label(warn, "Há ajustes de trajetória ativos. Confira os filtros e o espelhamento em Todos os ajustes.");
+            }
+            if !self.fleet.batches.is_empty() {
+                let count = self.fleet.batches.len();
+                ui.label(format!("Fila de produção • {count} trabalhos"));
+            }
+        }
+        if fold(ui, "Todos os ajustes", self.desktop.expanded_send) {
+            self.desktop.expanded_send = !self.desktop.expanded_send;
+        }
+        if self.desktop.expanded_send {
+            self.send_options(ui);
+            self.cut(ui);
+        }
+    }
+    /// Os quatro valores do material. Um clique em qualquer um abre os ajustes.
+    fn numbers(&mut self, ui: &mut Ui) {
+        let d = &self.doc;
+        ui.horizontal(|ui| {
+            let size = share(ui, 4, 50.);
+            for (name, value) in [
+                ("Lâmina", d.blade),
+                ("Força", d.pressure),
+                ("Velocidade", d.speed),
+                ("Passadas", d.passes),
+            ] {
+                let (r, res) = ui.allocate_exact_size(size, Sense::click());
+                res.widget_info(|| {
+                    let name = format!("{name} {value}");
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+                });
+                let c = t(ui);
+                let edge = if res.hovered() { c.primaria } else { c.borda };
+                let line = Stroke::new(1_f32, edge);
+                let p = ui.painter();
+                p.rect(r, RAIO, c.elevado, line, egui::StrokeKind::Inside);
+                for (dy, text, font, ink) in [
+                    (-8., value.to_string(), theme::titulo(17.), c.tinta),
+                    (13., name.to_owned(), FontId::proportional(11.5), c.apoio),
+                ] {
+                    let at = r.center() + vec2(0., dy);
+                    p.text(at, Align2::CENTER_CENTER, text, font, ink);
+                }
+                if res.on_hover_text("Abrir os ajustes").clicked() {
+                    self.desktop.expanded_send = true;
+                }
+            }
+        });
+    }
+    fn smart_settings(&mut self, ui: &mut Ui) {
+        let tight = self.smart_view().1;
+        let setup = &mut self.fleet.setup;
+        ui.checkbox(&mut setup.smart.on, "Laços nos cantos")
+            .on_hover_text("Acrescenta laços e ganchos na sobra do material. A lâmina usa esses traços para virar nos cantos.");
+        if setup.smart.on {
+            let smart = &mut setup.smart;
+            entry(ui, "Tamanho do laço", &mut smart.size, 1. ..=15., "mm", 2);
+            entry(ui, "Passar do ponto", &mut smart.overcut, 0. ..=5., "mm", 2);
+        }
+        if tight > 0 {
+            ui.colored_label(
+                t(ui).aviso,
+                format!("{tight} canto(s) sem espaço para virar a lâmina. Afaste as peças ou diminua o laço."),
+            );
+        }
+        note(
+            ui,
+            if setup.knife == Knife::Rotary {
+                "Exponha a lâmina girando a tampa e use formas simples. O fabricante sugere começar com força 10. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte."
+            } else {
+                "Ajuste a profundidade na própria lâmina e use formas simples e grandes. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte com força baixa."
+            },
+        );
+    }
+    pub fn send_buttons(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if push(ui, "Simular", true, vec2(92., 34.))
+                .on_hover_text("Confere o trabalho sem mandar nada para a máquina")
+                .clicked()
+            {
+                self.run(|a| a.fleet.launch(ui.ctx(), a.batch(), true));
+            }
+            let live = self.fleet.setup.link != "Sim";
+            let size = vec2(ui.available_width(), 34.);
+            let send = ui
+                .allocate_ui(size, |ui| {
+                    ui.add_enabled_ui(live, |ui| {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                            primary(ui, "Enviar para a máquina")
+                        })
+                        .inner
+                    })
+                })
+                .inner;
+            send.response
+                .on_disabled_hover_text("Escolha uma conexão para enviar à máquina");
+            if send.inner {
+                self.run(|a| a.fleet.launch(ui.ctx(), a.batch(), false));
+            }
+        });
+    }
+}
+/// Ferramenta comum de cada ação.
+fn plain(action: Action) -> &'static str {
+    match action {
+        Action::Cut => Knife::Standard.name(1),
+        Action::Draw => "Caneta",
+        Action::Score => "Ferramenta de vinco",
+        Action::Print => "Imprimir",
+    }
+}
+fn tool_name(setup: &Setup) -> &'static str {
+    match setup.action {
+        Action::Cut if setup.auto => AUTO,
+        Action::Cut => setup.knife.name(setup.finishing.holder),
+        action => plain(action),
+    }
+}
+/// Nome na frente e o controle no resto da linha, no mesmo recuo das listas.
+fn row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        let (area, _) = ui.allocate_exact_size(vec2(62., 32.), Sense::hover());
+        let font = FontId::proportional(12.5);
+        let ink = t(ui).tinta;
+        ui.painter()
+            .text(area.left_center(), Align2::LEFT_CENTER, name, font, ink);
+        add(ui)
+    })
+    .inner
+}
+/// Cabeçalho que abre e fecha o que vem embaixo.
+fn fold(ui: &mut Ui, name: &str, open: bool) -> bool {
+    let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click());
+    res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, name));
+    let c = t(ui);
+    let edge = Stroke::new(1_f32, if res.hovered() { c.primaria } else { c.borda });
+    ui.painter()
+        .rect(r, RAIO, c.elevado, edge, egui::StrokeKind::Inside);
+    let icon = if open { Icon::Down } else { Icon::Right };
+    let ink = if open { c.primaria } else { c.tinta };
+    let at = r.left_center() + vec2(16., 0.);
+    crate::icons::paint(ui.painter(), at, 13., icon, ink);
+    let at = r.left_center() + vec2(30., 0.);
+    let font = FontId::proportional(13.);
+    ui.painter().text(at, Align2::LEFT_CENTER, name, font, ink);
+    res.clicked()
+}
