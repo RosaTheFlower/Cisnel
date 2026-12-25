@@ -1,6 +1,6 @@
 # Créditos
 
-O RustCut usa trabalho de outras pessoas, de código aberto. Os textos completos das licenças ficam em [`licencas/`](licencas/).
+O Cisnel usa trabalho de outras pessoas, de código aberto. Os textos completos das licenças ficam em [`licencas/`](licencas/).
 
 ## Remover fundo
 

@@ -24,7 +24,7 @@ fn sample() -> Doc {
 #[test]
 fn studio3_control_files() -> Result<()> {
     use crate::import::studio3;
-    if std::env::var_os("RUSTCUT_STUDIO3_FIXTURE").is_none() {
+    if std::env::var_os("CISNEL_STUDIO3_FIXTURE").is_none() {
         return Ok(());
     }
     fn check(raw: &[u8], size: Pt) -> Result<()> {
@@ -150,11 +150,15 @@ fn interchange() -> Result<()> {
     let doc = sample();
     let folder = std::path::Path::new("target/validation-art");
     fs::create_dir_all(folder)?;
-    for ext in ["rustcut", "srust", "svg", "png", "jpg", "dxf", "pdf", "plt"] {
+    for ext in [
+        "cisnel", "rustcut", "srust", "svg", "png", "jpg", "dxf", "pdf", "plt",
+    ] {
         let bytes = output::encode(&doc, ext, 96)?;
         fs::write(folder.join(format!("test.{ext}")), &bytes)?;
         match ext {
-            "rustcut" | "srust" => assert_eq!(serde_json::from_slice::<Doc>(&bytes)?, doc),
+            "cisnel" | "rustcut" | "srust" => {
+                assert_eq!(serde_json::from_slice::<Doc>(&bytes)?, doc)
+            }
             "svg" => {
                 let shapes = import::svg(&bytes, &Default::default())?;
                 assert!((shapes[0].bbox().size()[0] - 70.).abs() < 0.01)
@@ -483,7 +487,7 @@ fn independent_tabs_and_library() -> Result<()> {
     assert_eq!(a.doc.shapes[0].bbox().min, [4., 5.]);
     let folder = tempfile::tempdir()?;
     fs::write(
-        folder.path().join("sample.rustcut"),
+        folder.path().join("sample.cisnel"),
         serde_json::to_vec(&sample())?,
     )?;
     a.workspace.list(folder.path().into())?;
@@ -1247,7 +1251,7 @@ fn save_as_uses_the_new_extension() -> Result<()> {
         ..Default::default()
     };
     app.export_to(dir.path().join("Flor"), output::PROJECT_EXT, false)?;
-    let new = dir.path().join("Flor.rustcut");
+    let new = dir.path().join("Flor.cisnel");
     assert_eq!(app.file.as_ref(), Some(&new));
     let old = dir.path().join("Flor.srust");
     app.export_to(old.clone(), output::PROJECT_EXT, false)?;

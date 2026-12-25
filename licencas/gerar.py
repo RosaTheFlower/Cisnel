@@ -54,7 +54,7 @@ for item in sorted((packages[i] for i in used), key=lambda p: (p["name"], p["ver
         texts.setdefault(" ".join(text.split()), [text, []])[1].append(f"{label} ({f.name})")
 
 out = [
-    "Bibliotecas em Rust que entram no executável de Windows do RustCut.",
+    "Bibliotecas em Rust que entram no executável de Windows do Cisnel.",
     "Arquivo gerado por licencas/gerar.py. Nome, versão, licença e endereço:",
     "",
     *rows,
@@ -80,7 +80,7 @@ parts = [
     path,
 ]
 names = [f.relative_to(here.parent).as_posix() for f in parts]
-out = ["Avisos do RustCut. Arquivo gerado por licencas/gerar.py. Traz, nesta ordem:", "", *names]
+out = ["Avisos do Cisnel. Arquivo gerado por licencas/gerar.py. Traz, nesta ordem:", "", *names]
 for name, f in zip(names, parts):
     out += ["", "=" * 78, name, "=" * 78, "", f.read_text("utf-8").strip("\n")]
 notices.write_text("\n".join(out) + "\n", "utf-8", newline="\n")

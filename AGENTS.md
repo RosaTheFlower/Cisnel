@@ -1,4 +1,4 @@
-# RustCut
+# Cisnel
 
 - Rode os testes a cada cinco entregas ou logo após mudança grande. Falhou, corrija e repita.
 - Mudou a interface: confira nas cinco resoluções de teste, em claro e escuro, com o teclado.

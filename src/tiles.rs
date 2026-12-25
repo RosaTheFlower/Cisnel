@@ -602,7 +602,7 @@ impl Layout {
         ui.horizontal_wrapped(|ui| {
             ui.check(&mut layout.include_pdf, "PDF");
             ui.check(&mut layout.include_png, "PNG");
-            ui.check(&mut layout.include_project, "RUSTCUT");
+            ui.check(&mut layout.include_project, "CISNEL");
         });
         if layout.include_png {
             ui.add(
@@ -921,7 +921,7 @@ fn selected_tiles() {
     };
     assert!(read("pdf").starts_with(b"%PDF"));
     assert_eq!(image::load_from_memory(&read("png")).unwrap().width(), 520);
-    let panel: Doc = serde_json::from_slice(&read("rustcut")).unwrap();
+    let panel: Doc = serde_json::from_slice(&read("cisnel")).unwrap();
     panel.validate().unwrap();
     assert_eq!(panel.size, [52., 80.]);
     assert_eq!(read("svg"), output::svg(&panel).as_bytes());

@@ -467,7 +467,7 @@ impl App {
         if item(ui, "Atalhos de teclado…", "", true) {
             self.desktop.keys = true;
         }
-        if item(ui, "Sobre o RustCut", "", true) {
+        if item(ui, "Sobre o Cisnel", "", true) {
             self.desktop.about = true;
         }
     }

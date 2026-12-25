@@ -226,7 +226,7 @@ impl App {
     fn home_brand(&mut self, ui: &mut Ui) {
         let (r, _) = ui.allocate_exact_size(vec2(40., 40.), Sense::hover());
         crate::logo::paint(ui.painter(), r);
-        ui.label(RichText::new("RustCut").font(theme::titulo(24.)));
+        ui.label(RichText::new("Cisnel").font(theme::titulo(24.)));
     }
     fn home_about(&mut self, ui: &mut Ui) {
         if ui.link("Sobre").clicked() {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-param([string]$Exe="$PSScriptRoot/target/RustCut.exe")
+param([string]$Exe="$PSScriptRoot/target/Cisnel.exe")
 $ErrorActionPreference='Stop'
 $folder=Join-Path $PSScriptRoot ("target/qa-portatil-"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $folder | Out-Null
@@ -13,8 +13,8 @@ foreach($key in 'LOCALAPPDATA','APPDATA','TEMP','TMP','USERPROFILE'){$info.Envir
 foreach($key in 'PYTHONHOME','PYTHONPATH'){$info.EnvironmentVariables[$key]="$folder/inexistente"}
 $job=[Diagnostics.Process]::Start($info)
 $job.WaitForExit()
-$report=Get-Content -LiteralPath "$folder/RustCut-$($job.Id).log" -Raw
+$report=Get-Content -LiteralPath "$folder/Cisnel-$($job.Id).log" -Raw
 if($job.ExitCode -or $report -ne 'OK'){throw $report}
-if(Get-ChildItem -LiteralPath $folder -Directory -Filter 'RustCut-*'){throw 'Pasta temporária não removida'}
+if(Get-ChildItem -LiteralPath $folder -Directory -Filter 'Cisnel-*'){throw 'Pasta temporária não removida'}
 Write-Output "Autoteste offline $report"
 Get-FileHash -LiteralPath $Exe

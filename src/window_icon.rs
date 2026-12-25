@@ -59,9 +59,9 @@ fn windows_release_icon() -> anyhow::Result<()> {
     }
     result.extend(images);
     assert_eq!(&result[102..106], b"\x89PNG");
-    if std::env::var_os("RUSTCUT_WINDOWS_ICON").is_some() {
+    if std::env::var_os("CISNEL_WINDOWS_ICON").is_some() {
         std::fs::create_dir_all("target")?;
-        std::fs::write("target/RustCut.ico", result)?;
+        std::fs::write("target/Cisnel.ico", result)?;
     }
     Ok(())
 }

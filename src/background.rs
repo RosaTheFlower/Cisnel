@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Remover fundo: ferramenta própria do RustCut para recortar a figura de uma foto.
+//! Remover fundo: ferramenta própria do Cisnel para recortar a figura de uma foto.
 //!
 //! Este arquivo cuida da janela, das tarefas em segundo plano e do resultado na página.
 //! A tela fica em `background_panel.rs` e `background_canvas.rs`. O cálculo fica em

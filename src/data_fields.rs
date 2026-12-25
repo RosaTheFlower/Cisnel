@@ -213,7 +213,7 @@ impl Table {
             }
         });
         if self.parameters.iter().any(Option::is_some) {
-            ui.label("Parâmetros variáveis ativos para a nova aba, a fila e os projetos RUSTCUT.");
+            ui.label("Parâmetros variáveis ativos para a nova aba, a fila e os projetos CISNEL.");
             if overrides {
                 ui.colored_label(ui.visuals().warn_fg_color,"Antes de gerar a fila, remova as etapas e perfis por suporte ou use os valores do projeto.");
             }
@@ -333,7 +333,7 @@ mod tests {
         app.table_archive(&path, output::PROJECT_EXT)?;
         let mut archive = zip::ZipArchive::new(fs::File::open(path)?)?;
         assert_eq!(
-            serde_json::from_reader::<_, Doc>(archive.by_name("registro-002.rustcut")?)?,
+            serde_json::from_reader::<_, Doc>(archive.by_name("registro-002.cisnel")?)?,
             photo
         );
         app.table.current = 1;

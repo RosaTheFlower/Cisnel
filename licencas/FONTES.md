@@ -4,8 +4,8 @@ Itens do programa com licença que pede o código-fonte. Os textos das licenças
 
 | Item | Versão exata | Licença | Código-fonte |
 |---|---|---|---|
-| RustCut | a da janela Sobre | GPL-3.0 ou posterior | O endereço da janela Sobre, ou quem passou a cópia |
-| Módulo de comunicação (`src/plotter.py` e `src/usbprint.py`) | a do RustCut | GPL-2.0 ou posterior | Junto com o do RustCut. Dentro do EXE ele já está em texto |
+| Cisnel | a da janela Sobre | GPL-3.0 ou posterior | O endereço da janela Sobre, ou quem passou a cópia |
+| Módulo de comunicação (`src/plotter.py` e `src/usbprint.py`) | a do Cisnel | GPL-2.0 ou posterior | Junto com o do Cisnel. Dentro do EXE ele já está em texto |
 | inkscape-silhouette | commit `308df83e4e2fb90bfd009b256c8d450971620552` | GPL-2.0 | <https://codeload.github.com/fablabnbg/inkscape-silhouette/zip/308df83e4e2fb90bfd009b256c8d450971620552>. O pacote leva o próprio código, sem mudanças |
 | libusb (`plotter-libs/libusb-1.0.dll`) | 1.0.30, arquivo 1.0.30.12037 | LGPL-2.1 ou posterior | <https://github.com/libusb/libusb>. A DLL veio pronta do libusb-package 1.0.30.1, <https://github.com/pyocd/libusb-package> |
 | Dicionário português VERO | o de `dicionarios/dicionarios.zip` | LGPL-3.0 ou MPL | Os arquivos `pt.aff` e `pt.dic` são o próprio código |

@@ -283,7 +283,7 @@ impl App {
     }
     /// Com `asked`, mantém a sessão atual se não houver outra para recuperar.
     pub(crate) fn find_recovery(&mut self, asked: bool) -> Result<()> {
-        if std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+        if std::env::var_os("CISNEL_PREVIEW").is_some() {
             return Ok(());
         }
         let dir = crate::data_dir::dir()?.join("Recovery");

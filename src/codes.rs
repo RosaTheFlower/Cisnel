@@ -204,7 +204,7 @@ mod tests {
         let s = encode(Kind::Qr, "https://exemplo.com.br/ação", 40., 0.)?;
         assert!(s.fill && s.action == Action::Print);
         assert!(s.bbox().size().iter().all(|v| (30. ..40.).contains(v)));
-        if let Ok(dir) = std::env::var("RUSTCUT_CODES") {
+        if let Ok(dir) = std::env::var("CISNEL_CODES") {
             for (i, (kind, text)) in [
                 (Kind::Qr, "https://exemplo.com.br/ação"),
                 (Kind::Code128, "Lote-29/A"),

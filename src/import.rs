@@ -334,7 +334,7 @@ fn svg_layers(data: &[u8], opts: &usvg::Options, names: &mut LayerNames) -> Resu
     let source = std::str::from_utf8(data)?;
     let mut tagged = String::new();
     let mut cursor = 0;
-    let mut prefix = String::from("rustcut-auto-");
+    let mut prefix = String::from("cisnel-auto-");
     while source.contains(&prefix) {
         prefix.push('_');
     }
@@ -423,7 +423,8 @@ fn svg_layers(data: &[u8], opts: &usvg::Options, names: &mut LayerNames) -> Resu
             if node.has_tag_name("path")
                 && !s.curves.is_empty()
                 && let Some(text) = node
-                    .attribute("data-rustcut-text")
+                    .attribute("data-cisnel-text")
+                    .or_else(|| node.attribute("data-rustcut-text"))
                     .or_else(|| node.attribute("data-srust-text"))
                     .and_then(|v| serde_json::from_str::<Lettering>(v).ok())
                     .filter(valid_lettering)
@@ -1786,7 +1787,7 @@ fn standalone_materials() {
 #[test]
 fn own_materials_roundtrip_and_reject_bad_rows() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("RustCut/materiais.csv");
+    let path = dir.path().join("Cisnel/materiais.csv");
     let vinyl = Material {
         name: "Vinil; fosco \"A\"".into(),
         machine: "Cameo4".into(),
@@ -2285,8 +2286,8 @@ fn svg_editable_text() -> Result<()> {
 #[test]
 fn svg_path_lettering() -> Result<()> {
     let shapes=svg(br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
-    <path id="a" data-rustcut-text='{"content":"ABC","font":"Arial","height":10}' d="M0 0L20 0L20 10Z"/>
-    <path id="b" data-rustcut-text='{"content":"ABC","font":"Arial","height":-10}' d="M0 0L20 0L20 10Z"/>
+    <path id="a" data-cisnel-text='{"content":"ABC","font":"Arial","height":10}' d="M0 0L20 0L20 10Z"/>
+    <path id="b" data-cisnel-text='{"content":"ABC","font":"Arial","height":-10}' d="M0 0L20 0L20 10Z"/>
     </svg>"#,&Default::default())?;
     assert_eq!(shapes[0].text.as_ref().unwrap().content, "ABC");
     assert!(shapes[1].text.is_none());
@@ -2304,9 +2305,10 @@ fn old_svg_text_is_editable() -> Result<()> {
         ..Default::default()
     };
     let new = crate::output::svg(&doc);
-    let old = new.replace("data-rustcut-text", "data-srust-text");
-    assert_ne!(new, old);
-    for xml in [new, old] {
+    let old =
+        ["data-rustcut-text", "data-srust-text"].map(|name| new.replace("data-cisnel-text", name));
+    assert!(!old.contains(&new));
+    for xml in [&new, &old[0], &old[1]] {
         let shapes = svg(xml.as_bytes(), &Default::default())?;
         assert_eq!(shapes[0].text, doc.shapes[0].text);
     }

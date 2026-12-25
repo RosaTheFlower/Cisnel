@@ -7,8 +7,9 @@ pub(super) use collections::LibraryCollection;
 #[path = "recovery.rs"]
 pub(crate) mod recovery;
 const LIBRARY_EXTENSIONS: &[&str] = &[
-    "rustcut", "srust", "studio3", "svg", "dxf", "png", "jpg", "jpeg", "bmp", "webp", "gif", "pdf",
-    "ai", "eps", "cdr", "plt", "hpgl", "svgz", "tif", "tiff", "pes", "dst", "exp", "jef", "xxx",
+    "cisnel", "rustcut", "srust", "studio3", "svg", "dxf", "png", "jpg", "jpeg", "bmp", "webp",
+    "gif", "pdf", "ai", "eps", "cdr", "plt", "hpgl", "svgz", "tif", "tiff", "pes", "dst", "exp",
+    "jef", "xxx",
 ];
 const LIBRARY_SORT: [&str; 5] = ["Nome", "Pasta", "Tipo", "Tamanho", "Modificado"];
 use super::*;
@@ -215,7 +216,7 @@ impl App {
                 .count();
         n == 0
             || rfd::MessageDialog::new()
-                .set_title("Fechar o RustCut")
+                .set_title("Fechar o Cisnel")
                 .set_description(format!(
                     "Descartar as alterações de {n} projeto(s) com edições pendentes?"
                 ))
@@ -1486,7 +1487,7 @@ mod checks {
     use super::*;
     #[test]
     fn import_library_copies_without_overwriting() -> Result<()> {
-        for which in 0..2 {
+        for which in 0..3 {
             let companion_path = |path: &std::path::Path| companion_paths(path)[which].clone();
             let src = tempfile::tempdir()?;
             let root = tempfile::tempdir()?;
@@ -1520,7 +1521,7 @@ mod checks {
 
     #[test]
     fn duplicate_studio_pair() -> Result<()> {
-        for which in 0..2 {
+        for which in 0..3 {
             let companion_path = |path: &std::path::Path| companion_paths(path)[which].clone();
             let temp = tempfile::tempdir()?;
             let root = temp.path();
@@ -1554,7 +1555,7 @@ mod checks {
 
     #[test]
     fn move_studio_pair() -> Result<()> {
-        for which in 0..2 {
+        for which in 0..3 {
             let companion_path = |path: &std::path::Path| companion_paths(path)[which].clone();
             let temp = tempfile::tempdir()?;
             let root = temp.path().join("Artes");
@@ -1597,7 +1598,7 @@ mod checks {
 
     #[test]
     fn rename_studio_pair() -> Result<()> {
-        for which in 0..2 {
+        for which in 0..3 {
             let companion_path = |path: &std::path::Path| companion_paths(path)[which].clone();
             let temp = tempfile::tempdir()?;
             let old = temp.path().join("Arte.STUDIO3");

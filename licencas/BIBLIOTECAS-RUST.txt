@@ -1,4 +1,4 @@
-Bibliotecas em Rust que entram no executável de Windows do RustCut.
+Bibliotecas em Rust que entram no executável de Windows do Cisnel.
 Arquivo gerado por licencas/gerar.py. Nome, versão, licença e endereço:
 
 ab_glyph 0.2.33 | Apache-2.0 | https://github.com/alexheretic/ab-glyph

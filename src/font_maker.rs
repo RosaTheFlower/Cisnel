@@ -322,7 +322,7 @@ pub fn build(font: &Font) -> Result<Vec<u8>> {
     let entries = [
         (1, name.to_owned()),
         (2, "Regular".into()),
-        (3, format!("RustCut:{name}")),
+        (3, format!("Cisnel:{name}")),
         (4, name.to_owned()),
         (5, "Version 1.0".into()),
         (6, post_name),
@@ -554,7 +554,7 @@ mod tests {
         assert!(assign(&mut font, &art, "AO").is_err());
         assert_eq!(assign(&mut font, &art, "A O i g")?, 4);
         let bytes = build(&font)?;
-        if let Ok(path) = std::env::var("RUSTCUT_FONT") {
+        if let Ok(path) = std::env::var("CISNEL_FONT") {
             std::fs::write(path, &bytes)?;
         }
         let mut db = fontdb::Database::new();

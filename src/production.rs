@@ -533,7 +533,7 @@ impl eframe::App for App {
         self.autosave_preferences(ctx);
         self.tick_recovery(ctx);
         #[cfg(feature = "ui-preview")]
-        if std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+        if std::env::var_os("CISNEL_PREVIEW").is_some() {
             self.preview_screen(ctx);
         }
     }
@@ -658,7 +658,7 @@ impl App {
                 "desenho-claro"
             };
             let mut dir = PathBuf::from("target/validation-art");
-            if let Ok(size) = std::env::var("RUSTCUT_PREVIEW")
+            if let Ok(size) = std::env::var("CISNEL_PREVIEW")
                 && matches!(size.as_str(), "1366x768" | "1920x1080")
             {
                 dir.push(size);

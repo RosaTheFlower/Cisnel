@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Optional converters and Python modules are independent from the native editor.
 //! Never look for programs in the document's working directory.
-use crate::data_dir::{ANTERIOR, ATUAL};
+use crate::data_dir::{ANTERIORES, ATUAL};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn portable() -> bool {
@@ -60,7 +60,7 @@ impl Drop for Session {
 }
 
 fn extract(data: &[u8], family: &str) -> anyhow::Result<tempfile::TempDir> {
-    let dir = tempfile::Builder::new().prefix("RustCut-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("Cisnel-").tempdir()?;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))?;
     for i in 0..zip.len() {
         let mut file = zip.by_index(i)?;
@@ -157,7 +157,7 @@ fn resource_isolation() -> anyhow::Result<()> {
 fn resolve(exe: &Path, local: Option<&Path>, component: &str) -> Option<PathBuf> {
     let mut roots = Vec::new();
     if let Some(dir) = exe.parent() {
-        for name in [ATUAL, ANTERIOR] {
+        for name in [ATUAL].into_iter().chain(ANTERIORES) {
             roots.push(dir.join(format!("{name}.components")));
         }
         if let Some(build) = dir
@@ -167,8 +167,9 @@ fn resolve(exe: &Path, local: Option<&Path>, component: &str) -> Option<PathBuf>
             roots.push(build.to_owned());
         }
     }
-    if let Some(local) = local {
-        let app = local.join(ATUAL);
+    // Os componentes são grandes e não se copiam: valem também onde a versão anterior os deixou.
+    let apps = [ATUAL].into_iter().chain(ANTERIORES);
+    for app in apps.filter_map(|name| Some(local?.join(name))) {
         roots.push(app.join("components"));
         if let Ok(data) = std::fs::read_to_string(app.join("components-v1.txt")) {
             let folder = PathBuf::from(data.trim());
@@ -176,7 +177,6 @@ fn resolve(exe: &Path, local: Option<&Path>, component: &str) -> Option<PathBuf>
                 roots.push(folder);
             }
         }
-        roots.push(local.join(ANTERIOR).join("components"));
     }
     roots.into_iter().find(|path| path.join(component).exists())
 }
@@ -208,14 +208,14 @@ fn standalone_uses_configured_components_outside_target() -> anyhow::Result<()> 
     );
     assert!(resolve(&exe, Some(temp.path()), "vision-libs/cv2").is_none());
     // A pasta grande de componentes não é copiada: continua valendo onde está.
-    let old = temp.path().join(ANTERIOR).join("components");
+    let old = temp.path().join(ANTERIORES[1]).join("components");
     std::fs::create_dir_all(old.join("vision-libs/cv2"))?;
     assert_eq!(
         resolve(&exe, Some(temp.path()), "vision-libs/cv2"),
         Some(old)
     );
-    // Ao lado do EXE valem os dois nomes, com o novo na frente.
-    for name in [ANTERIOR, ATUAL] {
+    // Ao lado do EXE valem todos os nomes, com o mais novo na frente.
+    for name in [ANTERIORES[1], ANTERIORES[0], ATUAL] {
         let near = exe.with_file_name(format!("{name}.components"));
         std::fs::create_dir_all(near.join("vision-libs/cv2"))?;
         assert_eq!(

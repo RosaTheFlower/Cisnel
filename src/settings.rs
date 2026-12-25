@@ -122,7 +122,7 @@ fn location() -> Result<PathBuf> {
 }
 impl App {
     pub fn restore_preferences(&mut self) {
-        if std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+        if std::env::var_os("CISNEL_PREVIEW").is_some() {
             return;
         }
         let Ok(path) = location() else { return };

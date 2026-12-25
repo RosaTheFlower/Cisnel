@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Leitura de arquivos STUDIO3 de uma pasta escolhida em RUSTCUT_STUDIO3_SAMPLES.
+//! Leitura de arquivos STUDIO3 de uma pasta escolhida em CISNEL_STUDIO3_SAMPLES.
 //! Sem a variável, nada roda. Os projetos auxiliares são ignorados.
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -23,7 +23,7 @@ fn collect(dir: &FilePath, files: &mut Vec<PathBuf>) -> Result<()> {
 }
 fn samples() -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    if let Some(folder) = std::env::var_os("RUSTCUT_STUDIO3_SAMPLES") {
+    if let Some(folder) = std::env::var_os("CISNEL_STUDIO3_SAMPLES") {
         collect(FilePath::new(&folder), &mut files)?;
         ensure!(!files.is_empty(), "Nenhuma amostra STUDIO3 encontrada");
         files.sort();

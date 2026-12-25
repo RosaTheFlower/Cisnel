@@ -31,7 +31,7 @@ function Restore-Setup {
 }
 
 try {
-    $doc.DocumentName = 'RustCut'
+    $doc.DocumentName = 'Cisnel'
     if ($env:SR_MODE -eq 'setup') {
         $dialog = [Windows.Forms.PageSetupDialog]::new()
         Restore-Setup

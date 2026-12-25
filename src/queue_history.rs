@@ -40,7 +40,7 @@ impl History {
             return;
         }
         self.loaded = true;
-        if cfg!(test) || std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+        if cfg!(test) || std::env::var_os("CISNEL_PREVIEW").is_some() {
             return;
         }
         if let Ok(dir) = crate::data_dir::dir() {

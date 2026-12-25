@@ -23,7 +23,7 @@ impl App {
         });
         let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
         let guide = &mut *guard;
-        let allowed = !cfg!(test) && std::env::var_os("RUSTCUT_PREVIEW").is_none();
+        let allowed = !cfg!(test) && std::env::var_os("CISNEL_PREVIEW").is_none();
         let transport = if guide.bluetooth { "Bluetooth" } else { "USB" };
         if guide.scan.as_ref().is_some_and(|task| task.is_finished()) {
             let task = guide.scan.take().unwrap();

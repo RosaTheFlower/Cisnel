@@ -567,7 +567,7 @@ impl App {
         }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            for (i, name) in ["PDF", "SVG", "PNG", "RUSTCUT"].iter().enumerate() {
+            for (i, name) in ["PDF", "SVG", "PNG", "CISNEL"].iter().enumerate() {
                 ui.selectable_value(&mut self.table.format, i, *name);
             }
         });
@@ -791,7 +791,7 @@ fn template_records_preserve_layout() -> Result<()> {
     let mut archive = zip::ZipArchive::new(fs::File::open(p)?)?;
     assert_eq!(archive.len(), 2);
     assert_eq!(
-        serde_json::from_reader::<_, Doc>(archive.by_name("registro-002.rustcut")?)?,
+        serde_json::from_reader::<_, Doc>(archive.by_name("registro-002.cisnel")?)?,
         d
     );
     assert_eq!(original, app.doc);
@@ -822,8 +822,8 @@ fn data_interval_names_and_archive() -> Result<()> {
     app.table_archive(&path, output::PROJECT_EXT)?;
     let mut zip = zip::ZipArchive::new(fs::File::open(path)?)?;
     assert_eq!(zip.len(), 2);
-    assert!(zip.by_name("registro-002.rustcut").is_ok());
-    assert!(zip.by_name("registro-003.rustcut").is_ok());
+    assert!(zip.by_name("registro-002.cisnel").is_ok());
+    assert!(zip.by_name("registro-003.cisnel").is_ok());
     Ok(())
 }
 

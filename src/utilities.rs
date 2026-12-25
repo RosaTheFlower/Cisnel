@@ -1902,11 +1902,11 @@ mod tests {
         let json = serde_json::to_string(&doc)?;
         assert!(serde_json::from_str::<Doc>(&json)? == doc);
         doc.shapes.push(rect(5., 5., 10., 10.));
-        for ext in ["rustcut", "studio3"] {
+        for ext in ["cisnel", "studio3"] {
             assert!(!crate::output::encode_selection(&doc, &[1], ext, 96)?.is_empty());
         }
         let saved: Doc =
-            serde_json::from_slice(&crate::output::encode_selection(&doc, &[1], "rustcut", 96)?)?;
+            serde_json::from_slice(&crate::output::encode_selection(&doc, &[1], "cisnel", 96)?)?;
         assert_eq!(saved.shapes.len(), 1);
         Ok(())
     }

@@ -4,9 +4,9 @@ use crate::workspace::recovery::Recovery;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-pub(crate) const ATUAL: &str = "RustCut";
-/// Nome usado até a versão 0.2; lido só para trazer os dados.
-pub(crate) const ANTERIOR: &str = "SilhouetteRust";
+pub(crate) const ATUAL: &str = "Cisnel";
+/// Nomes usados até as versões 0.4 e 0.2, do mais novo ao mais velho. Lidos só para trazer os dados.
+pub(crate) const ANTERIORES: [&str; 2] = ["RustCut", "SilhouetteRust"];
 
 fn root() -> Result<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
@@ -18,6 +18,12 @@ pub(crate) fn dir() -> Result<PathBuf> {
     Ok(root()?.join(ATUAL))
 }
 
+/// Pasta da versão anterior mais recente que existe.
+fn previous(root: &Path) -> Option<PathBuf> {
+    let mut dirs = ANTERIORES.iter().map(|name| root.join(name));
+    dirs.find(|dir| dir.is_dir())
+}
+
 /// Resultado da cópia: o que veio e o que falhou.
 #[derive(Default)]
 pub(crate) struct Moved {
@@ -27,11 +33,14 @@ pub(crate) struct Moved {
 
 /// Copia os dados da versão anterior uma única vez. A pasta antiga fica como está.
 pub(crate) fn migrate(root: &Path) -> Moved {
-    let (old, new) = (root.join(ANTERIOR), root.join(ATUAL));
+    let new = root.join(ATUAL);
     let mut moved = Moved::default();
-    if !old.is_dir() || new.join("settings.json").exists() {
+    if new.join("settings.json").exists() {
         return moved;
     }
+    let Some(old) = previous(root) else {
+        return moved;
+    };
     let mut copy = |name: &str| {
         let (from, to) = (old.join(name), new.join(name));
         if !from.is_file() || to.exists() {
@@ -70,7 +79,7 @@ fn copy_file(from: &Path, to: &Path) -> Result<()> {
 
 impl crate::App {
     pub(crate) fn bring_old_data(&mut self) {
-        if std::env::var_os("RUSTCUT_PREVIEW").is_some() {
+        if std::env::var_os("CISNEL_PREVIEW").is_some() {
             return;
         }
         let Ok(root) = root() else { return };
@@ -81,7 +90,7 @@ impl crate::App {
         if !moved.failed.is_empty() {
             self.error = Some(format!(
                 "Parte dos dados da versão anterior não foi copiada. Os originais continuam em {}\n{}",
-                root.join(ANTERIOR).display(),
+                previous(&root).unwrap_or(root).display(),
                 moved.failed.join("\n")
             ));
         }
@@ -94,7 +103,7 @@ mod tests {
     use std::fs;
 
     fn old_profile(root: &Path) -> Result<PathBuf> {
-        let old = root.join(ANTERIOR);
+        let old = root.join(ANTERIORES[1]);
         fs::create_dir_all(old.join("Recovery"))?;
         fs::create_dir_all(old.join("components/python"))?;
         for (name, text) in [
@@ -152,6 +161,19 @@ mod tests {
         assert!(migrate(temp.path()).brought.is_empty());
         assert_eq!(fs::read(new.join("settings.json"))?, b"{}");
         assert!(!new.join("Recovery/sessao-0.json").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn the_newest_old_version_wins() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        old_profile(temp.path())?;
+        let newest = temp.path().join(ANTERIORES[0]);
+        fs::create_dir_all(&newest)?;
+        fs::write(newest.join("settings.json"), "{\"unit\":\"Cm\"}")?;
+        assert_eq!(migrate(temp.path()).brought, ["settings.json"]);
+        let new = temp.path().join(ATUAL);
+        assert_eq!(fs::read(new.join("settings.json"))?, b"{\"unit\":\"Cm\"}");
         Ok(())
     }
 

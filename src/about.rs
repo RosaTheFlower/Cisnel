@@ -99,17 +99,17 @@ fn programa(ui: &mut Ui) {
         let (r, _) = ui.allocate_exact_size(vec2(48., 48.), egui::Sense::hover());
         crate::logo::paint(ui.painter(), r);
         ui.vertical(|ui| {
-            let name = concat!("RustCut ", env!("CARGO_PKG_VERSION"));
+            let name = concat!("Cisnel ", env!("CARGO_PKG_VERSION"));
             ui.label(RichText::new(name).font(theme::titulo(20.)));
             ui.label("Editor vetorial e de corte.");
         });
     });
     ui.label("Copyright © 2026 Rosa (RosaTheFlower).");
     ui.label("Software livre, licença GPL-3.0 ou posterior, sem garantia. O módulo de comunicação com a máquina usa a GPL-2.0 ou posterior.");
-    ui.label("Programa independente. O RustCut não tem vínculo com os fabricantes das máquinas nem com a Rust Foundation. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.");
+    ui.label("Programa independente. O Cisnel não tem vínculo com os fabricantes das máquinas. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.");
     ui.label("Antes de produzir, confira medidas, força e lâmina em um corte de teste.");
     title(ui, "Código-fonte");
-    match option_env!("RUSTCUT_FONTE").filter(|s| !s.trim().is_empty()) {
+    match option_env!("CISNEL_FONTE").filter(|s| !s.trim().is_empty()) {
         Some(url) => ui.label(format!("Código-fonte desta versão: {url}")),
         None => ui.label("O código-fonte acompanha o programa. Peça a quem lhe passou esta cópia."),
     };
@@ -123,7 +123,7 @@ impl App {
             return;
         }
         let screen = ctx.screen_rect();
-        egui::Window::new("Sobre o RustCut")
+        egui::Window::new("Sobre o Cisnel")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -211,7 +211,7 @@ impl App {
                     ]),
                     ("Preparar e guardar", &[
                         "As seções à direita ajustam a página, a arte e a produção.",
-                        "Salve em .rustcut. Confira o desenho importado antes de enviar.",
+                        "Salve em .cisnel. Confira o desenho importado antes de enviar.",
                     ]),
                 ] {
                     title(ui, head);
@@ -224,7 +224,7 @@ impl App {
 }
 fn save_notices(app: &mut App) -> Result<()> {
     if let Some(path) = rfd::FileDialog::new()
-        .set_file_name("RustCut-avisos.txt")
+        .set_file_name("Cisnel-avisos.txt")
         .add_filter("Texto", &["txt"])
         .save_file()
     {

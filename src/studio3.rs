@@ -1827,13 +1827,18 @@ mod tests {
 // obsolete editable project from shadowing edits made in another program.
 /// Sufixo do arquivo auxiliar e as entradas dele: referência e projeto.
 type Pair = [&'static str; 3];
-const PAIRS: [Pair; 2] = [
+const PAIRS: [Pair; 3] = [
+    [
+        ".cisnel.zip",
+        "Cisnel/v1/reference.studio3",
+        "Cisnel/v1/project.cisnel",
+    ],
+    // Gravados até as versões 0.4 e 0.2; continuam sendo lidos.
     [
         ".rustcut.zip",
         "RustCut/v1/reference.studio3",
         "RustCut/v1/project.rustcut",
     ],
-    // Gravado até a versão 0.2; continua sendo lido.
     [
         ".srust.zip",
         "SilhouetteRust/v1/reference.studio3",
@@ -1842,8 +1847,8 @@ const PAIRS: [Pair; 2] = [
 ];
 const MAX_PROJECT: u64 = 256_000_000;
 
-/// Auxiliares possíveis de um STUDIO3: o atual e o das versões anteriores.
-pub(crate) fn companion_paths(path: &std::path::Path) -> [std::path::PathBuf; 2] {
+/// Auxiliares possíveis de um STUDIO3: o atual e os das versões anteriores.
+pub(crate) fn companion_paths(path: &std::path::Path) -> [std::path::PathBuf; 3] {
     PAIRS.map(|[suffix, ..]| {
         let mut name = path.as_os_str().to_owned();
         name.push(suffix);
@@ -1872,7 +1877,7 @@ pub fn save_companion(
     use std::io::Write;
     doc.validate()?;
     document_block(data)?;
-    let [dest, _] = companion_paths(path);
+    let [dest, ..] = companion_paths(path);
     let [_, reference, project] = PAIRS[0];
     let replace = dest.try_exists()?;
     if replace {
@@ -1976,7 +1981,7 @@ fn old_companion_still_restores_the_document() -> Result<()> {
     ));
     let bytes = encode(&doc)?;
     fs::write(&path, &bytes)?;
-    let [new, old] = companion_paths(&path);
+    let [new, _, old] = companion_paths(&path);
     write_old_companion(&old, &bytes, &doc)?;
     let mut app = crate::App::default();
     app.open(path.clone())?;
@@ -2045,7 +2050,7 @@ fn companion_roundtrip() -> Result<()> {
     assert!(load_companion(&path, &bytes).is_none());
     bytes[1039] ^= 1;
     // O nome antigo continua sendo lido, e o novo tem preferência.
-    let [new, old] = companion_paths(&path);
+    let [new, _, old] = companion_paths(&path);
     assert_eq!(aux, new);
     let mut before = doc.clone();
     before.material = "Antigo".into();

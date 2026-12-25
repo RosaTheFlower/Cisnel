@@ -140,7 +140,7 @@ struct App {
     doc: Doc,
     saved: Doc,
     file: Option<PathBuf>,
-    /// Nome da arte importada; só vale enquanto não há projeto .rustcut.
+    /// Nome da arte importada; só vale enquanto não há projeto .cisnel.
     import_name: Option<String>,
     undo: Vec<Arc<Doc>>,
     redo: Vec<Arc<Doc>>,
@@ -637,9 +637,9 @@ impl App {
             .add_filter(
                 "Projetos e arte",
                 &[
-                    "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg", "jpeg",
-                    "gif", "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt", "hpgl",
-                    "pes", "dst", "exp", "jef", "xxx",
+                    "cisnel", "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg",
+                    "jpeg", "gif", "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt",
+                    "hpgl", "pes", "dst", "exp", "jef", "xxx",
                 ],
             )
             .pick_file()
@@ -711,7 +711,14 @@ impl App {
         let file = if ask || only_selected || !project || self.file.is_none() {
             let dialog = rfd::FileDialog::new();
             let mut dialog = if project {
-                dialog.add_filter("Projeto RustCut", &[output::PROJECT_EXT, "srust"])
+                dialog.add_filter(
+                    "Projeto Cisnel",
+                    &[
+                        output::PROJECT_EXT,
+                        output::OLD_PROJECT_EXTS[0],
+                        output::OLD_PROJECT_EXTS[1],
+                    ],
+                )
             } else {
                 dialog.add_filter(ext.to_uppercase(), &[ext])
             }
@@ -829,7 +836,7 @@ fn main() -> eframe::Result {
     let _runtime = components::Session;
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verificar-portatil")) {
         let result = portable_check::verify();
-        let log = std::env::temp_dir().join(format!("RustCut-{}.log", std::process::id()));
+        let log = std::env::temp_dir().join(format!("Cisnel-{}.log", std::process::id()));
         let report = match &result {
             Ok(()) => "OK".to_owned(),
             Err(e) => format!("{e:#}"),
@@ -844,7 +851,7 @@ fn main() -> eframe::Result {
     app.bring_old_data();
     app.restore_preferences();
     #[cfg(feature = "ui-preview")]
-    if let Ok(size) = std::env::var("RUSTCUT_PREVIEW")
+    if let Ok(size) = std::env::var("CISNEL_PREVIEW")
         && let Some([w, h]) = match size.as_str() {
             "1366x768" => Some([1366., 768.]),
             "1920x1080" => Some([1920., 1080.]),
@@ -868,12 +875,12 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "RustCut",
+        "Cisnel",
         opts,
         Box::new(move |cc| {
             ui::style(&cc.egui_ctx);
             app.reset(app.blank_doc(), None);
-            app.desktop.home = std::env::var_os("RUSTCUT_PREVIEW").is_none();
+            app.desktop.home = std::env::var_os("CISNEL_PREVIEW").is_none();
             if let Some(c) = app.settings.default_color {
                 app.color = c;
             }

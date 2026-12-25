@@ -111,7 +111,7 @@ fn artwork(doc: &Doc, print: bool) -> String {
         // Keep the paths authoritative for SVG viewers without our text editor.
         if !print && let Some(text) = &s.text {
             let json = serde_json::to_string(text).expect("Lettering serializes to JSON");
-            write!(metadata, r#" data-rustcut-text="{}""#, svg_label(&json)).unwrap();
+            write!(metadata, r#" data-cisnel-text="{}""#, svg_label(&json)).unwrap();
         }
         let [r, g, b] = s.color;
         let color = format!("#{r:02x}{g:02x}{b:02x}");
@@ -250,7 +250,7 @@ fn dxf(doc: &Doc) -> String {
         for (bits, id) in &patterns {
             let lengths = bits.iter().copied().map(f32::from_bits);
             let total = lengths.clone().map(f64::from).sum::<f64>();
-            writeln!(s, "0\nLTYPE\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n2\nRUSTCUT_DASH_{id}\n70\n0\n3\nDash {id}\n72\n65\n73\n{}\n40\n{total}", bits.len()).unwrap();
+            writeln!(s, "0\nLTYPE\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n2\nCISNEL_DASH_{id}\n70\n0\n3\nDash {id}\n72\n65\n73\n{}\n40\n{total}", bits.len()).unwrap();
             for (i, length) in lengths.enumerate() {
                 let signed = if i % 2 == 0 { length } else { -length };
                 writeln!(s, "49\n{signed}\n74\n0").unwrap();
@@ -309,7 +309,7 @@ fn dxf(doc: &Doc) -> String {
         let mut entity = format!("100\nAcDbEntity\n8\n{layer}\n420\n{rgb}\n370\n{weight}");
         if item.appearance.dashed {
             let id = patterns[&key(&item.appearance)];
-            write!(entity, "\n6\nRUSTCUT_DASH_{id}").unwrap();
+            write!(entity, "\n6\nCISNEL_DASH_{id}").unwrap();
         }
         for (index, path) in item.paths.iter().enumerate() {
             if let Some(c) = item.curves.get(index)
@@ -615,10 +615,14 @@ fn pdf_artwork(doc: &Doc, dpi: u32) -> Result<String> {
     Ok(artwork(&view, true))
 }
 /// Extensão dos projetos novos. O conteúdo é o mesmo JSON dos antigos.
-pub const PROJECT_EXT: &str = "rustcut";
-/// Projetos RustCut e os `.srust` das versões anteriores.
+pub const PROJECT_EXT: &str = "cisnel";
+/// Extensões usadas pelas versões anteriores. Continuam abrindo e salvando.
+pub const OLD_PROJECT_EXTS: [&str; 2] = ["rustcut", "srust"];
+/// Projetos do Cisnel e das versões anteriores.
 pub fn is_project(ext: &str) -> bool {
-    ext.eq_ignore_ascii_case(PROJECT_EXT) || ext.eq_ignore_ascii_case("srust")
+    [PROJECT_EXT, OLD_PROJECT_EXTS[0], OLD_PROJECT_EXTS[1]]
+        .iter()
+        .any(|e| ext.eq_ignore_ascii_case(e))
 }
 pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
     doc.validate()?;
@@ -891,8 +895,8 @@ mod interchange {
             }
         }
         assert_eq!(data.matches("\n0\nLTYPE\n").count(), 2);
-        assert_eq!(data.matches("\n6\nRUSTCUT_DASH_1\n").count(), 2);
-        assert_eq!(data.matches("\n6\nRUSTCUT_DASH_2\n").count(), 1);
+        assert_eq!(data.matches("\n6\nCISNEL_DASH_1\n").count(), 2);
+        assert_eq!(data.matches("\n6\nCISNEL_DASH_2\n").count(), 1);
         assert!(data.contains("\n40\n5.5\n49\n4\n74\n0\n49\n-1.5\n74\n0\n"));
         assert!(data.contains("\n40\n3\n49\n1\n74\n0\n49\n-2\n74\n0\n"));
     }
@@ -1060,8 +1064,8 @@ mod interchange {
         };
         let xml = svg(&doc);
         assert!(!xml.contains("<text"));
-        assert_eq!(xml.matches("data-rustcut-text=").count(), 1);
-        assert!(!artwork(&doc, true).contains("data-rustcut-text="));
+        assert_eq!(xml.matches("data-cisnel-text=").count(), 1);
+        assert!(!artwork(&doc, true).contains("data-cisnel-text="));
         let mut shapes = crate::import::svg(xml.as_bytes(), &Default::default())?;
         assert_eq!(shapes.len(), 1);
         assert!(!shapes[0].curves.is_empty());
