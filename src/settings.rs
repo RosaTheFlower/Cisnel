@@ -466,6 +466,7 @@ impl App {
             // Em tela baixa o conteúdo rola.
             let room = (ctx.screen_rect().height() - 190.).min(330.);
             egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).show(ui, |ui| {
+
                 match tab {
                     0 => {
                         title(ui, "Unidade das medidas");
@@ -583,8 +584,9 @@ impl App {
                             self.settings.recent.clear()
                         }
                     }
-                }
-                });
+                };
+crate::theme::follow_focus(ui);
+});
             ui.separator();
             if primary(ui, "Salvar preferências") {
                 self.settings.enabled = true;

@@ -263,6 +263,7 @@ impl History {
                         ui.add(egui::Label::new(text).wrap().selectable(true));
                         ui.separator();
                     }
+                    crate::theme::follow_focus(ui);
                 });
         });
     }

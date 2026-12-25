@@ -274,6 +274,7 @@ impl Session {
                     Tab::Finish => self.finishing(ui),
                     Tab::Outline => self.outline_tab(ui, command),
                 });
+                crate::theme::follow_focus(ui);
             })
             .content_size
             .y

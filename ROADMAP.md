@@ -12,9 +12,10 @@
 | Escala impressa | Documento conferido, papel não | Imprimir a página de calibração e medir os quadrados de 25 mm |
 | Computador limpo | Não testado nesta versão | Rodar `test-portable.ps1` e abrir o EXE em um Windows sem Python nem Inkscape |
 | Conversores instalados | Escolha da versão testada, conversão não | Abrir PDF e EPS no EXE público com Inkscape e Ghostscript instalados |
-| STUDIO3 gravado aqui | Três páginas simples abriram em outro programa na versão anterior | Conferir textos, camadas, imagens e grupos em mais arquivos |
-| Efeitos de STUDIO3 | O nome é avisado, o desenho não | Conseguir arquivos com cada efeito e comparar com a prévia |
-| Desempenho com arquivos grandes | Sem medição recente | Abrir projetos com milhares de peças e imagens grandes e anotar os tempos |
+| STUDIO3 gravado aqui | 226 amostras regravadas e lidas de volta sem mudança, também por um leitor de outro projeto nas de curvas. No programa de origem, só três páginas simples abriram, na versão anterior | Abrir lá um arquivo com tracejado, grupos, camadas e imagem |
+| Efeitos de STUDIO3 | Quatro refeitos e comparados com a prévia. Na amostra de furos, o espaço da prévia é 6,4 mm e o do arquivo é 6,8 mm. Vale o do arquivo | Conferir um furo impresso. Conseguir arquivos com outros efeitos |
+| Desempenho com arquivos grandes | 6.000 peças: abre em 0,03 s e desenha a 30 quadros por segundo, sem placa de vídeo | Medir no Windows com imagens grandes. O teste `time_a_large_project` mostra os tempos |
 | Vidro fosco das janelas | Visto no Linux com vídeo por software. No Windows e em placas de vídeo reais, não | Abrir Preferências e um menu sobre o desenho, nos três temas. Se a placa recusar, o fundo deve ficar liso |
-| Acessibilidade por teclado | Parcial | Percorrer cada tela só com Tab, setas, Enter e Esc |
+| Colar de outros programas | Imagem e SVG testados no Linux. No Windows, não | Copiar um recorte de tela e colar com Ctrl+V na página |
+| Acessibilidade por teclado | Tab dá a volta em 31 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |

@@ -176,8 +176,9 @@ impl Workspace {
                             };
                         }
                     });
-                }
-            });
+                };
+crate::theme::follow_focus(ui);
+});
             if !self.collection_notice.is_empty() {
                 ui.label(&self.collection_notice);
             }
@@ -197,8 +198,9 @@ impl Workspace {
                     if Some(&c.root) == self.folder.as_ref() {
                         ui.selectable_value(&mut self.collection, Some(c.name.clone()), format!("{} ({})", c.name, c.files.len()));
                     }
-                }
-            });
+                };
+crate::theme::follow_focus(ui);
+});
             ui.separator();
             ui.add(egui::TextEdit::singleline(&mut self.collection_name).hint_text("Nome da coleção").desired_width(190.));
             let name = self.collection_name.trim().to_owned();

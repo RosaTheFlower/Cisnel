@@ -121,6 +121,20 @@ pub(crate) struct Step<'a> {
 }
 const FIELD: f32 = 24.;
 
+/// Identidade pelo nome. Dois campos com o mesmo nome no painel não se confundem.
+fn own_id(ui: &Ui, salt: impl std::hash::Hash) -> egui::Id {
+    let id = ui.id().with(salt);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let nth = ui.data_mut(|d| {
+        let (last, count) = d.get_temp_mut_or(id.with("vez"), (pass, 0_u32));
+        if *last != pass {
+            (*last, *count) = (pass, 0);
+        }
+        *count += 1;
+        *count
+    });
+    if nth == 1 { id } else { id.with(nth) }
+}
 impl Step<'_> {
     fn suffix(&self) -> String {
         match self.unit {
@@ -170,7 +184,7 @@ impl Step<'_> {
             (1., Icon::Plus, area.right() - FIELD, "Aumentar"),
         ] {
             let r = Rect::from_min_size(pos2(side, y - FIELD / 2.), Vec2::splat(FIELD));
-            let id = ui.id().with((self.label, tip));
+            let id = own_id(ui, (self.label, tip));
             let res = ui.interact(r, id, Sense::click());
             res.widget_info(|| {
                 let name = format!("{tip} {}", self.label);
@@ -220,7 +234,7 @@ fn caption(ui: &Ui, area: Rect, text: &str) {
     let galley = ui.painter().layout_job(job);
     let at = pos2(area.left(), area.center().y - galley.size().y / 2.);
     if galley.elided {
-        ui.interact(area, ui.id().with((text, "nome")), Sense::hover())
+        ui.interact(area, own_id(ui, (text, "nome")), Sense::hover())
             .on_hover_text(text);
     }
     ui.painter().galley(at, galley, t(ui).tinta);
@@ -317,7 +331,7 @@ pub(crate) fn amount<T: Numeric>(
     let (left, right) = (row.left() + 3., row.right() - 3.);
     let track = ui.interact(
         Rect::from_min_max(pos2(row.left(), y - 9.), pos2(row.right(), y + 9.)),
-        ui.id().with((label, "trilho")),
+        own_id(ui, (label, "trilho")),
         Sense::click_and_drag(),
     );
     let unit_step = 10f64.powi(-(decimals as i32));
@@ -403,11 +417,11 @@ fn segment(ui: &mut Ui, active: &mut usize, items: &[(Option<Icon>, &str)]) -> b
         }
         r
     };
-    let id = ui.id().with((items[0].1, "marcador"));
+    let id = own_id(ui, (items[0].1, "marcador"));
     let thumb = (old < items.len()).then(|| theme::thumb(ui, id, area, place(old)));
     for (i, ((icon, name), text)) in items.iter().zip(texts).enumerate() {
         let r = place(i);
-        let res = ui.interact(r, ui.id().with((items[0].1, i)), Sense::click());
+        let res = ui.interact(r, id.with(i), Sense::click());
         let on = *active == i;
         res.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), on, *name)
@@ -1492,6 +1506,7 @@ impl App {
                                 picked = Some(name.clone());
                             }
                         }
+                        crate::theme::follow_focus(ui);
                     });
             });
         if let Some(name) = picked {
@@ -1609,6 +1624,7 @@ impl App {
                         picked = Some((found, on));
                     }
                 }
+                crate::theme::follow_focus(ui);
             });
         if let Some((found, on)) = picked {
             // Shift soma as cores; repetir o clique na cor retira.

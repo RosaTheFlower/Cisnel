@@ -8,11 +8,11 @@ Editor vetorial e de corte para Windows, em português, escrito em Rust. Desenha
 
 **Máquinas:** CAMEO 1 a 5, variantes Plus, Pro e Alpha, e Portrait 1 a 4, pelo driver livre [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette). A simulação cobre os modelos do driver. **Corte físico ainda não validado:** faça um teste antes.
 
-**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, bordado e imagens. A leitura e a gravação de STUDIO3 são parciais e experimentais.
+**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, bordado e imagens. A gravação de STUDIO3 é experimental.
 
 ## Usar
 
-O programa abre na tela inicial. Escolha um formato pronto, um projeto recente ou **Abrir arquivo…**. Também dá para arrastar um arquivo para a janela.
+O programa abre na tela inicial. Escolha um formato pronto, um projeto recente ou **Abrir arquivo…**. Também dá para arrastar um arquivo para a janela ou colar com Ctrl+V uma imagem, um arquivo de arte ou um SVG copiado em outro programa.
 
 - Projetos são salvos em `.cisnel`. Os antigos, `.rustcut` e `.srust`, abrem e salvam igual. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
 - Cada projeto abre em uma aba, com histórico e zoom próprios. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
@@ -70,13 +70,13 @@ Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por no
 | SVG, SVGZ | Sim | SVG | Efeitos e máscaras complexos podem mudar |
 | DXF | Sim | Sim | Linhas, arcos, polilinhas, elipses, splines e blocos no plano. Sem unidade no arquivo, vale mm |
 | PDF, AI, EPS, CDR | Pelo Inkscape. EPS e AI em PostScript também usam o Ghostscript | PDF e EPS | Transparência pode virar imagem no EPS |
-| STUDIO3 | Parcial | Experimental | Ver abaixo |
+| STUDIO3 | Sim | Experimental | Ver abaixo |
 | PES, DST, EXP, JEF, XXX | Sim | Não | Cada fio vira uma camada |
 | PNG, JPEG, BMP, WebP, TIFF | Sim | Sim | Recorte de até 64 megapixels |
 | GIF | Sim | Não | |
 | PLT, HPGL | Parcial | PLT | 40 unidades por milímetro |
 
-**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Efeitos de preenchimento ainda não são desenhados. Ao gravar, o Cisnel cria ao lado um arquivo `.studio3.cisnel.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
+**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Os efeitos de furos, ziguezague, linhas concêntricas e preenchimento são refeitos pelos parâmetros guardados. Os demais são avisados pelo nome. A gravação leva curvas, cores lisas, tracejado, quinas, grupos, camadas e imagens. Textos viram contornos, e degradê e sombra só ficam no arquivo ao lado. Ao gravar, o Cisnel cria ao lado um arquivo `.studio3.cisnel.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
 
 **Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale os dois se precisar de PDF, AI, EPS ou CDR. O Cisnel os procura em `C:\Program Files`.
 

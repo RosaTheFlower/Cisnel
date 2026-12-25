@@ -117,7 +117,7 @@ impl App {
         self.panel_to(panel);
         self.desktop.section = section;
     }
-    fn panel_to(&mut self, p: Panel) {
+    pub(crate) fn panel_to(&mut self, p: Panel) {
         if p == Panel::Cut
             && self.panel == Panel::Media
             && self.media.split

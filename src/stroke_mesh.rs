@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! O traço na tela, com as quinas e as pontas escolhidas.
+//! O traço e o preenchimento na tela, com as quinas e as pontas escolhidas.
 //! A área é calculada em milímetros e guardada, então o zoom não a refaz.
 use crate::model::{Path, Pt, Shape, closed};
 use eframe::egui::{self, Color32, Mesh, Pos2, Vec2, vec2};
@@ -91,7 +91,65 @@ fn build(paths: &[Path], stroke: &Stroke) -> Area {
     area
 }
 
-type Kept = std::collections::HashMap<u64, (u64, Arc<Area>)>;
+/// Resultados prontos por peça, jogados fora quando saem da tela.
+struct Kept<T> {
+    pass: u64,
+    ready: std::collections::HashMap<u64, (u64, Arc<T>)>,
+}
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            pass: 0,
+            ready: Default::default(),
+        }
+    }
+}
+fn kept<T: Send + Sync + 'static>(
+    ctx: &egui::Context,
+    key: u64,
+    make: impl FnOnce() -> T,
+) -> Arc<T> {
+    let pass = ctx.cumulative_pass_nr();
+    let slot = egui::Id::new("peças prontas");
+    let all = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Arc<egui::mutex::Mutex<Kept<T>>>>(slot)
+            .clone()
+    });
+    let mut all = all.lock();
+    // Uma vez por quadro, sai o que não apareceu no anterior.
+    if all.pass != pass {
+        all.pass = pass;
+        all.ready
+            .retain(|_, (last, _)| pass.saturating_sub(*last) <= 1);
+    }
+    let (last, item) = all
+        .ready
+        .entry(key)
+        .or_insert_with(|| (pass, Arc::new(make())));
+    *last = pass;
+    item.clone()
+}
+fn mark(paths: &[Path], hash: &mut DefaultHasher) {
+    for path in paths {
+        path.len().hash(hash);
+        for p in path {
+            [p[0].to_bits(), p[1].to_bits()].hash(hash);
+        }
+    }
+}
+
+/// Área preenchida em triângulos, uma lista por parte da peça.
+pub(crate) type Fill = Vec<geo::triangulate_earcut::RawTriangulation<f64>>;
+pub(crate) fn fill(ctx: &egui::Context, s: &Shape) -> Arc<Fill> {
+    let mut hash = DefaultHasher::new();
+    mark(&s.paths, &mut hash);
+    kept(ctx, hash.finish(), || {
+        s.polygons()
+            .iter()
+            .map(|p| p.earcut_triangles_raw())
+            .collect()
+    })
+}
 
 /// Área do traço, guardada enquanto a peça continuar na tela sem mudar.
 pub(crate) fn area(ctx: &egui::Context, s: &Shape, width: f64) -> Arc<Area> {
@@ -106,27 +164,8 @@ pub(crate) fn area(ctx: &egui::Context, s: &Shape, width: f64) -> Arc<Area> {
     for v in &pattern {
         v.to_bits().hash(&mut hash);
     }
-    for path in &s.paths {
-        path.len().hash(&mut hash);
-        for p in path {
-            [p[0].to_bits(), p[1].to_bits()].hash(&mut hash);
-        }
-    }
-    let key = hash.finish();
-    let pass = ctx.cumulative_pass_nr();
-    let slot = egui::Id::new("traços prontos");
-    let hit = ctx.data_mut(|d| {
-        let kept = d.get_temp_mut_or_default::<Arc<egui::mutex::Mutex<Kept>>>(slot);
-        let mut kept = kept.lock();
-        if kept.len() > 4000 {
-            kept.retain(|_, (last, _)| pass.saturating_sub(*last) <= 1);
-        }
-        kept.get_mut(&key).map(|(last, area)| {
-            *last = pass;
-            area.clone()
-        })
-    });
-    hit.unwrap_or_else(|| {
+    mark(&s.paths, &mut hash);
+    kept(ctx, hash.finish(), || {
         let mut stroke = Stroke::new(width)
             .with_caps([Cap::Butt, Cap::Round, Cap::Square][usize::from(look.cap.min(2))])
             .with_join([Join::Miter, Join::Round, Join::Bevel][usize::from(look.join.min(2))])
@@ -134,13 +173,7 @@ pub(crate) fn area(ctx: &egui::Context, s: &Shape, width: f64) -> Arc<Area> {
         if !pattern.is_empty() {
             stroke = stroke.with_dashes(0., pattern);
         }
-        let area = Arc::new(build(&s.paths, &stroke));
-        ctx.data_mut(|d| {
-            d.get_temp_mut_or_default::<Arc<egui::mutex::Mutex<Kept>>>(slot)
-                .lock()
-                .insert(key, (pass, area.clone()))
-        });
-        area
+        build(&s.paths, &stroke)
     })
 }
 

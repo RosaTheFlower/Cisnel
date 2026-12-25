@@ -300,6 +300,8 @@ impl App {
                         });
                     });
                 }
+                // Por último: uma lista interna que rola ficaria com o pedido.
+                crate::theme::follow_focus(ui);
             });
         if let Some(s) = next {
             self.open_section(s);

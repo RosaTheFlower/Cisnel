@@ -676,6 +676,7 @@ impl App {
                         let rows = rows.iter().map(|(n, m, k, _)| (*n, chord(*m, *k)));
                         table(ui, title, rows.collect());
                     }
+                    crate::theme::follow_focus(ui);
                 });
         });
         self.desktop.keys = open;

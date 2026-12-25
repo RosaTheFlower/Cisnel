@@ -517,6 +517,7 @@ impl App {
                         ui.add(egui::Label::new(value).truncate());
                     });
                 }
+                crate::theme::follow_focus(ui);
             });
         self.table.warn_missing(
             ui,

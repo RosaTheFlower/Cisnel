@@ -1268,3 +1268,66 @@ fn save_as_uses_the_new_extension() -> Result<()> {
     assert_eq!(other.doc, sample());
     Ok(())
 }
+
+/// Tempos com um projeto grande. Só roda com o arquivo em CISNEL_MEDIR.
+#[test]
+fn time_a_large_project() -> Result<()> {
+    let Some(file) = std::env::var_os("CISNEL_MEDIR") else {
+        return Ok(());
+    };
+    let time = |name: &str, times: u32, work: &mut dyn FnMut()| {
+        let start = std::time::Instant::now();
+        (0..times).for_each(|_| work());
+        let each = start.elapsed().as_secs_f64() * 1000. / f64::from(times);
+        println!("{name}: {each:.1} ms");
+    };
+    let mut app = App::default();
+    app.desktop.home = false;
+    time("abrir", 1, &mut || app.open(PathBuf::from(&file)).unwrap());
+    println!("{} peças", app.doc.shapes.len());
+    let ctx = egui::Context::default();
+    ui::style(&ctx);
+    let mut clock = 0.;
+    let spent = std::cell::Cell::default();
+    let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+        clock += 0.02;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1920., 1080.),
+            )),
+            time: Some(clock),
+            events,
+            ..Default::default()
+        };
+        let began = std::time::Instant::now();
+        let out = ctx.run(input, |ctx| app.render(ctx));
+        let drawn = began.elapsed();
+        std::hint::black_box(ctx.tessellate(out.shapes, 1.));
+        spent.set((drawn, began.elapsed() - drawn));
+    };
+    time("primeiro quadro", 1, &mut || frame(&mut app, vec![]));
+    time("quadro parado", 10, &mut || frame(&mut app, vec![]));
+    println!("desenho e malha: {:?}", spent.get());
+    app.all();
+    time("quadro com tudo selecionado", 10, &mut || {
+        frame(&mut app, vec![])
+    });
+    app.zoom = 6.;
+    time("quadro de perto", 10, &mut || frame(&mut app, vec![]));
+    app.zoom = 1.;
+    time("mover tudo", 5, &mut || {
+        app.change(|s| s.translate([1., 0.]))
+    });
+    time("desfazer", 5, &mut || app.history(true));
+    time("salvar", 1, &mut || {
+        output::encode(&app.doc, output::PROJECT_EXT, 300).unwrap();
+    });
+    time("SVG", 1, &mut || {
+        output::svg(&app.doc);
+    });
+    time("STUDIO3", 1, &mut || {
+        output::encode(&app.doc, "studio3", 300).unwrap();
+    });
+    Ok(())
+}

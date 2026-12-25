@@ -112,3 +112,99 @@ fn the_whole_corner_closes_the_window() {
         time += 5.;
     }
 }
+
+/// Tab percorre cada tela inteira, sem prender o foco nem cair em algo invisível.
+#[test]
+fn tab_goes_around_every_screen() {
+    use egui::{Event, Key, Modifiers, RawInput};
+    let mut problems = Vec::new();
+    type Setup = Box<dyn Fn(&mut App)>;
+    let mut screens: Vec<(String, Setup)> = vec![
+        ("início".into(), Box::new(|a| a.desktop.home = true)),
+        (
+            "biblioteca".into(),
+            Box::new(|a| a.workspace.library = true),
+        ),
+        ("preferências".into(), Box::new(|a| a.settings.show = true)),
+        ("sobre".into(), Box::new(|a| a.desktop.about = true)),
+        ("atalhos".into(), Box::new(|a| a.desktop.keys = true)),
+        ("enviar".into(), Box::new(|a| a.panel_to(crate::Panel::Cut))),
+    ];
+    for s in &crate::sections::SECTIONS {
+        screens.push((
+            s.name.into(),
+            Box::new(move |a| {
+                a.desktop.inspector = true;
+                a.open_section(s);
+            }),
+        ));
+    }
+    for (name, setup) in screens {
+        let mut app = App::default();
+        app.desktop.home = false;
+        app.doc.shapes = vec![crate::model::Shape::new(
+            "Peça",
+            vec![crate::model::Bounds::between([20., 20.], [60., 50.]).rect()],
+            crate::model::INK,
+        )];
+        app.sel = vec![0];
+        setup(&mut app);
+        let ctx = egui::Context::default();
+        crate::ui::style(&ctx);
+        let screen = Rect::from_min_size(Default::default(), vec2(1366., 768.));
+        let mut time = 0.;
+        let mut frame = |app: &mut App, events| {
+            time += 0.1;
+            let input = RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.render(ctx));
+        };
+        for _ in 0..3 {
+            frame(&mut app, vec![]);
+        }
+        let mut seen: Vec<egui::Id> = Vec::new();
+        let mut hidden = 0;
+        let mut back = false;
+        for _ in 0..600 {
+            frame(
+                &mut app,
+                vec![Event::Key {
+                    key: Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+            // A rolagem até o controle é animada.
+            for _ in 0..6 {
+                frame(&mut app, vec![]);
+            }
+            let Some(id) = ctx.memory(|m| m.focused()) else {
+                continue;
+            };
+            if let Some(start) = seen.iter().position(|s| *s == id) {
+                // O primeiro controle pode ser da abertura da tela e não voltar.
+                back = start < 3;
+                break;
+            }
+            let shown = ctx
+                .read_response(id)
+                .is_some_and(|r| r.rect.intersect(r.interact_rect).is_positive());
+            if !shown {
+                hidden += 1;
+            }
+            seen.push(id);
+        }
+        if !back || hidden > 0 {
+            problems.push(format!(
+                "{name}: deu a volta {back}, fora da vista {hidden}"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}

@@ -5,7 +5,6 @@ use crate::ui::rgb;
 use crate::{App, Gesture, Panel, Tool, model::*};
 use anyhow::Context;
 use eframe::egui::{self, Align2, Color32, FontId, Mesh, Pos2, Rect, Sense, Stroke, Vec2, vec2};
-use geo::TriangulateEarcut;
 
 fn constrain_line(a: Pt, b: Pt) -> Pt {
     let theta = (b[1] - a[1]).atan2(b[0] - a[0]);
@@ -716,8 +715,7 @@ impl View {
         let mut mesh = radial.map_or_else(Mesh::default, |(end, _)| {
             Mesh::with_texture(radial_texture(p.ctx(), s, end))
         });
-        for poly in s.polygons() {
-            let t = poly.earcut_triangles_raw();
+        for t in crate::stroke_mesh::fill(p.ctx(), s).iter() {
             if let Some((_, params)) = radial {
                 let offset = mesh.vertices.len() as u32;
                 let size = bounds.size();

@@ -629,7 +629,8 @@ impl App {
                     .show(ui, |ui| {
                         // Folga para a barra de rolagem não cobrir os botões.
                         ui.set_max_width(ui.available_width() - 6.);
-                        self.media_panel(ui)
+                        self.media_panel(ui);
+                        crate::theme::follow_focus(ui);
                     });
             });
         if self.panel != Panel::Media || !self.media.split {

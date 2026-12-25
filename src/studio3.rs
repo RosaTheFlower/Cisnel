@@ -248,7 +248,7 @@ fn dash_block(style: &[u8]) -> Option<Vec<f32>> {
     (0..style.len().saturating_sub(29)).find_map(|at| {
         let body = style.get(at + 5..block_end(style, at)?)?;
         let count = u32_at(body, 12)?.wrapping_add(1) as usize;
-        if count % 2 != 0 || !(2..=64).contains(&count) || body.len() != 16 + 4 * count {
+        if !count.is_multiple_of(2) || !(2..=64).contains(&count) || body.len() != 16 + 4 * count {
             return None;
         }
         let list: Option<Vec<f32>> = (0..count).map(|i| float(body, 16 + 4 * i)).collect();

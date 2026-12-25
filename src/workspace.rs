@@ -577,6 +577,7 @@ impl App {
                                     }
                                 });
                             }
+                            crate::theme::follow_focus(ui);
                         });
                     if let Some(path) = remove {
                         self.settings.library_roots.remove(&path);
@@ -665,6 +666,7 @@ impl App {
                                     }
                                 });
                             }
+                            crate::theme::follow_focus(ui);
                         });
                 });
         }
@@ -878,6 +880,7 @@ fn asset_menu(
                         ui.close_menu();
                     }
                 }
+                crate::theme::follow_focus(ui);
             });
         });
     }
@@ -1138,6 +1141,7 @@ impl Workspace {
                             }
                         });
                     }
+                    crate::theme::follow_focus(ui);
                 });
             if let Some(index) = remove {
                 settings.library_filters.remove(index);

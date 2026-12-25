@@ -69,7 +69,7 @@ Roda em um processo Python separado do editor. O módulo próprio, `src/plotter.
 | O quê | Autoria | Versão | Licença | O que faz aqui |
 |---|---|---|---|---|
 | [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette) | jw@suse.de, juewei@fabmail.org, Alexander Wenger, Johann Gail e colaboradores | commit 308df83 | GPL-2.0. [Texto](licencas/GPL-2.0.txt) | Fala com a máquina e simula o corte |
-| [cameo-cut](https://github.com/bob-takuya/cameo-cut) | bob-takuya | sem cópia aqui | MIT, segundo o driver | Referência que o driver cita para o Bluetooth |
+| [cameo-cut](https://github.com/bob-takuya/cameo-cut) | bob-takuya | sem cópia aqui | [MIT](licencas/MIT-cameo-cut.txt) | Referência que o driver cita para o Bluetooth |
 | [libusb](https://github.com/libusb/libusb) | Equipe do libusb | 1.0.30 | LGPL-2.1 ou posterior. [Texto](licencas/LGPL-2.1.txt) | Acesso USB. A DLL fica separada e pode ser trocada |
 | [PyUSB](https://github.com/pyusb/pyusb) | Wander Lairson Costa, Jonas Malaco e colaboradores | 1.3.1 | [BSD](licencas/BSD-PyUSB.txt) | USB em Python |
 | [Bleak](https://github.com/hbldh/bleak) | Henrik Blidh | 3.1.0 | [MIT](licencas/MIT-bleak.txt) | Bluetooth |

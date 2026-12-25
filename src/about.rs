@@ -154,6 +154,7 @@ impl App {
                             ui.label(text);
                         }
                     }
+                    crate::theme::follow_focus(ui);
                 });
             }
             _ => {

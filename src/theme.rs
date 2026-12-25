@@ -355,6 +355,38 @@ fn dress(ctx: &egui::Context, tema: Tema, glass: bool) {
     ctx.set_theme(theme);
 }
 /// Contorno do controle que recebe o teclado.
+/// Rola a área até o controle que o Tab alcançou fora da vista.
+pub fn follow_focus(ui: &Ui) {
+    let Some(id) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    let slot = egui::Id::new("foco acompanhado");
+    let Some(r) = ui.ctx().read_response(id) else {
+        return;
+    };
+    // Só quando o foco muda, para a roda do mouse continuar livre depois.
+    let inside = ui.max_rect().x_range().contains(r.rect.center().x)
+        && r.rect.center().y >= ui.max_rect().top();
+    if r.layer_id != ui.layer_id() || !inside {
+        return;
+    }
+    // O conteúdo pode mudar de altura logo depois, então vale por alguns quadros.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let since = ui.data_mut(|d| {
+        let (last, since) = d.get_temp_mut_or(slot, (id, pass));
+        if *last != id {
+            (*last, *since) = (id, pass);
+        }
+        *since
+    });
+    if pass - since > 4 {
+        return;
+    }
+    if !r.interact_rect.expand(0.5).contains_rect(r.rect) {
+        ui.scroll_to_rect(r.rect.expand(10.), None);
+    }
+}
+
 pub fn focus_ring(ctx: &egui::Context) {
     let Some(id) = ctx.memory(|m| m.focused()) else {
         return;

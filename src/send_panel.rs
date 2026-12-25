@@ -122,6 +122,7 @@ impl App {
                                     "Modelo alterado. Selecione a conexão antes de enviar.".into();
                             }
                         }
+                        crate::theme::follow_focus(ui);
                     });
             },
         );
@@ -169,6 +170,7 @@ impl App {
                 ui.set_max_width(ui.available_width() - 6.);
                 self.brief_settings(ui);
                 ui.add_space(8.);
+                crate::theme::follow_focus(ui);
             });
     }
     fn holder_cards(&mut self, ui: &mut Ui) {

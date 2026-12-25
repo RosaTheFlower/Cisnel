@@ -23,6 +23,8 @@ pub(crate) struct Clip {
     sent: String,
     /// O texto ainda não foi entregue ao sistema.
     fresh: bool,
+    /// Quantas vezes a mesma cópia já foi colada.
+    times: u32,
     /// Colar já atendido, à espera de a tecla subir.
     pasted: bool,
     /// Teclas de colar que chegaram como teclas comuns.
@@ -143,6 +145,7 @@ impl App {
         }
         self.clip.sent = text;
         self.clip.fresh = true;
+        self.clip.times = 0;
         self.clipboard = chosen;
         if cut {
             self.delete()
@@ -167,7 +170,7 @@ impl App {
             .is_some_and(|text| same(text, &self.clip.sent));
         if own && !self.clipboard.is_empty() {
             if editing {
-                self.paste(self.clipboard.clone());
+                self.paste_again();
             }
             return Ok(());
         }
@@ -208,9 +211,17 @@ impl App {
         if self.clipboard.is_empty() {
             self.message = "Nada para colar. Copie uma peça, uma imagem ou um SVG.".into();
         } else {
-            self.paste(self.clipboard.clone());
+            self.paste_again();
         }
         Ok(())
+    }
+    /// Cada colagem sai um pouco adiante, para as cópias não se esconderem.
+    fn paste_again(&mut self) {
+        let mut items = self.clipboard.clone();
+        let step = 5. * f64::from(self.clip.times % 20);
+        items.iter_mut().for_each(|s| s.translate([step; 2]));
+        self.clip.times += 1;
+        self.paste(items);
     }
     fn leave_home(&mut self) {
         if self.desktop.home || self.workspace.library {
@@ -359,6 +370,9 @@ mod tests {
         a.paste_from(Outside::default())?;
         assert_eq!(a.doc.shapes.len(), 4);
         assert!(a.doc.shapes[3].raster.is_none());
+        // A segunda cópia da mesma peça não cobre a primeira.
+        let [one, two] = [1, 3].map(|i| a.doc.shapes[i].bbox().min[0]);
+        assert!((two - one - 5.).abs() < 0.01);
         Ok(())
     }
 

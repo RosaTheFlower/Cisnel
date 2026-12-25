@@ -335,6 +335,7 @@ impl App {
                                 ui.add_space(4.);
                                 self.home_recent(ui);
                             });
+                        crate::theme::follow_focus(ui);
                     });
             });
     }
