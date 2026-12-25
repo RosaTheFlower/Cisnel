@@ -20,6 +20,6 @@
 | Aba Avançado no Windows | Testada no Linux com mouse simulado: um traço de 200 pontos em 40 quadros levou 0,7 s em 13 megapixels e 9 camadas, sem placa de vídeo | Pintar em uma folha a 300 dpi e ver se o traço acompanha a mão |
 | Caneta com pressão | O código lê a força, mas nenhuma caneta foi usada | Pintar com uma mesa digitalizadora |
 | Texto no Avançado | Não existe. O texto vem do Desenhar como pontos | Fazer uma camada de texto editável |
-| Conversor com arquivos reais | Cinco PDFs reais, em imagem, ficaram iguais aos de outro leitor a olho e na conta. EPS e CDR dependem do Ghostscript e do Inkscape e não foram convertidos aqui | Converter PDFs, EPS e CDR do dia a dia e comparar |
+| Conversor com arquivos reais | Cinco PDFs reais viraram imagem sem erro e foram comparados por conta com outro leitor. Um deles também foi visto lado a lado. EPS e CDR dependem do Ghostscript e do Inkscape e não foram convertidos aqui | Converter PDFs, EPS e CDR do dia a dia e comparar |
 | Acessibilidade por teclado | Tab dá a volta em 36 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |
