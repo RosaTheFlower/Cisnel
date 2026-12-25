@@ -2,26 +2,50 @@
 use eframe::egui;
 use resvg::tiny_skia::{Paint, PathBuilder, Pixmap, Transform};
 
-/// A marca desenhada no tamanho pedido, com fundo transparente.
+/// A marca sobre um quadrado preto de cantos redondos, no tamanho pedido.
 fn draw(edge: u32) -> image::RgbaImage {
     let mut image = Pixmap::new(edge, edge).unwrap();
-    let scale = edge as f32 / 64.;
-    for (color, points) in crate::logo::PIECES {
+    let side = edge as f32;
+    let mut fill = |path: PathBuilder, color: egui::Color32, place: Transform| {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(color.r(), color.g(), color.b(), 255);
+        let path = path.finish().unwrap();
+        image.fill_path(&path, &paint, Default::default(), place, None);
+    };
+    // Um arco de círculo por curva cúbica.
+    let (r, k) = (side * 0.23, side * 0.23 * 0.448);
+    let mut tile = PathBuilder::new();
+    tile.move_to(r, 0.);
+    tile.line_to(side - r, 0.);
+    tile.cubic_to(side - k, 0., side, k, side, r);
+    tile.line_to(side, side - r);
+    tile.cubic_to(side, side - k, side - k, side, side - r, side);
+    tile.line_to(r, side);
+    tile.cubic_to(k, side, 0., side - k, 0., side - r);
+    tile.line_to(0., r);
+    tile.cubic_to(0., k, k, 0., r, 0.);
+    tile.close();
+    let c = &crate::theme::ESCURO;
+    fill(tile, c.painel, Transform::identity());
+    // Nos tamanhos da barra de tarefas a marca ocupa mais do quadrado.
+    let part = if edge < 40 { 0.9 } else { 0.76 };
+    let scale = side * part / 120.;
+    let place = Transform::from_row(
+        scale,
+        0.,
+        0.,
+        scale,
+        side / 2. - 60. * scale,
+        side / 2. - 61. * scale,
+    );
+    for (face, points) in crate::logo::PIECES {
         let mut path = PathBuilder::new();
         path.move_to(points[0][0], points[0][1]);
         for [x, y] in &points[1..] {
             path.line_to(*x, *y);
         }
         path.close();
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(color.r(), color.g(), color.b(), 255);
-        image.fill_path(
-            &path.finish().unwrap(),
-            &paint,
-            Default::default(),
-            Transform::from_scale(scale, scale),
-            None,
-        );
+        fill(path, c.marca[face as usize], place);
     }
     let straight = image
         .pixels()
@@ -66,20 +90,13 @@ fn windows_release_icon() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A 16 px os pedaços continuam separados e com as duas cores.
+/// A 16 px ainda se veem o fundo preto, o cisne branco e o bico vermelho.
 #[test]
-fn small_icon_keeps_the_three_pieces() {
+fn small_icon_keeps_the_three_colours() {
     let icon = draw(16);
-    let solid = |x, y| {
-        let p = icon.get_pixel(x, y).0;
-        assert!(p[3] > 240, "{x},{y} {p:?}");
-        [p[0], p[1], p[2]]
-    };
-    let (top, right, left) = (solid(3, 5), solid(12, 12), solid(3, 13));
-    assert_eq!(top, left);
-    assert_ne!(top, right);
-    // Um corte atravessa o desenho de cima a baixo e outro de lado a lado.
-    assert!((8..13).any(|y| icon.get_pixel(3, y).0[3] < 140));
-    assert!((4..12).any(|x| icon.get_pixel(x, 13).0[3] < 140));
+    let count = |is: fn([u8; 4]) -> bool| icon.pixels().filter(|p| is(p.0)).count();
+    assert!(count(|[r, g, b, a]| a > 240 && r < 60 && g < 60 && b < 60) > 60);
+    assert!(count(|[r, g, b, _]| r > 190 && g > 190 && b > 190) > 25);
+    assert!(count(|[r, g, _, _]| r > 100 && g < 60) > 3);
     assert_eq!(icon.get_pixel(0, 0).0[3], 0);
 }

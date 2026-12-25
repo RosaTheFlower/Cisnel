@@ -1,20 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A marca: um quadrado cortado em três pedaços por um corte inclinado e outro vertical.
-use crate::theme::{SELECAO, TRENA};
+//! A marca: um cisne de papel dobrado, em seis faces.
+use crate::theme;
 use eframe::egui::{Color32, Painter, Rect, Shape, Stroke, vec2};
 
-/// Pedaços em uma grade de 64 × 64, em sentido horário.
-pub(crate) const PIECES: [(Color32, [[f32; 2]; 4]); 3] = [
-    (SELECAO, [[4., 4.], [60., 4.], [60., 22.], [4., 42.]]),
-    (TRENA, [[60., 29.], [60., 60.], [33., 60.], [33., 38.6]]),
-    (SELECAO, [[4., 49.], [26., 41.], [26., 60.], [4., 60.]]),
+/// Papel de cada face: bico, luz ou sombra.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Face {
+    Beak,
+    Light,
+    Shade,
+}
+/// As faces em uma grade de 120, em sentido horário.
+pub(crate) const PIECES: [(Face, [[f32; 2]; 3]); 6] = [
+    (Face::Beak, [[5., 41.], [37., 12.], [44., 31.]]),
+    (Face::Light, [[37., 12.], [65., 47.], [44., 31.]]),
+    (Face::Shade, [[44., 31.], [65., 47.], [28., 86.]]),
+    (Face::Light, [[63., 50.], [60., 110.], [28., 86.]]),
+    (Face::Shade, [[67., 52.], [88., 78.], [64., 110.]]),
+    (Face::Light, [[67., 52.], [115., 34.], [88., 78.]]),
 ];
 
 pub(crate) fn paint(p: &Painter, rect: Rect) {
-    let k = rect.width().min(rect.height()) / 64.;
-    let origin = rect.center() - vec2(32., 32.) * k;
-    for (color, points) in PIECES {
+    let c = theme::of(p.ctx());
+    let k = rect.width().min(rect.height()) / 120.;
+    let origin = rect.center() - vec2(60., 61.) * k;
+    for (face, points) in PIECES {
         let points = points.map(|[x, y]| origin + vec2(x, y) * k);
+        let color: Color32 = c.marca[face as usize];
         p.add(Shape::convex_polygon(points.to_vec(), color, Stroke::NONE));
     }
 }

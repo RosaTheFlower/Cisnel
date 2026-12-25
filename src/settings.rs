@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use crate::shell::edit_sections::{amount, bar, choice, pair, push, share, title};
+use crate::theme::Tema;
 use crate::ui::primary;
 use serde::{Deserialize, Serialize};
 #[derive(Default, Serialize, Deserialize)]
@@ -32,8 +33,11 @@ pub struct Settings {
     pub tags: std::collections::BTreeMap<PathBuf, String>,
     pub(super) collections: Vec<crate::workspace::LibraryCollection>,
     pub(super) library_filters: Vec<crate::workspace::LibraryFilter>,
-    /// Aparência da interface. Sem escolha, vale a clara.
-    pub(super) tema: Option<Tema>,
+    /// Aparência da interface. A chave `tema` das versões anteriores não vale mais:
+    /// o visual é outro, e todos começam no tema de fábrica.
+    pub(super) aparencia: Option<Tema>,
+    /// Painéis e janelas de vidro fosco.
+    pub(super) glass: Option<bool>,
     /// As posições 0 e 3 não têm mais uso.
     view: Option<[bool; 6]>,
     smart_snap: Option<bool>,
@@ -71,12 +75,6 @@ pub struct Settings {
     step: Option<f64>,
     dpi: Option<u32>,
     font: Option<String>,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub enum Tema {
-    #[default]
-    Claro,
-    Escuro,
 }
 impl Settings {
     pub(super) fn animated(&self) -> bool {
@@ -154,7 +152,7 @@ impl App {
                 self.snap,
             ] = view;
         }
-        self.desktop.dark = self.settings.tema == Some(Tema::Escuro);
+        self.desktop.tema = self.settings.aparencia.unwrap_or_default();
         self.desktop.smart = self.settings.smart_snap.unwrap_or(true);
         if let Some((parts, color)) = self.settings.grid_look {
             self.desktop.grid_parts = parts.clamp(1, 10);
@@ -245,11 +243,7 @@ impl App {
     fn capture_preferences(&mut self) {
         self.remember_view();
         self.settings.inspector = Some(self.desktop.inspector);
-        self.settings.tema = Some(if self.desktop.dark {
-            Tema::Escuro
-        } else {
-            Tema::Claro
-        });
+        self.settings.aparencia = Some(self.desktop.tema);
         self.settings.view = Some([
             false,
             self.desktop.rulers,
@@ -283,7 +277,7 @@ impl App {
     }
     /// Projetos abertos há pouco, em grade. As miniaturas entram uma por quadro.
     pub(crate) fn home_recent(&mut self, ui: &mut egui::Ui) {
-        const SIZE: egui::Vec2 = egui::vec2(132., 150.);
+        const SIZE: egui::Vec2 = egui::vec2(216., 200.);
         let recent = self.settings.recent.clone();
         if recent.is_empty() {
             // Lugar reservado, para a tela não parecer incompleta na primeira vez.
@@ -298,7 +292,7 @@ impl App {
                 line.left_bottom(),
                 line.left_top(),
             ];
-            let edge = egui::Stroke::new(1_f32, c.borda_forte);
+            let edge = egui::Stroke::new(1_f32, c.contorno);
             ui.painter()
                 .extend(egui::Shape::dashed_line(&ring, edge, 6., 5.));
             let icon = crate::icons::Icon::Open;
@@ -335,66 +329,77 @@ impl App {
             .max(1.) as usize;
         for row in recent.chunks(cols) {
             ui.horizontal(|ui| {
-                for p in row {
-                    let (rect, response) = ui.allocate_exact_size(SIZE, egui::Sense::click());
-                    let c = theme::t(ui);
-                    let hot = crate::motion::fade(
-                        ui.ctx(),
-                        response.id.with("ponteiro"),
-                        response.hovered(),
-                    );
-                    theme::lifted(ui, rect, hot);
-                    let painter = ui.painter_at(rect);
-                    let area = egui::Rect::from_min_size(
-                        rect.min + egui::vec2(8., 8.),
-                        egui::vec2(116., 108.),
-                    );
-                    if let Some(Some(tex)) = self.settings.previews.get(p) {
-                        let size = tex.size_vec2();
-                        let fit = (area.width() / size.x).min(area.height() / size.y);
-                        // A arte é papel: fundo branco nos dois temas.
-                        let place = egui::Rect::from_center_size(area.center(), size * fit);
-                        painter.rect_filled(place, 0., theme::CLARO.painel);
-                        painter.image(
-                            tex.id(),
-                            place,
-                            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                            egui::Color32::WHITE,
+                for (order, p) in row.iter().enumerate() {
+                    crate::motion::rise(ui, 8 + order, |ui| {
+                        let (rect, response) = ui.allocate_exact_size(SIZE, egui::Sense::click());
+                        let c = theme::t(ui);
+                        let hot = crate::motion::fade(
+                            ui.ctx(),
+                            response.id.with("ponteiro"),
+                            response.hovered(),
                         );
-                    } else {
-                        painter.text(
-                            area.center(),
-                            egui::Align2::CENTER_CENTER,
-                            p.extension()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_uppercase(),
-                            theme::titulo(16.),
-                            c.apoio,
+                        theme::lifted(ui, rect, hot);
+                        let painter = ui.painter_at(rect);
+                        let area = egui::Rect::from_min_size(
+                            rect.min + egui::vec2(8., 8.),
+                            egui::vec2(200., 142.),
                         );
-                    }
-                    let name = p.file_stem().unwrap_or_default().to_string_lossy();
-                    let mut job = egui::text::LayoutJob::simple_singleline(
-                        name.to_string(),
-                        egui::FontId::proportional(12.),
-                        c.tinta,
-                    );
-                    job.wrap = egui::text::TextWrapping::truncate_at_width(area.width());
-                    let text = painter.layout_job(job);
-                    let at = egui::pos2(rect.center().x, rect.bottom() - 17.) - text.size() / 2.;
-                    painter.galley(at, text, c.tinta);
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &*name)
-                    });
-                    response.context_menu(|ui| {
-                        if ui.button("Remover dos recentes").clicked() {
-                            self.settings.recent.retain(|q| q != p);
-                            ui.close_menu();
+                        if let Some(Some(tex)) = self.settings.previews.get(p) {
+                            let size = tex.size_vec2();
+                            let room = area.shrink(8.);
+                            let fit = (room.width() / size.x).min(room.height() / size.y);
+                            // A arte é papel: fundo branco em todos os temas.
+                            let place = egui::Rect::from_center_size(area.center(), size * fit);
+                            painter.rect_filled(area, 12., theme::CLARO.painel);
+                            painter.image(
+                                tex.id(),
+                                place,
+                                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                                egui::Color32::WHITE,
+                            );
+                        } else {
+                            painter.text(
+                                area.center(),
+                                egui::Align2::CENTER_CENTER,
+                                p.extension()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_uppercase(),
+                                theme::titulo(16.),
+                                c.apoio,
+                            );
+                        }
+                        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+                        let folder = p.parent().and_then(|d| d.file_name()).unwrap_or_default();
+                        let folder = folder.to_string_lossy();
+                        for (up, text, font, ink) in [
+                            (32., &name, theme::titulo(13.), c.tinta),
+                            (15., &folder, egui::FontId::proportional(12.), c.apoio),
+                        ] {
+                            let mut job = egui::text::LayoutJob::simple_singleline(
+                                text.to_string(),
+                                font,
+                                ink,
+                            );
+                            job.wrap =
+                                egui::text::TextWrapping::truncate_at_width(area.width() - 8.);
+                            let text = painter.layout_job(job);
+                            let y = rect.bottom() - up - text.size().y / 2.;
+                            painter.galley(egui::pos2(area.left() + 4., y), text, ink);
+                        }
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &*name)
+                        });
+                        response.context_menu(|ui| {
+                            if ui.button("Remover dos recentes").clicked() {
+                                self.settings.recent.retain(|q| q != p);
+                                ui.close_menu();
+                            }
+                        });
+                        if response.on_hover_text(p.display().to_string()).clicked() {
+                            open = Some(p.clone());
                         }
                     });
-                    if response.on_hover_text(p.display().to_string()).clicked() {
-                        open = Some(p.clone());
-                    }
                 }
             });
         }
@@ -465,7 +470,9 @@ impl App {
                 ui.data_mut(|d| d.insert_temp(id, tab));
                 ui.separator();
                 // Mesma altura em todas as abas, para o botão de salvar não pular.
-                let top = ui.cursor().top();
+                // Em tela baixa o conteúdo rola.
+                let room = (ctx.screen_rect().height() - 190.).min(330.);
+                egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).show(ui, |ui| {
                 match tab {
                     0 => {
                         title(ui, "Unidade das medidas");
@@ -523,7 +530,15 @@ impl App {
                                     }
                     2 => {
                         title(ui, "Tema");
-                        choice(ui, &mut self.desktop.dark, &[(false, "Claro"), (true, "Escuro")]);
+                        choice(ui, &mut self.desktop.tema, &theme::TEMAS);
+                        let mut glass = self.settings.glass.unwrap_or(true);
+                        if ui
+                            .check(&mut glass, "Vidro fosco nos painéis")
+                            .on_hover_text("Desligue em computadores mais lentos")
+                            .changed()
+                        {
+                            self.settings.glass = Some(glass);
+                        }
                         let mut animated = self.settings.animated();
                         if ui
                             .check(&mut animated, "Animar painéis, botões e zoom")
@@ -576,7 +591,7 @@ impl App {
                         }
                     }
                 }
-                ui.add_space((top + 318. - ui.cursor().top()).max(0.));
+                });
                 ui.separator();
                 if primary(ui, "Salvar preferências") {
                     self.settings.enabled = true;
@@ -739,8 +754,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         ..Default::default()
     };
     app.apply_preferences();
-    // O tema escuro da versão 0.2 valia só para a barra e vinha ligado de fábrica.
-    assert!(!app.desktop.dark);
+    assert_eq!(app.desktop.tema, Tema::Carbono);
     app.capture_preferences();
     let new = serde_json::to_value(&app.settings)?;
     for (key, value) in old.as_object().unwrap() {
@@ -754,11 +768,17 @@ fn old_settings_keep_every_field() -> Result<()> {
     }
     let known = new.as_object().unwrap().keys();
     let added: Vec<_> = known.filter(|k| old.get(k).is_none()).collect();
-    let ours = ["animations", "inspector_loose", "inspector_width", "tema"];
+    let ours = [
+        "animations",
+        "aparencia",
+        "glass",
+        "inspector_loose",
+        "inspector_width",
+    ];
     assert_eq!(added, ours);
-    app.desktop.dark = true;
+    app.desktop.tema = Tema::Palco;
     app.capture_preferences();
     let back: Settings = serde_json::from_value(serde_json::to_value(&app.settings)?)?;
-    assert_eq!(back.tema, Some(Tema::Escuro));
+    assert_eq!(back.aparencia, Some(Tema::Palco));
     Ok(())
 }

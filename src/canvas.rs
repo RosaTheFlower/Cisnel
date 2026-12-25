@@ -348,8 +348,8 @@ pub(crate) fn wheel_navigation(
 
 fn scroll_canvas(ui: &mut egui::Ui, rect: Rect, extent: Vec2, pan: &mut Vec2) {
     // O trilho é a própria área de desenho; só a alça aparece.
-    let track = t(ui).area;
-    let thumb = t(ui).borda_forte;
+    let track = theme::area();
+    let thumb = t(ui).contorno;
     ui.painter().rect_filled(
         Rect::from_min_size(rect.max, Vec2::splat(SCROLL_WIDTH)),
         0.,
@@ -421,7 +421,13 @@ fn scroll_canvas(ui: &mut egui::Ui, rect: Rect, extent: Vec2, pan: &mut Vec2) {
         }
         handle.min[axis] = offset(pan[axis]);
         handle.max[axis] = handle.min[axis] + size;
-        ui.painter().rect_filled(handle, 8., thumb);
+        // A alça fica fina até o ponteiro chegar perto.
+        let held = response.hovered() || response.is_pointer_button_down_on();
+        let near = crate::motion::fade(ui.ctx(), response.id.with("alça"), held);
+        let mut thin = handle;
+        thin.min[1 - axis] += 4. - 2. * near;
+        thin.max[1 - axis] -= 2.;
+        ui.painter().rect_filled(thin, 4., thumb);
     }
 }
 
@@ -796,8 +802,8 @@ impl View {
     fn entry_edge(&self, p: &egui::Painter, base: Pt, ink: Color32) {
         let center = self.screen([base[0] / 2., -11.]);
         let at = |x: f32, y: f32| center + turn(vec2(x, y), self.turns);
-        let font = FontId::proportional((5.5 * self.k).clamp(8., 15.));
-        let text = p.layout_no_wrap("ENTRA PRIMEIRO".into(), font, ink);
+        let font = FontId::proportional((6. * self.k).clamp(8.5, 15.));
+        let text = p.layout_no_wrap("Entra primeiro".into(), font, ink);
         let half = text.size() / 2.;
         let mut gap = 0.;
         // Com a base muito pequena na tela ficam só as duas pontas.
@@ -819,17 +825,17 @@ impl View {
         let page = Rect::from_two_pos(self.origin, self.screen(size));
         let cut = app.panel == Panel::Cut;
         let c = theme::of(p.ctx());
-        p.rect_filled(rect, 0., c.area);
+        p.rect_filled(rect, 0., theme::area());
         let line = c.base_tinta;
         if app.fleet.setup.mat != "no_mat" {
             let grid = Rect::from_two_pos(self.origin, self.screen(base));
             let mat = grid.expand2(turn(MAT_MARGIN, self.turns).abs() * self.k);
-            let radius = 2. * self.k;
+            let radius = 6. * self.k;
             p.rect_filled(mat, radius, c.base);
             p.rect_stroke(
                 mat,
                 radius,
-                Stroke::new(1_f32, c.borda_forte),
+                Stroke::new(1_f32, c.contorno),
                 egui::StrokeKind::Inside,
             );
             self.entry_edge(p, base, line);
@@ -2214,7 +2220,12 @@ impl App {
                     let shade = SELECAO;
                     let pivot = r.center_top() - vec2(0., 24.);
                     p.line_segment([r.center_top(), pivot], Stroke::new(1_f32, shade));
-                    p.circle(pivot, 5., CLARO.trena, Stroke::new(1.25_f32, CLARO.tinta));
+                    p.circle(
+                        pivot,
+                        5.,
+                        CLARO.primaria,
+                        Stroke::new(1.5_f32, CLARO.painel),
+                    );
                     for point in anchors(b) {
                         let halo = Rect::from_center_size(view.screen(point), Vec2::splat(10.));
                         p.rect_filled(halo, 2., CLARO.painel);

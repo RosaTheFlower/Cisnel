@@ -15,5 +15,6 @@
 | STUDIO3 gravado aqui | Três páginas simples abriram em outro programa na versão anterior | Conferir textos, camadas, imagens e grupos em mais arquivos |
 | Efeitos de STUDIO3 | O nome é avisado, o desenho não | Conseguir arquivos com cada efeito e comparar com a prévia |
 | Desempenho com arquivos grandes | Sem medição recente | Abrir projetos com milhares de peças e imagens grandes e anotar os tempos |
+| Vidro fosco das janelas | Visto no Linux com vídeo por software. No Windows e em placas de vídeo reais, não | Abrir Preferências e um menu sobre o desenho, nos três temas. Se a placa recusar, o fundo deve ficar liso |
 | Acessibilidade por teclado | Parcial | Percorrer cada tela só com Tab, setas, Enter e Esc |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |

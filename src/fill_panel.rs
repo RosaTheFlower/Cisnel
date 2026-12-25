@@ -109,7 +109,7 @@ fn sample(ui: &mut Ui, r: Rect, color: Option<Color>, on: bool) -> bool {
     let border = match (on, response.hovered()) {
         (true, _) => Stroke::new(2.5_f32, c.primaria),
         (_, true) => Stroke::new(1.5_f32, c.tinta),
-        _ => Stroke::new(0.6_f32, c.borda_forte),
+        _ => Stroke::new(1_f32, c.contorno),
     };
     p.rect_stroke(r, 4., border, StrokeKind::Inside);
     if on {
@@ -178,7 +178,7 @@ fn eyedropper(ui: &mut Ui) -> Option<Color> {
         .on_hover_text("Arraste até uma cor nesta janela e solte para usá-la")
         .on_hover_cursor(egui::CursorIcon::Crosshair);
     let c = t(ui);
-    let edge = Stroke::new(1_f32, c.borda_forte);
+    let edge = Stroke::new(1_f32, c.contorno);
     ui.painter()
         .rect(rect, theme::RAIO, c.elevado, edge, StrokeKind::Inside);
     let ink = theme::face(ui, rect, false, response.hovered(), true);

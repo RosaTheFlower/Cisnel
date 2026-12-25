@@ -59,7 +59,7 @@ impl App {
         let c = theme::of(ctx);
         egui::TopBottomPanel::top("linhas")
             .exact_height(BAR)
-            .frame(egui::Frame::new().fill(c.janela))
+            .frame(egui::Frame::new().fill(theme::faixa()))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.x = 4.;
                 let room = ui.available_width();

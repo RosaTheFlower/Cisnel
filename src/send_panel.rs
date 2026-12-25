@@ -15,7 +15,7 @@ impl App {
         egui::SidePanel::left("envio")
             .exact_width(width)
             .resizable(false)
-            .frame(Frame::new().fill(theme::of(ctx).painel).inner_margin(12))
+            .frame(Frame::new().fill(theme::faixa()).inner_margin(12))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6., 8.);
                 self.machine_card(ui);
@@ -79,7 +79,11 @@ impl App {
             (12., state, FontId::proportional(12.), c.apoio),
         ] {
             let at = egui::pos2(left, card.center().y + y);
-            text.text(at, Align2::LEFT_CENTER, label, font, ink);
+            let mut job = egui::text::LayoutJob::simple_singleline(label, font, ink);
+            let room = swap.left() - 6. - left;
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+            let label = text.layout_job(job);
+            text.galley(at - vec2(0., label.size().y / 2.), label, ink);
         }
         let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(swap));
         let response =
@@ -436,7 +440,7 @@ fn fold(ui: &mut Ui, name: &str, open: bool) -> bool {
     ui.painter()
         .rect(r, RAIO, c.elevado, edge, egui::StrokeKind::Inside);
     let icon = if open { Icon::Down } else { Icon::Right };
-    let ink = if open { c.primaria } else { c.tinta };
+    let ink = if open { c.ativo } else { c.tinta };
     let at = r.left_center() + vec2(16., 0.);
     crate::icons::paint(ui.painter(), at, 13., icon, ink);
     let at = r.left_center() + vec2(30., 0.);

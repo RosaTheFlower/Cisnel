@@ -15,6 +15,7 @@ mod embroidery;
 mod finder;
 mod font_maker;
 mod gems;
+mod glass;
 mod home;
 mod icons;
 mod image_effects;

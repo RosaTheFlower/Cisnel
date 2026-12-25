@@ -19,27 +19,30 @@ impl App {
         let height = ctx.available_rect().height() - 4.;
         let fit = |room| Grid::fit(count, asked, base, room, rails::limit(ctx), Some(62.));
         let mut grid = fit(height - GAP * GROUPS.len() as f32);
+        let mut gap = GAP;
         if grid.cols > 1 {
             // Sem as divisórias, sobra altura para mais uma linha.
             grid = fit(height);
+            gap = 0.;
         }
         egui::SidePanel::right("panels")
             .exact_width(grid.width)
             .resizable(false)
-            .frame(Frame::new().fill(theme::of(ctx).painel).inner_margin(0))
+            .frame(Frame::new().fill(theme::faixa()).inner_margin(0))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let bar = ui.max_rect();
+                rails::marker(ui, false);
                 let mut start = bar.min + vec2(0., 4.);
                 let mut group = SECTIONS[0].group;
                 let split = |ui: &Ui, start: &mut egui::Pos2, i| {
                     // Em várias colunas os grupos seguem corridos.
-                    if grid.cols == 1 {
-                        let y = grid.rect(*start, i).top() + GAP / 2.;
+                    if grid.cols == 1 && gap > 0. {
+                        let y = grid.rect(*start, i).top() + gap / 2.;
                         let line = Stroke::new(1_f32, t(ui).borda);
                         ui.painter()
                             .hline(bar.left() + 9.0..=bar.right() - 9., y, line);
-                        start.y += GAP;
+                        start.y += gap;
                     }
                 };
                 for (i, s) in rail().enumerate() {

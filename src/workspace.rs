@@ -546,6 +546,7 @@ impl App {
             egui::SidePanel::left("library_tree")
                 .default_width(215.)
                 .width_range(145.0..=360.)
+                .frame(Frame::side_top_panel(&ctx.style()).fill(theme::faixa()))
                 .show(ctx, |ui| {
                     ui.spacing_mut().item_spacing = vec2(6., 5.);
                     // Sem isto a coluna encolheria até o tamanho do conteúdo.
@@ -676,7 +677,7 @@ impl App {
         if let Some(path) = switch {
             self.run(|a| a.workspace.list(path));
         }
-        egui::CentralPanel::default().frame(Frame::new().fill(theme::of(ctx).janela).inner_margin(10)).show(ctx,|ui|{
+        egui::CentralPanel::default().frame(Frame::new().fill(theme::area()).inner_margin(10)).show(ctx,|ui|{
  crate::motion::appear(ui);
  ui.horizontal_wrapped(|ui|{
  for (on,icon,tip) in [(false,crate::icons::Icon::Tiles,"Ícones"),(true,crate::icons::Icon::List,"Lista")]{

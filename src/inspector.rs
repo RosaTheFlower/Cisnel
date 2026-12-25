@@ -52,7 +52,7 @@ pub(crate) fn panel_face(
     let c = t(ui);
     let shadow = ui.visuals().window_shadow;
     ui.painter().add(shadow.as_shape(panel, RAIO_JANELA));
-    ui.painter().rect_filled(panel, RAIO_JANELA, c.painel);
+    ui.painter().rect_filled(panel, RAIO_JANELA, theme::solta());
     let mut header = panel;
     header.set_height(HEADER);
     let radius = if collapsed {
@@ -65,7 +65,8 @@ pub(crate) fn panel_face(
         }
     };
     let ink = c.tinta;
-    ui.painter().rect_filled(header, radius, c.elevado);
+    ui.painter()
+        .rect_filled(header, radius, c.elevado.gamma_multiply(0.5));
     if !collapsed {
         ui.painter().hline(
             header.x_range(),
@@ -103,7 +104,7 @@ pub(crate) fn panel_face(
         theme::titulo(13.),
         ink,
     );
-    let look = |res: &egui::Response| if res.hovered() { c.primaria } else { ink };
+    let look = |res: &egui::Response| if res.hovered() { c.ativo } else { ink };
     let turn = motion::fade(ui.ctx(), id.with("seta"), !collapsed);
     theme::arrow(p, fold.center(), turn, look(&toggle));
     icons::paint(p, close.center(), 14., Icon::Close, look(&dismiss));
@@ -168,7 +169,7 @@ impl App {
             return false;
         };
         let width = self.inspector_width();
-        let frame = Frame::new().fill(theme::of(ctx).painel);
+        let frame = Frame::new().fill(theme::faixa());
         // O conteúdo tem endereço próprio, para guardar a rolagem ao abrir e fechar.
         let inside = |ui: &mut Ui| {
             let whole = ui.max_rect();
@@ -267,9 +268,9 @@ impl App {
                     let turn = motion::open(ui.ctx(), res.id.with("seta"), expanded);
                     let p = ui.painter();
                     let face = r.shrink2(vec2(6., 1.5));
-                    let fill = c.elevado.lerp_to_gamma(c.tinta_ativa, hot.max(turn * 0.6));
+                    let fill = c.tinta_ativa.gamma_multiply(turn.max(hot * 0.5));
                     p.rect_filled(face, theme::RAIO, fill);
-                    let ink = if on { c.primaria } else { c.tinta };
+                    let ink = if on { c.ativo } else { c.tinta };
                     theme::arrow(p, r.left_center() + vec2(18., 0.), turn, c.apoio);
                     icons::paint(p, r.left_center() + vec2(37., 0.), 16., s.icon, ink);
                     p.text(

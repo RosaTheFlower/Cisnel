@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Movimento da interface: transições curtas, que nunca atrasam um comando.
 //! Desligado, todo valor chega ao destino no mesmo quadro.
-use eframe::egui::{Context, Id, Rect, Ui, UiBuilder, emath, pos2, vec2};
+use eframe::egui::{Context, Id, Rect, Ui, UiBuilder, emath, layers::ShapeIdx, pos2, vec2};
 use std::hash::Hash;
 
 /// Realces e botões, em segundos.
@@ -119,6 +119,49 @@ pub fn flash(ctx: &Context, id: Id, text: &str) -> f32 {
 pub fn screen(ctx: &Context, key: impl Hash) {
     let k = enter(ctx, Id::new("tela"), key);
     ctx.data_mut(|d| d.insert_temp(Id::new("tela à vista"), k));
+}
+/// Conteúdo que sobe e surge quando a tela abre. `order` diz a vez dele na fila.
+pub fn rise<R>(ui: &mut Ui, order: usize, add: impl FnOnce(&mut Ui) -> R) -> R {
+    const TIME: f32 = 0.34;
+    const STEP: f32 = 0.035;
+    let ctx = ui.ctx().clone();
+    let k = if on(&ctx) {
+        let key = Id::new("tela").with("chegada");
+        let turn: Option<(u64, u32)> = ctx.data(|d| d.get_temp(Id::new("tela")));
+        let now = ctx.input(|i| i.time);
+        // Cada troca de tela conta o tempo de novo.
+        let since = match ctx.data(|d| d.get_temp::<(Option<(u64, u32)>, f64)>(key)) {
+            Some((last, at)) if last == turn => (now - at) as f32,
+            _ => {
+                ctx.data_mut(|d| d.insert_temp(key, (turn, now)));
+                0.
+            }
+        };
+        ((since - STEP * order as f32) / TIME).clamp(0., 1.)
+    } else {
+        1.
+    };
+    if k >= 1. {
+        return add(ui);
+    }
+    ctx.request_repaint();
+    let k = emath::easing::cubic_out(k);
+    let layer = ui.layer_id();
+    let next = || ctx.graphics_mut(|g| g.entry(layer).next_idx());
+    let from = next();
+    let before = ui.opacity();
+    ui.set_opacity(before * k);
+    let out = add(ui);
+    ui.set_opacity(before);
+    let to = next();
+    let down = vec2(0., 22. * (1. - k));
+    ctx.graphics_mut(|g| {
+        for i in from.0..to.0 {
+            g.entry(layer)
+                .mutate_shape(ShapeIdx(i), |s| s.shape.translate(down));
+        }
+    });
+    out
 }
 /// Aplica o surgimento da tela atual a este conteúdo.
 pub fn appear(ui: &mut Ui) {

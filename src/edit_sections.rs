@@ -177,7 +177,7 @@ impl Step<'_> {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
             });
             let c = t(ui);
-            let ink = press_face(ui, &res, r, c.elevado, c.borda_forte);
+            let ink = press_face(ui, &res, r, c.elevado, c.contorno);
             crate::icons::paint(ui.painter(), r.center(), 12., icon, ink);
             #[cfg(test)]
             crate::ui::marca(ui, &format!("{} {tip}", self.label), r);
@@ -360,7 +360,7 @@ pub(crate) fn amount<T: Numeric>(
     p.rect_filled(line(right + 2.), 2., c.borda);
     p.rect_filled(line(mark.x), 2., c.primaria);
     p.circle_filled(mark, 7. + 5. * hot, c.primaria.gamma_multiply(0.18 * hot));
-    p.circle(mark, 7., c.painel, Stroke::new(2.5_f32, c.primaria));
+    p.circle(mark, 7., Color32::WHITE, Stroke::new(3.5_f32, c.primaria));
     changed
 }
 
@@ -469,13 +469,13 @@ pub(super) fn confirm(ui: &mut Ui, on: bool, hint: &str) -> Option<bool> {
         let r = Rect::from_min_size(foot.min + vec2((half + 6.) * i as f32, 0.), vec2(half, 32.));
         let text = RichText::new(label).size(12.5);
         let button = if i == 1 && on {
-            Button::new(text.strong().color(c.sobre_primaria))
+            Button::new(text.font(theme::titulo(12.5)).color(c.sobre_primaria))
                 .fill(c.primaria)
                 .stroke(Stroke::NONE)
         } else {
             Button::new(text.color(c.apoio))
-                .fill(c.painel)
-                .stroke(Stroke::new(1_f32, c.borda))
+                .fill(c.elevado)
+                .stroke(Stroke::new(1_f32, c.contorno))
         };
         let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r));
         let res = inner
@@ -526,7 +526,7 @@ pub(crate) fn push(ui: &mut Ui, label: &str, on: bool, size: Vec2) -> egui::Resp
             egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
         });
         let c = t(ui);
-        let ink = press_face(ui, &res, r, c.elevado, c.borda_forte);
+        let ink = press_face(ui, &res, r, c.elevado, c.contorno);
         let text = text(ui, r.width() - 8.);
         let cut = text.elided;
         let at = r.center() - text.size() / 2.;
@@ -1423,7 +1423,7 @@ impl App {
         let mut picked = None;
         let mut budget = 2;
         Frame::new()
-            .stroke(Stroke::new(1_f32, t(ui).borda_forte))
+            .stroke(Stroke::new(1_f32, t(ui).contorno))
             .corner_radius(theme::RAIO)
             .inner_margin(4)
             .show(ui, |ui| {

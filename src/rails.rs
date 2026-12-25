@@ -4,9 +4,9 @@ use super::*;
 use egui::{CursorIcon, Id, Rect, Sense, Ui};
 
 /// Largura das barras esquerda e direita, em uma coluna.
-pub(super) const DEFAULT: [f32; 2] = [48., 44.];
+pub(super) const DEFAULT: [f32; 2] = [54., 46.];
 const MIN_W: f32 = 40.;
-const MIN_H: f32 = 30.;
+const MIN_H: f32 = 28.;
 pub(super) const MAX_WIDTH: f32 = 330.;
 const HANDLE: f32 = 6.;
 
@@ -76,17 +76,48 @@ pub(super) fn limit(ctx: &egui::Context) -> f32 {
 
 /// Fundo de uma célula: a ativa ganha uma barra na borda de fora. Devolve a cor do desenho.
 pub(super) fn face(ui: &Ui, cell: Rect, left: bool, active: bool, hovered: bool) -> egui::Color32 {
-    let ink = crate::theme::face(ui, cell.shrink2(Vec2::new(5., 3.)), active, hovered, true);
-    let id = crate::motion::spot(ui, cell).with("barra");
-    let k = crate::motion::fade(ui.ctx(), id, active);
-    if k > 0. {
-        let x = if left { cell.left() } else { cell.right() };
-        let size = Vec2::new(6., (cell.height() - 14.).max(8.) * k);
-        let bar = Rect::from_center_size(egui::pos2(x, cell.center().y), size);
-        let c = crate::theme::t(ui);
-        ui.painter().rect_filled(bar, 3., c.primaria);
+    let c = crate::theme::t(ui);
+    if active {
+        let r = cell.shrink2(Vec2::new(5., 3.));
+        ui.data_mut(|d| d.insert_temp(Id::new(("ativo na barra", left)), r));
     }
-    ink
+    let id = crate::motion::spot(ui, cell).with(("barra", left));
+    let on = crate::motion::fade(ui.ctx(), id, active);
+    let hot = crate::motion::fade(ui.ctx(), id.with("ponteiro"), hovered && !active);
+    if hot > 0. {
+        let r = cell.shrink2(Vec2::new(5., 3.));
+        let fill = c.elevado.gamma_multiply(hot);
+        ui.painter().rect_filled(r, crate::theme::RAIO, fill);
+    }
+    c.tinta
+        .lerp_to_gamma(if left { c.sobre_primaria } else { c.ativo }, on)
+}
+/// Marcador do item ativo de uma barra. Desliza de um para outro, por baixo dos desenhos.
+pub(super) fn marker(ui: &Ui, left: bool) {
+    let id = Id::new(("ativo na barra", left));
+    // Quem está ativo se anuncia ao ser desenhado, no quadro anterior.
+    let now = ui.data_mut(|d| {
+        let r = d.get_temp::<Rect>(id);
+        d.remove::<Rect>(id);
+        r
+    });
+    let last = id.with("último");
+    if let Some(r) = now {
+        ui.data_mut(|d| d.insert_temp(last, r));
+    }
+    let k = crate::motion::fade(ui.ctx(), id.with("à vista"), now.is_some());
+    let Some(r) = ui.data(|d| d.get_temp::<Rect>(last)).filter(|_| k > 0.) else {
+        return;
+    };
+    let r = crate::motion::slide(ui.ctx(), id.with("lugar"), ui.max_rect(), r);
+    let c = crate::theme::t(ui);
+    let fill = if left { c.primaria } else { c.tinta_ativa };
+    let shrink = 4. * (1. - k);
+    ui.painter().rect_filled(
+        r.shrink(shrink),
+        crate::theme::RAIO + 2,
+        fill.gamma_multiply(k),
+    );
 }
 
 /// Borda de arraste. Devolve a nova largura pedida, ou `None` dentro de `Some` para o padrão.
@@ -157,7 +188,7 @@ pub(super) fn handle(ui: &Ui, bar: Rect, left: bool, width: f32, base: f32) -> O
 
 #[test]
 fn icons_always_fit_and_follow_the_width() {
-    for (count, base) in [(9, 48.), (20, 44.)] {
+    for (count, base) in [(9, DEFAULT[0]), (20, DEFAULT[1])] {
         for height in [300., 420., 560., 686., 900., 1400.] {
             for asked in [
                 None,
@@ -172,7 +203,7 @@ fn icons_always_fit_and_follow_the_width() {
                     g.height(count) <= height + 0.01,
                     "{count} {height} {asked:?} {g:?}"
                 );
-                assert!(g.cell.x >= 40. && g.cell.y >= 30.);
+                assert!(g.cell.x >= 40. && g.cell.y >= MIN_H);
                 let last = g.rect(egui::Pos2::ZERO, count - 1);
                 assert!(last.right() <= g.width + 0.01 && last.bottom() <= height + 0.01);
             }
@@ -180,11 +211,11 @@ fn icons_always_fit_and_follow_the_width() {
     }
     // Mais largura vira mais colunas, sem voltar atrás no caminho.
     let mut cols = 0;
-    for w in 44..330 {
-        let g = Grid::fit(20, Some(w as f32), 44., 2000., 330., None);
+    for w in 46..330 {
+        let g = Grid::fit(20, Some(w as f32), DEFAULT[1], 2000., 330., None);
         assert!(g.cols >= cols && g.width >= w as f32);
         cols = g.cols;
     }
     assert_eq!(cols, 8);
-    assert_eq!(Grid::fit(20, None, 44., 620., 330., None).cols, 1);
+    assert_eq!(Grid::fit(20, None, DEFAULT[1], 580., 330., None).cols, 1);
 }

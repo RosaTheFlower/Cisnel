@@ -540,7 +540,12 @@ impl eframe::App for App {
 }
 impl App {
     pub fn render(&mut self, ctx: &egui::Context) {
-        theme::apply(ctx, self.desktop.dark);
+        theme::apply(
+            ctx,
+            self.desktop.tema,
+            self.settings.glass.unwrap_or(true) && crate::glass::works(),
+        );
+        theme::backdrop(ctx);
         for line in self.fleet.poll(ctx) {
             self.message = line.clone();
             self.jobs_log.push(line);
@@ -576,6 +581,7 @@ impl App {
         self.finder_window(ctx);
         drop_hint(ctx);
         theme::focus_ring(ctx);
+        crate::glass::behind_windows(ctx);
     }
     fn display_error(&mut self, ctx: &egui::Context) {
         if let Some(message) = self.error.clone() {
@@ -608,10 +614,10 @@ fn drop_hint(ctx: &egui::Context) {
     let edge = egui::Stroke::new(3_f32, c.primaria);
     let fill = c.tinta_ativa.gamma_multiply(0.55);
     p.rect(r, 18, fill, edge, egui::StrokeKind::Inside);
-    let text = p.layout_no_wrap("Solte para abrir".into(), theme::titulo(20.), c.primaria);
+    let text = p.layout_no_wrap("Solte para abrir".into(), theme::titulo(20.), c.ativo);
     let tag = egui::Rect::from_center_size(r.center(), text.size() + egui::vec2(44., 24.));
     p.rect_filled(tag, 14, c.painel);
-    p.galley(tag.center() - text.size() / 2., text, c.primaria);
+    p.galley(tag.center() - text.size() / 2., text, c.ativo);
 }
 #[cfg(feature = "ui-preview")]
 impl App {
@@ -652,7 +658,7 @@ impl App {
                 "pagina"
             } else if self.desktop.inspector && self.panel == Panel::Paint {
                 "preencher"
-            } else if self.desktop.dark {
+            } else if self.desktop.tema != theme::Tema::Pluma {
                 "desenho"
             } else {
                 "desenho-claro"
@@ -684,7 +690,7 @@ impl App {
                 "preencher" => {
                     self.desktop.inspector = false;
                     self.panel = Panel::Page;
-                    self.desktop.dark = false;
+                    self.desktop.tema = theme::Tema::Pluma;
                     self.doc.size = [210., 297.];
                     for s in &mut self.doc.shapes {
                         s.translate([-47., 0.]);
@@ -692,7 +698,7 @@ impl App {
                     self.sel.clear();
                 }
                 "desenho-claro" => {
-                    self.desktop.dark = true;
+                    self.desktop.tema = theme::Tema::Carbono;
                     self.doc.size = [304.8; 2];
                     for s in &mut self.doc.shapes {
                         s.translate([47., 0.]);

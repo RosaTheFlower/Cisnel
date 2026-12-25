@@ -47,6 +47,12 @@ cargo build --locked --release --no-default-features
 
 A lista completa, com as bibliotecas que estas usam, as fontes do egui e os textos que cada pacote publica, está em [`licencas/BIBLIOTECAS-RUST.txt`](licencas/BIBLIOTECAS-RUST.txt). Para refazer: `python licencas/gerar.py`.
 
+## Letra da interface
+
+| O quê | Autoria | Versão | Licença | O que faz aqui |
+|---|---|---|---|---|
+| [Instrument Sans](https://github.com/Instrument/instrument-sans) | The Instrument Sans Project Authors, 2022 | pesos 400 e 600, do pacote `@expo-google-fonts/instrument-sans` 0.4.2 | [OFL-1.1](licencas/OFL-Instrument-Sans.txt) | Textos e títulos da janela. Os arquivos em `fontes/` são os originais, sem mudanças |
+
 ## Dicionários
 
 | Idioma | Autoria | Licença |

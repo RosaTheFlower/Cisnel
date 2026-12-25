@@ -15,7 +15,7 @@ pub fn rgb([r, g, b]: Color) -> Color32 {
 pub(crate) fn option(ui: &Ui, text: impl Into<RichText>, on: bool) -> Button<'static> {
     let mut text = text.into();
     if on {
-        text = text.color(t(ui).primaria);
+        text = text.color(t(ui).ativo);
     }
     // O egui deixa reto o canto do botão escolhido.
     Button::new(text)
@@ -131,7 +131,7 @@ pub(crate) fn num(ui: &mut Ui, label: &str, v: &mut f64, min: f64, max: f64) -> 
 /// Botão da ação principal. Em coluna, ocupa a linha inteira.
 pub(crate) fn primary(ui: &mut Ui, s: &str) -> bool {
     let c = t(ui);
-    let button = Button::new(RichText::new(s).strong().color(c.sobre_primaria))
+    let button = Button::new(RichText::new(s).font(titulo(13.)).color(c.sobre_primaria))
         .fill(c.primaria)
         .stroke(Stroke::NONE);
     if ui.layout().is_horizontal() {
@@ -385,12 +385,11 @@ impl App {
             .exact_width(grid.width)
             .resizable(false)
             .show_separator_line(false)
-            .frame(
-                Frame::new()
-                    .fill(crate::theme::of(ctx).painel)
-                    .inner_margin(0),
-            )
-            .show(ctx, |ui| design_tools::show(self, ui, grid));
+            .frame(Frame::new().fill(crate::theme::faixa()).inner_margin(0))
+            .show(ctx, |ui| {
+                crate::rails::marker(ui, true);
+                design_tools::show(self, ui, grid)
+            });
     }
     pub(crate) fn layers(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);

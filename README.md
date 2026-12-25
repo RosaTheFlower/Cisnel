@@ -19,7 +19,7 @@ O programa abre na tela inicial. Escolha um formato pronto, um projeto recente o
 - As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. As seções que não estão no índice ficam no menu **Painéis**.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
-- **Exibir → Tema** troca entre claro e escuro. **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras e animações. Sem escolha sua, as animações seguem o ajuste do Windows.
+- O programa abre no tema **Carbono** (preto, com vermelho e branco). **Exibir → Tema** troca para **Pluma** (claro) ou **Palco** (vermelho). **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras, animações e o vidro fosco das janelas e menus, que pode ser desligado. Sem escolha sua, as animações seguem o ajuste do Windows.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
 - Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
 

@@ -609,7 +609,7 @@ impl App {
         egui::SidePanel::right("media-settings")
             .default_width(286.)
             .width_range(230.0..=400.)
-            .frame(egui::Frame::new().fill(c.painel).inner_margin(10))
+            .frame(egui::Frame::new().fill(theme::faixa()).inner_margin(10))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
                 ui.horizontal(|ui| {
@@ -636,7 +636,7 @@ impl App {
             return;
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(c.janela))
+            .frame(egui::Frame::new().fill(theme::area()))
             .show(ctx, |ui| {
                 if self.media.tiled {
                     self.tile_workspace(ui);

@@ -4,7 +4,7 @@ use super::*;
 use crate::shell::edit_sections::push;
 use crate::theme::{self, CLARO, t};
 use crate::ui::{note, primary};
-use egui::{Color32, FontId, Frame, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Color32, FontId, Frame, Pos2, Rect, RichText, Sense, Stroke, Ui, vec2};
 use std::f32::consts::TAU;
 
 struct Model {
@@ -46,112 +46,119 @@ static MODELS: [Model; 10] = [
     model("pontos", "Desenho em pontos", CARD, Panel::Image, Some(sections::TRACO)),
 ];
 
-/// Miniatura de 48 de cada formato. As folhas são brancas nos dois temas.
+/// Miniatura de 48 de cada formato, sobre papel branco em todos os temas.
 fn model_icon(p: &egui::Painter, center: Pos2, key: &str) {
+    const RED: Color32 = Color32::from_rgb(0xB5, 0x16, 0x0F);
+    const GREEN: Color32 = Color32::from_rgb(0x1F, 0x5B, 0x45);
+    const WINE: Color32 = Color32::from_rgb(0x4A, 0x1D, 0x2E);
+    const PINK: Color32 = Color32::from_rgb(0xE9, 0x8C, 0x98);
+    const YELLOW: Color32 = theme::TRENA;
+    let paper = CLARO.painel;
+    let tile = Rect::from_center_size(center, vec2(48., 48.));
+    p.rect_filled(tile, 13., paper);
+    // Os desenhos ocupam uma grade de 40 no meio.
     let at = |x: f32, y: f32| center + vec2(x, y);
-    let c = theme::of(p.ctx());
-    let (plum, blue, yellow, ink) = (theme::SELECAO, c.suporte2, theme::TRENA, c.tinta);
     let fill = |points: &[(f32, f32)], color: Color32| {
         let points = points.iter().map(|&(x, y)| at(x, y)).collect();
-        p.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+        p.add(egui::Shape::convex_polygon(
+            points,
+            color,
+            Stroke::new(1_f32, color),
+        ));
     };
     let line = |points: Vec<Pos2>, width: f32, color: Color32| {
+        for end in [points[0], points[points.len() - 1]] {
+            p.circle_filled(end, width / 2., color);
+        }
         p.add(egui::Shape::line(points, Stroke::new(width, color)));
     };
-    let sheet = |w: f32, h: f32| {
-        let r = Rect::from_center_size(center, vec2(w, h));
-        let edge = Stroke::new(1_f32, c.borda_forte);
-        p.rect(r, 0., CLARO.painel, edge, StrokeKind::Inside);
+    let block = |x: f32, y: f32, w: f32, h: f32, round: f32, color: Color32| {
+        p.rect_filled(Rect::from_min_size(at(x, y), vec2(w, h)), round, color);
     };
     match key {
         "adesivos" => {
-            sheet(36., 46.);
-            p.circle_filled(at(-7., -12.), 7.5, plum);
-            fill(&[(8., -20.), (15., -6.), (1., -6.)], yellow);
-            let r = Rect::from_center_size(at(0., 10.), vec2(24., 14.));
-            p.rect_filled(r, 5., CLARO.suporte2);
+            p.circle_filled(at(-7., -7.5), 7., RED);
+            block(3., -14., 13., 13., 4., YELLOW);
+            block(-14., 4., 29., 11., 5.5, GREEN);
         }
         "cartao" => {
-            fill(
-                &[(-19., 18.), (-6., -20.), (3., -20.), (-10., 18.)],
-                c.borda_forte,
-            );
-            fill(&[(-6., -20.), (3., -20.), (21., 18.), (12., 18.)], plum);
-            line(vec![at(-23., 19.), at(23., 19.)], 2., ink);
+            fill(&[(-16., 14.), (-4., -14.), (2., -11.), (-6., 14.)], PINK);
+            fill(&[(-4., -14.), (3., -14.), (16., 14.), (7., 14.)], RED);
         }
         "etiquetas" => {
-            for (y, color) in [(-11., blue), (11., plum)] {
-                let tag = [
-                    (-21., 0.),
-                    (-13., -8.5),
-                    (21., -8.5),
-                    (21., 8.5),
-                    (-13., 8.5),
-                ];
+            for (y, color) in [(-8., RED), (8., YELLOW)] {
+                let tag = [(-16., 0.), (-10., -6.), (16., -6.), (16., 6.), (-10., 6.)];
                 fill(&tag.map(|(x, dy)| (x, y + dy)), color);
-                p.circle_filled(at(-12., y), 2.8, c.painel);
+                p.circle_filled(at(-9., y), 2., paper);
             }
         }
         "caneta" => {
-            let wave = (0..=48)
+            let wave = (0..=40)
                 .map(|i| {
-                    let k = i as f32 / 48.;
-                    at(
-                        -22. + 34. * k,
-                        15. - 7. * (k * TAU * 2.5).sin() * (1. - 0.4 * k),
-                    )
+                    let k = i as f32 / 40.;
+                    let y = 7. - 6.5 * (k * TAU * 2.).sin() * (1. - 0.4 * k);
+                    at(-17. + 22. * k, y)
                 })
                 .collect();
-            line(wave, 2.5, blue);
-            fill(&[(11., 15.), (12.5, 7.), (17., 11.5)], ink);
-            fill(&[(12.5, 7.), (17., 11.5), (23.5, -16.), (17.5, -22.)], plum);
+            line(wave, 2.2, RED);
+            fill(&[(5., 9.), (6., 3.), (10.5, 5.5)], WINE);
+            fill(&[(6., 3.), (10.5, 5.5), (16.5, -13.), (11.5, -15.)], WINE);
         }
         "carimbo" => {
-            p.circle_filled(at(0., -14.), 7.5, plum);
-            fill(&[(-4., -9.), (4., -9.), (6., 4.), (-6., 4.)], plum);
-            fill(&[(-18., 4.), (18., 4.), (18., 12.), (-18., 12.)], ink);
-            line(vec![at(-20., 18.), at(20., 18.)], 3., yellow);
+            p.circle_filled(at(0., -10.), 6., RED);
+            fill(&[(-3., -7.), (3., -7.), (4.5, 1.), (-4.5, 1.)], RED);
+            block(-13., 2., 26., 7., 2., WINE);
+            block(-15., 12., 30., 3., 1.5, YELLOW);
         }
         "relevo" => {
-            sheet(46., 34.);
-            for k in 0..5 {
-                let y = -10. + 5. * k as f32;
-                let hill = (0..=24)
+            for k in 0..3 {
+                let y = -9. + 9. * k as f32;
+                let hill = (0..=30)
                     .map(|i| {
-                        let x = i as f32 / 12. - 1.;
-                        at(17. * x, y + 3. - 7. * (-6. * x * x).exp())
+                        let x = i as f32 / 30.;
+                        at(-15. + 30. * x, y - 3. * (x * TAU * 1.5).sin())
                     })
                     .collect();
-                line(hill, 1.5, plum);
+                line(hill, 1.8, RED);
             }
         }
         "foto" => {
-            fill(&[(-9., -12.), (-6., -18.), (6., -18.), (9., -12.)], ink);
-            let body = Rect::from_center_size(at(0., 3.), vec2(44., 30.));
-            p.rect_filled(body, 3., ink);
-            fill(&[(-8., -5.), (8., -5.), (12., 12.), (-12., 12.)], c.painel);
-            p.circle_filled(at(17., -7.), 2., yellow);
+            fill(&[(-7., -8.), (-5., -13.), (5., -13.), (7., -8.)], WINE);
+            block(-17., -9., 34., 23., 4., WINE);
+            fill(&[(-6., -5.), (6., -5.), (9., 9.), (-9., 9.)], paper);
+            p.circle_filled(at(13., -5.), 1.6, YELLOW);
         }
         "strass" => {
             for i in 0..12 {
                 let (s, k) = (i as f32 / 12. * TAU).sin_cos();
-                let color = [plum, blue, yellow][i % 3];
-                p.circle_filled(at(18. * k, 18. * s), 3.8, color);
+                let color = [RED, YELLOW, WINE][i % 3];
+                p.circle_filled(at(14. * k, 14. * s), 2.8, color);
             }
         }
         "pontos" => {
-            for x in -4_i32..=4 {
+            for x in -5_i32..=5 {
                 for y in -2_i32..=2 {
                     let (x, y) = (x as f32, y as f32);
-                    let lift = 5. * (x * 0.8).sin();
-                    let size = 2.6 - 0.75 * y.abs();
-                    p.circle_filled(at(5.2 * x, 7. * y + lift), size, blue);
+                    let size = 0.7 + 1.1 * (x * 0.55 + y * 0.8 + 3.6).sin().abs();
+                    p.circle_filled(at(3.3 * x, 4.6 * y), size, RED);
                 }
             }
         }
         _ => {
-            sheet(34., 46.);
-            fill(&[(5., -23.), (17., -11.), (5., -11.)], CLARO.borda);
+            let edge = Stroke::new(1.5_f32, CLARO.borda_forte);
+            let sheet = [
+                (-12., -16.),
+                (5., -16.),
+                (12., -9.),
+                (12., 16.),
+                (-12., 16.),
+            ];
+            let ring = |points: &[(f32, f32)]| {
+                let points = points.iter().map(|&(x, y)| at(x, y)).collect();
+                p.add(egui::Shape::closed_line(points, edge));
+            };
+            ring(&sheet);
+            ring(&[(5., -16.), (12., -9.), (5., -9.)]);
         }
     }
 }
@@ -245,26 +252,29 @@ impl App {
         for first in (0..MODELS.len()).step_by(cols) {
             ui.horizontal(|ui| {
                 for (i, m) in MODELS.iter().enumerate().skip(first).take(cols) {
-                    let size = m.size.unwrap_or_else(|| self.blank_doc().size);
-                    let res = card(ui, vec2(width, 72.), m.name);
-                    let r = res.rect;
-                    model_icon(ui.painter(), r.left_center() + vec2(38., 0.), m.key);
-                    let factor = self.settings.unit.factor();
-                    let [w, h] = size.map(|v| {
-                        let v = format!("{:.1}", v / factor);
-                        v.trim_end_matches(".0").replace('.', ",")
+                    let chosen = crate::motion::rise(ui, i, |ui| {
+                        let size = m.size.unwrap_or_else(|| self.blank_doc().size);
+                        let res = card(ui, vec2(width, 72.), m.name);
+                        let r = res.rect;
+                        model_icon(ui.painter(), r.left_center() + vec2(38., 0.), m.key);
+                        let factor = self.settings.unit.factor();
+                        let [w, h] = size.map(|v| {
+                            let v = format!("{:.1}", v / factor);
+                            v.trim_end_matches(".0").replace('.', ",")
+                        });
+                        let unit = self.settings.unit.label();
+                        let label = r.width() - 84.;
+                        for (dy, text, size, ink) in [
+                            (-9., m.name.to_owned(), 14., c.tinta),
+                            (11., format!("{w} × {h} {unit}"), 12., c.apoio),
+                        ] {
+                            let text = line_of(ui, text, size, ink, label);
+                            let at = r.left_center() + vec2(74., dy - text.size().y / 2.);
+                            ui.painter().galley(at, text, ink);
+                        }
+                        res.clicked()
                     });
-                    let unit = self.settings.unit.label();
-                    let label = r.width() - 84.;
-                    for (dy, text, size, ink) in [
-                        (-9., m.name.to_owned(), 14., c.tinta),
-                        (11., format!("{w} × {h} {unit}"), 12., c.apoio),
-                    ] {
-                        let text = line_of(ui, text, size, ink, label);
-                        let at = r.left_center() + vec2(74., dy - text.size().y / 2.);
-                        ui.painter().galley(at, text, ink);
-                    }
-                    if res.clicked() {
+                    if chosen {
                         self.start_model(i);
                     }
                 }
@@ -272,10 +282,9 @@ impl App {
         }
     }
     pub fn welcome(&mut self, ctx: &egui::Context) {
-        let c = theme::of(ctx);
         if ctx.screen_rect().width() < 900. {
             egui::TopBottomPanel::top("inicio")
-                .frame(Frame::new().fill(c.janela).inner_margin(10))
+                .frame(Frame::new().fill(theme::faixa()).inner_margin(10))
                 .show(ctx, |ui| {
                     ui.spacing_mut().item_spacing = vec2(8., 8.);
                     ui.horizontal(|ui| {
@@ -290,7 +299,7 @@ impl App {
             egui::SidePanel::left("inicio")
                 .exact_width(260.)
                 .resizable(false)
-                .frame(Frame::new().fill(c.janela).inner_margin(20))
+                .frame(Frame::new().fill(theme::faixa()).inner_margin(20))
                 .show(ctx, |ui| {
                     ui.spacing_mut().item_spacing = vec2(12., 10.);
                     ui.horizontal(|ui| self.home_brand(ui));
@@ -302,7 +311,7 @@ impl App {
                 });
         }
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(c.painel))
+            .frame(Frame::new().fill(theme::area()))
             .show(ctx, |ui| {
                 crate::motion::appear(ui);
                 egui::ScrollArea::vertical()

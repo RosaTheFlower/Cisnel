@@ -592,8 +592,8 @@ fn every_control_fits_in_small_windows() -> Result<()> {
         vec2(1366., 768.),
         vec2(1920., 1080.),
     ] {
-        for dark in [false, true] {
-            app.desktop.dark = dark;
+        for (tema, _) in theme::TEMAS {
+            app.desktop.tema = tema;
             for (tab, own) in tabs {
                 app.background.session.as_mut().unwrap().tab = tab;
                 // Rola o painel até o fim: em janela baixa, parte dos controles fica abaixo.

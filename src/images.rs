@@ -460,7 +460,9 @@ impl App {
                 let wide = egui::vec2(ui.available_width(), 32.);
                 let button = if kind == 0 && ui.is_enabled() {
                     let c = crate::theme::t(ui);
-                    let text = egui::RichText::new(name).strong().color(c.sobre_primaria);
+                    let text = egui::RichText::new(name)
+                        .font(theme::titulo(13.))
+                        .color(c.sobre_primaria);
                     egui::Button::new(text).fill(c.primaria)
                 } else {
                     egui::Button::new(name)

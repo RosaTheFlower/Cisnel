@@ -186,7 +186,7 @@ impl Session {
         let ready = self.photo.is_some() && self.finish.is_none();
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(30., BAR), Sense::hover());
-            crate::icons::paint(ui.painter(), r.center(), 20., Icon::Person, t(ui).primaria);
+            crate::icons::paint(ui.painter(), r.center(), 20., Icon::Person, t(ui).ativo);
             text(ui, "Remover fundo", 100.);
             divider(ui);
             for (key, tip, back) in [

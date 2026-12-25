@@ -11,7 +11,7 @@ pub(crate) fn heights(ctx: &egui::Context) -> [f32; 5] {
     if ctx.screen_rect().height() < 560. {
         [22., 30., 34., 34., 22.]
     } else {
-        [26., 34., 38., 34., 24.]
+        [28., 40., 42., 36., 28.]
     }
 }
 pub(crate) const BUTTON: f32 = 28.;
@@ -55,10 +55,10 @@ pub(crate) fn command_button(
     paint(ui.painter(), r.center(), ink);
     response.on_hover_text(tip)
 }
-fn strip(ctx: &egui::Context, id: &'static str, height: f32) -> egui::TopBottomPanel {
+fn strip(id: &'static str, height: f32) -> egui::TopBottomPanel {
     egui::TopBottomPanel::top(id).exact_height(height).frame(
         Frame::new()
-            .fill(theme::of(ctx).janela)
+            .fill(theme::faixa())
             .inner_margin(Margin::symmetric(6, 0)),
     )
 }
@@ -89,7 +89,7 @@ impl App {
     }
     pub(super) fn navigation(&mut self, ctx: &egui::Context) {
         let width = ctx.screen_rect().width();
-        strip(ctx, "navegação", heights(ctx)[1]).show(ctx, |ui| {
+        strip("navegação", heights(ctx)[1]).show(ctx, |ui| {
             row(ui, |ui| {
                 let home = command_button(ui, "Tela inicial", false, true, |p, at, _| {
                     crate::logo::paint(p, Rect::from_center_size(at, Vec2::splat(22.)));
@@ -107,13 +107,10 @@ impl App {
                     {
                         self.settings.show = true;
                     }
-                    let tip = if self.desktop.dark {
-                        "Usar o tema claro"
-                    } else {
-                        "Usar o tema escuro"
-                    };
-                    if command_icon(ui, Icon::Theme, tip, false, true).clicked() {
-                        self.desktop.dark = !self.desktop.dark;
+                    let next = self.desktop.tema.next();
+                    let tip = format!("Trocar para o tema {next:?}");
+                    if command_icon(ui, Icon::Theme, &tip, false, true).clicked() {
+                        self.desktop.tema = next;
                     }
                     let find = command_icon(
                         ui,
@@ -185,7 +182,7 @@ impl App {
             }
         }
     }
-    /// Abas dos documentos. A ativa se junta à faixa de baixo.
+    /// Abas dos documentos.
     fn tabs(&mut self, ui: &mut Ui) {
         let c = t(ui);
         let height = ui.max_rect().height();
@@ -200,51 +197,47 @@ impl App {
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
                 ui.set_height(height);
-                ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
-                    ui.spacing_mut().item_spacing.x = 1.;
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
                     for index in 0..self.tab_count() {
                         let on = active == index;
                         let title = self.tab_title(index);
                         let ink = if on { c.tinta } else { c.apoio };
                         let mut job = egui::text::LayoutJob::simple_singleline(
                             title.clone(),
-                            FontId::proportional(12.5),
+                            if on {
+                                theme::titulo(12.5)
+                            } else {
+                                FontId::proportional(12.5)
+                            },
                             ink,
                         );
                         job.wrap = egui::text::TextWrapping::truncate_at_width(180.);
                         let text = ui.painter().layout_job(job);
-                        let size = vec2(text.size().x + if on { 42. } else { 24. }, height - 4.);
+                        let size = vec2(text.size().x + if on { 42. } else { 24. }, height - 8.);
                         let (r, res) = ui.allocate_exact_size(size, Sense::click());
-                        let top = egui::CornerRadius {
-                            nw: theme::RAIO + 2,
-                            ne: theme::RAIO + 2,
-                            ..Default::default()
-                        };
                         let id = ui.id().with(("aba", index));
                         let lit = motion::fade(ui.ctx(), id, on);
                         let hot = motion::fade(ui.ctx(), id.with("ponteiro"), res.hovered() && !on);
                         if hot > 0. {
-                            let fill = c.elevado.gamma_multiply(hot);
-                            ui.painter().rect_filled(r, top, fill);
+                            let fill = c.elevado.gamma_multiply(hot * 0.6);
+                            ui.painter().rect_filled(r, theme::RAIO, fill);
                         }
                         if lit > 0. {
-                            let fill = c.painel.gamma_multiply(lit);
-                            ui.painter().rect_filled(r, top, fill);
-                            let half = (r.width() / 2. - 12.) * lit;
-                            let line = Rect::from_center_size(
-                                pos2(r.center().x, r.top() + 2.),
-                                vec2(half * 2., 3.),
-                            );
-                            ui.painter().rect_filled(line, 1.5, c.primaria);
+                            let fill = c.elevado.gamma_multiply(lit);
+                            ui.painter().rect_filled(r, theme::RAIO, fill);
+                            let edge = Stroke::new(1_f32, c.contorno.gamma_multiply(lit));
+                            let inside = egui::StrokeKind::Inside;
+                            ui.painter().rect_stroke(r, theme::RAIO, edge, inside);
                         }
                         if on && moved {
                             ui.scroll_to_rect(r, None);
                         }
-                        let at = pos2(r.left() + 12., r.center().y - text.size().y / 2. + 1.);
+                        let at = pos2(r.left() + 12., r.center().y - text.size().y / 2.);
                         ui.painter().galley(at, text, ink);
                         if on {
                             let x = Rect::from_center_size(
-                                pos2(r.right() - 16., r.center().y + 1.),
+                                pos2(r.right() - 16., r.center().y),
                                 Vec2::splat(18.),
                             );
                             let shut = ui.interact(x, ui.id().with("fechar aba"), Sense::click());
@@ -273,7 +266,7 @@ impl App {
         let [_, _, first, second, _] = heights(ctx);
         let drawing = self.panel != Panel::Cut;
         let together = ctx.screen_rect().width() >= 1240.;
-        strip(ctx, "comandos", first).show(ctx, |ui| {
+        strip("comandos", first).show(ctx, |ui| {
             row(ui, |ui| {
                 self.command_row(ui);
                 if drawing && together {
@@ -283,7 +276,7 @@ impl App {
             })
         });
         if drawing && !together {
-            strip(ctx, "contexto", second).show(ctx, |ui| row(ui, |ui| self.context(ui)));
+            strip("contexto", second).show(ctx, |ui| row(ui, |ui| self.context(ui)));
         }
     }
     fn command_row(&mut self, ui: &mut Ui) {
@@ -558,7 +551,7 @@ impl App {
             .exact_height(heights(ctx)[4])
             .frame(
                 Frame::new()
-                    .fill(theme::of(ctx).janela)
+                    .fill(theme::faixa())
                     .inner_margin(Margin::symmetric(10, 0)),
             )
             .show(ctx, |ui| {

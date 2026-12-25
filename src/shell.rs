@@ -30,7 +30,7 @@ pub struct Desktop {
     pub inspector: bool,
     pub home: bool,
     pub send_standard: bool,
-    pub dark: bool,
+    pub tema: theme::Tema,
     pub rulers: bool,
     pub border: bool,
     pub reveal: u8,
@@ -64,7 +64,7 @@ impl Default for Desktop {
             inspector: false,
             home: false,
             send_standard: false,
-            dark: false,
+            tema: theme::Tema::default(),
             rulers: false,
             border: true,
             reveal: 0,
@@ -383,12 +383,12 @@ impl App {
         }
         ui.separator();
         submenu(ui, "Tema", |ui| {
-            for (dark, label) in [(false, "Claro"), (true, "Escuro")] {
+            for (tema, label) in theme::TEMAS {
                 if ui
-                    .selectable_label(self.desktop.dark == dark, label)
+                    .selectable_label(self.desktop.tema == tema, label)
                     .clicked()
                 {
-                    self.desktop.dark = dark;
+                    self.desktop.tema = tema;
                     ui.close_menu();
                 }
             }
@@ -504,12 +504,12 @@ impl App {
             .show_separator_line(false)
             .frame(
                 Frame::new()
-                    .fill(theme::of(ctx).janela)
+                    .fill(theme::faixa())
                     .inner_margin(Margin::symmetric(6, 0)),
             )
             .show(ctx, |ui| {
                 ui.spacing_mut().interact_size.y = 20.;
-                ui.spacing_mut().button_padding = vec2(6., 1.);
+                ui.spacing_mut().button_padding = vec2(8., 1.);
                 ui.spacing_mut().item_spacing.x = 4.;
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.menu(ui));
             });
@@ -528,7 +528,6 @@ impl App {
         {
             self.desktop.section = None;
         }
-        let c = theme::of(ctx);
         if self.panel == Panel::Cut {
             self.send_side(ctx);
             self.send_actions(ctx);
@@ -548,7 +547,7 @@ impl App {
             panel_bounds.max -= Vec2::splat(crate::canvas::SCROLL_WIDTH);
         }
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(c.area))
+            .frame(Frame::new().fill(theme::area()))
             .show(ctx, |ui| self.canvas(ui));
         if open && !beside {
             self.inspector(ctx, panel_bounds, shown);

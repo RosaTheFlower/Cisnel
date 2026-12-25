@@ -88,10 +88,10 @@ const GENERAL: &[General] = &[
         Run(App::open_background_remover),
     ),
     (
-        "Trocar tema claro e escuro",
+        "Trocar tema",
         "",
         Icon::Theme,
-        Run(|a| a.desktop.dark = !a.desktop.dark),
+        Run(|a| a.desktop.tema = a.desktop.tema.next()),
     ),
     (
         "Enviar para a máquina",
