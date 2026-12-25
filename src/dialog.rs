@@ -135,6 +135,13 @@ fn tab_goes_around_every_screen() {
         ("atalhos".into(), Box::new(|a| a.desktop.keys = true)),
         ("enviar".into(), Box::new(|a| a.panel_to(crate::Panel::Cut))),
         ("avançado".into(), Box::new(|a| a.open_studio())),
+        (
+            "ajuste, histórico e filtro".into(),
+            Box::new(|a| {
+                a.open_studio();
+                a.studio_windows();
+            }),
+        ),
         ("mapa".into(), Box::new(|a| a.open_board_map())),
         ("conversor".into(), Box::new(|a| a.converter.open = true)),
         (

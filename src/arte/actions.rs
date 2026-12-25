@@ -10,7 +10,7 @@ use super::tools::{Studio, Tool, field};
 use super::{Art, Layer, compose, fill, heal};
 use crate::App;
 use crate::model::{Action, Bounds, Pt, Shape, bounds};
-use crate::theme::{SELECAO, t};
+use crate::theme::t;
 use crate::ui::{Check, note};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -233,7 +233,7 @@ impl App {
         let at = |x: f32, y: f32| origin + vec2(x, y) * k;
         let size = [canvas[0] as f32, canvas[1] as f32];
         if self.arte.guides && !self.doc.guides.hidden {
-            let line = Stroke::new(1_f32, SELECAO);
+            let line = Stroke::new(1_f32, Color32::from_rgb(120, 100, 230));
             let unit = size[0] / self.doc.size[0] as f32;
             for x in &self.doc.guides.lines[0] {
                 let x = at(*x as f32 * unit, 0.).x;
@@ -311,6 +311,7 @@ impl App {
     }
     /// Preenche a seleção com o que há em volta dela.
     pub(super) fn fill_context(&mut self) {
+        self.find_paint();
         self.try_art(|a| {
             let id = a.paintable()?;
             let sel = (a.arte.sel.clone()).context("Selecione o que deve sumir da imagem")?;
@@ -525,14 +526,19 @@ impl App {
             self.pt,
             self.text_style.clone(),
         );
-        let field = egui::TextEdit::multiline(&mut self.text)
-            .desired_rows(1)
+        let field = egui::TextEdit::singleline(&mut self.text)
             .desired_width(200.)
             .hint_text("Escreva aqui");
-        egui::ScrollArea::vertical()
-            .id_salt("texto do avançado")
-            .max_height(26.)
-            .show(ui, |ui| ui.add(field));
+        ui.add(field);
+        ui.menu_button("Linhas", |ui| {
+            let field = egui::TextEdit::multiline(&mut self.text)
+                .desired_rows(5)
+                .desired_width(280.)
+                .hint_text("Escreva aqui");
+            ui.add(field);
+        })
+        .response
+        .on_hover_text("Escrever em mais de uma linha");
         let mut names: Vec<String> = (self.fonts.fontdb.faces())
             .filter_map(|f| f.families.first())
             .map(|f| f.0.clone())

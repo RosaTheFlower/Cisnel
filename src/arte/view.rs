@@ -512,6 +512,7 @@ impl App {
                     Some(old) => Selection::combine(Some(old), new, Mode::Cross),
                     None => new,
                 };
+                self.find_paint();
                 self.try_art(|a| {
                     let id = a.paintable()?;
                     a.checkpoint();
@@ -523,6 +524,7 @@ impl App {
                 });
             }
             Tool::RedEye => self.try_art(|a| {
+                a.find_paint();
                 let id = a.paintable()?;
                 let r = (a.arte.tip().map_or(40., |b| b.size) / 2.) as i32;
                 let o = a.art_now().get(id).map_or([0; 2], |l| l.offset);
@@ -562,6 +564,9 @@ impl App {
         }
     }
     fn start_trace(&mut self, at: [f32; 2], _force: f32) -> Result<()> {
+        if !matches!(self.arte.tool, Tool::Brush | Tool::Past) {
+            self.find_paint();
+        }
         let id = self.paintable()?;
         let art = self.art_now();
         let l = art.get(id).context("Escolha uma camada")?;
@@ -606,11 +611,14 @@ impl App {
             _ => &l.pixels,
         };
         let keep = l.keep_alpha && !on_mask;
-        let sel = self.arte.sel.clone();
+        let canvas = art.canvas(self.doc.size);
+        // Nada é pintado fora da folha: viraria uma peça maior que ela no Desenhar.
+        let whole = || Some(std::sync::Arc::new(Selection::all(canvas)));
+        let sel = self.arte.sel.clone().or_else(whole);
         let offset = l.offset;
         let mut trace = Trace::new(act, brush, base, offset, sel, keep);
         trace.blend = self.arte.tool == Tool::Heal;
-        trace.mirror = self.arte.mirror(art.canvas(self.doc.size), offset);
+        trace.mirror = self.arte.mirror(canvas, offset);
         if act == Act::Restore {
             trace = trace.with_past(self.past_pixels(id, on_mask, offset)?);
         }
@@ -676,6 +684,10 @@ impl App {
                         self.arte.crop = None;
                     }
                 }
+            }
+            // Um traço todo fora da folha não ocupa um passo de desfazer.
+            Gesture::Trace(..) if self.undo.last().is_some_and(|u| **u == self.doc) => {
+                self.undo.pop();
             }
             Gesture::Move(mv)
                 if mv.by == [0; 2] && self.undo.last().is_some_and(|u| **u == self.doc) =>

@@ -262,7 +262,15 @@ impl Studio {
         ui.spacing_mut().item_spacing = vec2(3., 3.);
         let mut picked = None;
         for list in [&self.recent[..], &BASIC[..]] {
+            // A fileira já existe vazia, para o painel não pular depois da primeira cor.
             if list.is_empty() {
+                let size = vec2(ui.available_width(), side);
+                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+                let font = egui::FontId::proportional(11.);
+                let place = r.left_center();
+                let text = "As cores usadas aparecem aqui";
+                ui.painter()
+                    .text(place, egui::Align2::LEFT_CENTER, text, font, c.apoio);
                 continue;
             }
             ui.horizontal(|ui| {

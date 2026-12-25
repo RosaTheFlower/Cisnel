@@ -268,6 +268,9 @@ impl App {
     pub(super) fn start_trial(&mut self, what: What) {
         self.finish_turn(true);
         self.cancel_trial();
+        if what != What::Op(Op::Clouds) {
+            self.find_paint();
+        }
         self.try_art(|a| {
             let id = a.paintable()?;
             let on_mask = a.arte.on_mask;
@@ -539,6 +542,16 @@ impl App {
             self.start_trial(What::Effect(k));
         }
     }
+    /// Todas as janelas soltas da aba, para a prova do Tab.
+    #[cfg(test)]
+    pub(crate) fn studio_windows(&mut self) {
+        let mut l = Layer::new(0, "Pintura");
+        l.pixels.fill(Area::new(10, 10, 90, 90), [200, 30, 40, 255]);
+        self.add_layer(l);
+        self.start_trial(What::Effect(Kind::Curves));
+        self.arte.history = true;
+        self.arte.histogram.open = true;
+    }
     pub(super) fn adjust_layer(&mut self, kind: Kind) {
         let mut l = Layer::new(0, effects::spec(kind).name);
         l.adjust = true;
@@ -554,6 +567,7 @@ impl App {
             self.arte.set_selection(None);
         }
         self.add_layer(l);
+        self.arte.shown = 1;
         self.message = "O ajuste vale para tudo o que está embaixo. Prenda-o à camada de baixo para valer só nela".into();
     }
     /// Seleção por cor, com a amostra da cor da frente.

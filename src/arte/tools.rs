@@ -658,6 +658,24 @@ impl App {
             self.art_mut().active = id;
         }
     }
+    /// Com a camada em uso vazia, filtros e consertos vão para a pintura mais próxima embaixo.
+    pub(super) fn find_paint(&mut self) {
+        let art = self.art_now();
+        let empty = |l: &Layer| !l.group && !l.adjust && l.object.is_none() && l.pixels.is_empty();
+        let Some(i) = art.at(art.active).filter(|&i| empty(&art.layers[i])) else {
+            return;
+        };
+        let good = |l: &&Layer| {
+            !l.group
+                && l.object.is_none()
+                && !l.pixels.is_empty()
+                && !art.is_hidden(l.id)
+                && !art.is_locked(l.id)
+        };
+        if let Some(l) = art.layers[..i].iter().rev().find(good) {
+            self.use_layer(l.id);
+        }
+    }
     /// Camada em que dá para pintar agora, ou o motivo de não dar.
     pub(super) fn paintable(&mut self) -> Result<u32> {
         let art = self.art_now();

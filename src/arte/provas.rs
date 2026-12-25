@@ -325,6 +325,204 @@ fn a_drawing_is_a_layer_until_someone_paints_it() {
     t.app.close_studio();
     assert!(t.app.doc.shapes[0].raster.is_some());
 }
+/// Um quadrado vermelho de 100 a 200 na folha de 400, com a camada dele em uso.
+fn with_square() -> (Table, u32) {
+    let mut t = Table::new();
+    let red = [200, 30, 40, 255];
+    let id = (t.app).edit_art(|a| square(a, "Quadro", Area::new(100, 100, 200, 200), red));
+    t.app.use_layer(id);
+    t.frame(vec![]);
+    (t, id)
+}
+#[test]
+fn selection_tools_find_the_same_square() {
+    let (mut t, _) = with_square();
+    let full = |t: &Table, what: &str| {
+        let s = t.app.arte.sel.as_ref().expect(what);
+        assert_eq!(s.at(150, 150), 255, "{what}");
+        assert_eq!((s.at(50, 150), s.at(250, 150)), (0, 0), "{what}");
+    };
+    // Laço de pontos: um clique por canto, e fecha no primeiro.
+    t.app.arte.tool = Tool::Poly;
+    for p in [
+        [100., 100.],
+        [200., 100.],
+        [200., 200.],
+        [100., 200.],
+        [100., 100.],
+    ] {
+        t.drag(&[p], NONE);
+        t.time += 1.;
+    }
+    full(&t, "pontos");
+    // Magnético: passa perto da borda e a linha encosta nela.
+    t.key(Key::D, CTRL);
+    assert!(t.app.arte.sel.is_none());
+    t.app.arte.tool = Tool::Magnet;
+    t.drag(
+        &[
+            [98., 98.],
+            [150., 96.],
+            [203., 98.],
+            [204., 150.],
+            [202., 203.],
+            [150., 204.],
+            [97., 202.],
+            [96., 150.],
+            [98., 100.],
+        ],
+        NONE,
+    );
+    full(&t, "magnético");
+    t.key(Key::D, CTRL);
+    t.app.arte.tool = Tool::Quick;
+    t.drag(&[[140., 140.], [150., 150.], [160., 160.]], NONE);
+    full(&t, "rápida");
+}
+#[test]
+fn cropping_changes_the_sheet_and_undo_brings_it_back() {
+    let (mut t, id) = with_square();
+    let before = t.app.doc.clone();
+    t.app.arte.tool = Tool::Crop;
+    t.drag(&[[80., 90.], [180., 160.], [280., 290.]], NONE);
+    let steps = t.app.undo.len();
+    t.key(Key::Enter, NONE);
+    let size = t.app.doc.size.map(|v| (v / 0.254).round());
+    assert_eq!(size, [200.; 2]);
+    let art = t.app.doc.art.as_ref().unwrap();
+    assert_eq!(art.extent(id), Some(Area::new(20, 10, 120, 110)));
+    assert_eq!(t.app.undo.len(), steps + 1);
+    t.key(Key::Z, CTRL);
+    assert!(t.app.doc == before);
+}
+#[test]
+fn a_filter_shows_first_and_only_then_counts() {
+    use super::trial::What;
+    let (mut t, _) = with_square();
+    let before = t.app.doc.clone();
+    let steps = t.app.undo.len();
+    let wait = |t: &mut Table| {
+        for _ in 0..200 {
+            t.frame(vec![]);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    // A prévia aparece sem ocupar um passo, e cancelar devolve tudo.
+    t.app.start_trial(What::Effect(Kind::Blur));
+    wait(&mut t);
+    assert!(
+        (1..255).contains(&t.dot(200, 150)[3]),
+        "{:?}",
+        t.dot(200, 150)
+    );
+    assert_eq!(t.app.undo.len(), steps);
+    t.key(Key::Escape, NONE);
+    assert!(t.app.arte.trial.is_none() && t.app.doc == before);
+    t.app.start_trial(What::Effect(Kind::Blur));
+    t.app.finish_trial();
+    assert!((1..255).contains(&t.dot(200, 150)[3]));
+    assert_eq!(t.app.undo.len(), steps + 1);
+    t.key(Key::Z, CTRL);
+    assert!(t.app.doc == before);
+    // Dentro de uma seleção, só ela muda. Inverter não pede nada.
+    let sel = select::Selection::rect([400; 2], [100., 100.], [150., 200.]);
+    t.app.arte.set_selection(Some(sel));
+    t.app.start_trial(What::Effect(Kind::Invert));
+    assert_eq!(t.dot(120, 150), [55, 225, 215, 255]);
+    assert_eq!(t.dot(180, 150), [200, 30, 40, 255]);
+}
+#[test]
+fn an_adjustment_changes_what_is_below_and_leaves_the_paint() {
+    let (mut t, id) = with_square();
+    let paint = t.app.art_now().get(id).unwrap().pixels.clone();
+    t.app.adjust_layer(Kind::Invert);
+    assert_eq!(t.dot(150, 150), [55, 225, 215, 255]);
+    assert!(t.app.art_now().get(id).unwrap().pixels == paint);
+    // No Desenhar a peça continua sozinha e a impressão sai com o ajuste.
+    t.app.close_studio();
+    let doc = t.app.doc.clone();
+    assert!(doc.art.is_none());
+    let img = crate::output::pixels(&doc.with_art(), 100).unwrap();
+    let p = img.get_pixel(150, 150).0;
+    assert!(p[0] < 70 && p[1] > 210, "{p:?}");
+}
+#[test]
+fn text_stays_text_from_here_to_the_drawing() {
+    let mut t = Table::new();
+    t.app.text = "Olá".into();
+    t.app.arte.tool = Tool::Text;
+    t.drag(&[[100., 200.]], NONE);
+    let id = t.app.art_now().active;
+    assert!(t.app.art_now().get(id).unwrap().object.is_some());
+    let wide = t.app.art_now().extent(id).unwrap().w();
+    t.frame(vec![]);
+    // Escrito no campo da faixa de cima.
+    let field = Pos2::new(120., 128.);
+    let button = |pressed| Event::PointerButton {
+        pos: field,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: NONE,
+    };
+    t.frame(vec![Event::PointerMoved(field)]);
+    t.frame(vec![button(true)]);
+    t.frame(vec![button(false)]);
+    t.key(Key::End, NONE);
+    t.frame(vec![Event::Text(" a todos".into())]);
+    t.frame(vec![]);
+    assert!(t.app.art_now().extent(id).unwrap().w() > wide);
+    t.app.close_studio();
+    let s = &t.app.doc.shapes[0];
+    assert!(s.raster.is_none());
+    assert_eq!(s.text.as_ref().unwrap().content, "Olá a todos");
+}
+#[test]
+fn strokes_mirror_and_stop_at_the_sheet() {
+    let mut t = Table::new();
+    t.app.arte.ink = [1, 2, 3, 255];
+    t.app.arte.mirrored = 1;
+    t.drag(&[[60., 200.], [100., 200.]], NONE);
+    assert_eq!(t.dot(80, 200), [1, 2, 3, 255]);
+    assert_eq!(t.dot(320, 200), [1, 2, 3, 255]);
+    t.app.arte.mirrored = 0;
+    t.drag(&[[20., 300.], [2., 300.], [-20., 300.]], NONE);
+    let art = t.app.art_now();
+    assert_eq!(art.extent(art.active).unwrap().x0, 0);
+    // Um traço que não toca a folha não ocupa um passo.
+    let steps = t.app.undo.len();
+    t.drag(&[[-40., 300.], [-40., 350.]], NONE);
+    assert_eq!(t.app.undo.len(), steps);
+}
+#[test]
+fn the_history_brush_brings_the_past_back() {
+    let (mut t, _) = with_square();
+    t.app.arte.past = Some(Arc::new(t.app.doc.clone()));
+    t.app.arte.tool = Tool::Eraser;
+    t.drag(&[[80., 150.], [150., 150.], [220., 150.]], NONE);
+    assert_eq!(t.dot(150, 150)[3], 0);
+    t.app.arte.tool = Tool::Past;
+    t.drag(&[[120., 150.], [150., 150.], [160., 150.]], NONE);
+    assert_eq!(t.dot(150, 150), [200, 30, 40, 255]);
+}
+#[test]
+fn layered_files_open_in_a_tab_with_their_sheet() -> Result<()> {
+    let (mut t, _) = with_square();
+    t.app.look(1, |l| l.name = "Fundo".into());
+    let dir = std::env::temp_dir().join(format!("cisnel-camadas-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    for ext in layered::EXTS {
+        let path = dir.join(format!("arte.{ext}"));
+        std::fs::write(&path, layered::save(&t.app.art_now(), [400; 2], ext)?)?;
+        let mut app = App::default();
+        app.load_art(path, false)?;
+        assert_eq!(app.doc.shapes.len(), 1, "{ext}");
+        assert_eq!(app.doc.shapes[0].name, "Quadro");
+        let b = app.doc.shapes[0].bbox();
+        assert!((b.size()[0] - 25.4).abs() < 0.01, "{ext} {b:?}");
+    }
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}
 #[test]
 fn each_board_has_its_own_layers() {
     let mut t = Table::new();

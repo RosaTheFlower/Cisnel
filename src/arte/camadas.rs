@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Painel de camadas: lista, grupos, misturas e efeitos. Fica preso ao lado ou em janela solta.
 use super::blend::{self, Blend};
-use super::effects::{Effect, SPECS, spec};
+use super::effects::{self, Class, Effect, SPECS, spec};
 use super::pixels::Area;
 use super::{Art, Drop, Layer};
 use crate::App;
@@ -38,7 +38,7 @@ impl App {
                     return;
                 }
                 // Em janela baixa os dois não cabem juntos.
-                let low = ui.available_height() < 520.;
+                let low = ui.available_height() < 640.;
                 if low {
                     let list = [(Icon::Fill, "Cor"), (Icon::Layers, "Camadas")];
                     tabs(ui, &mut self.arte.shown, &list);
@@ -106,7 +106,11 @@ impl App {
                             ui.separator();
                         }
                         if ui.selectable_label(l.blend == mode, name).clicked() {
-                            self.look(l.id, |l| l.blend = mode);
+                            self.try_art(|a| {
+                                a.painted(l.id)?;
+                                a.look(l.id, |l| l.blend = mode);
+                                Ok(())
+                            });
                         }
                     }
                 })
@@ -138,12 +142,20 @@ impl App {
                     3,
                 ),
             ] {
-                let usable = act != 1 || !l.group;
+                let usable = match act {
+                    1 => !l.group && !l.adjust && l.object.is_none(),
+                    2 | 3 => l.object.is_none(),
+                    _ => true,
+                };
                 if icon_tile(ui, icon, tip, usable, on, KEY) {
                     match act {
                         0 => self.look(l.id, |l| l.locked = !l.locked),
                         1 => self.look(l.id, |l| l.keep_alpha = !l.keep_alpha),
-                        2 => self.look(l.id, |l| l.clip = !l.clip),
+                        2 => self.try_art(|a| {
+                            a.painted(l.id)?;
+                            a.look(l.id, |l| l.clip = !l.clip);
+                            Ok(())
+                        }),
                         _ => self.add_mask(),
                     }
                 }
@@ -349,7 +361,12 @@ impl App {
                 self.arte.folded.insert(l.id);
             }
         } else {
-            self.thumb(ui, l, pic);
+            if l.adjust {
+                p.rect_filled(pic, 0., c.elevado);
+                icons::paint(&p, pic.center(), 18., Icon::Adjust, ink);
+            } else {
+                self.thumb(ui, l, pic);
+            }
             let edge = if on && !self.arte.on_mask {
                 c.primaria
             } else {
@@ -390,7 +407,11 @@ impl App {
         let mut right = r.right() - 6.;
         for (on, icon) in [
             (l.locked, Icon::Lock),
-            (l.live_effects().next().is_some(), Icon::Effects),
+            (
+                l.live_effects().next().is_some() && !l.adjust,
+                Icon::Effects,
+            ),
+            (l.object.is_some(), Icon::Nodes),
         ] {
             if on {
                 icons::paint(&p, pos2(right - 8., r.center().y), 15., icon, c.apoio);
@@ -550,10 +571,15 @@ impl App {
                 self.copy_layer();
             }
             let popup = ui.id().with("efeitos novos");
+            let key = Vec2::splat(key.min_elem());
             let (r, res) = ui.allocate_exact_size(key, Sense::click());
             res.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Acrescentar efeito")
             });
+            let c = t(ui);
+            let edge = Stroke::new(1_f32, c.borda);
+            ui.painter()
+                .rect(r, theme::RAIO, c.elevado, edge, StrokeKind::Inside);
             let ink = theme::face(ui, r, false, res.hovered(), true);
             icons::paint(ui.painter(), r.center(), 20., Icon::Effects, ink);
             if res.clicked() {
@@ -570,13 +596,25 @@ impl App {
                     egui::ScrollArea::vertical()
                         .max_height(360.)
                         .show(ui, |ui| {
-                            for (i, s) in SPECS.iter().enumerate() {
-                                // Primeiro os que enfeitam, depois os que corrigem a imagem.
-                                if i == 8 {
-                                    ui.separator();
+                            // Primeiro os que enfeitam, depois filtros e cores.
+                            for (class, name) in [
+                                (Class::Style, "Enfeites"),
+                                (Class::Filter, "Filtros"),
+                                (Class::Tone, "Cor"),
+                            ] {
+                                // Camada de ajuste só muda cor.
+                                if l.adjust && class != Class::Tone {
+                                    continue;
                                 }
-                                if ui.button(s.name).on_hover_text(s.hint).clicked() {
-                                    self.look(l.id, |l| l.effects.push(Effect::new(s.kind)));
+                                note(ui, name);
+                                for s in SPECS.iter().filter(|s| effects::class(s.kind) == class) {
+                                    if ui.button(s.name).on_hover_text(s.hint).clicked() {
+                                        self.try_art(|a| {
+                                            a.painted(l.id)?;
+                                            a.look(l.id, |l| l.effects.push(Effect::new(s.kind)));
+                                            Ok(())
+                                        });
+                                    }
                                 }
                             }
                         });
@@ -604,7 +642,12 @@ impl App {
     }
     fn effect_list(&mut self, ui: &mut Ui, l: &Layer) {
         ui.add_space(6.);
-        title(ui, &format!("Efeitos de {}", l.name));
+        let head = if l.adjust {
+            l.name.clone()
+        } else {
+            format!("Efeitos de {}", l.name)
+        };
+        title(ui, &head);
         let mut list = l.effects.clone();
         let mut gone = None;
         for (i, e) in list.iter_mut().enumerate() {
@@ -639,7 +682,14 @@ impl App {
         if list != l.effects {
             self.look(l.id, |l| l.effects = list);
         }
-        note(ui, "Os efeitos acompanham a camada e não mudam a pintura.");
+        note(
+            ui,
+            if l.adjust {
+                "Muda a cor do que está embaixo, sem mexer na pintura."
+            } else {
+                "Os efeitos acompanham a camada e não mudam a pintura."
+            },
+        );
     }
     /// Miniatura da camada inteira, com a proporção da prancheta.
     fn thumb(&mut self, ui: &Ui, l: &Layer, r: Rect) {

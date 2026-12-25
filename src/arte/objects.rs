@@ -155,6 +155,10 @@ fn drawn(shapes: &[Shape], dpi: u32) -> Pixels {
     for s in &mut list {
         s.no_print = false;
         s.translate(low.map(|v| -f64::from(v) * mm));
+        // Uma linha de corte finíssima sumiria entre os pontos.
+        if s.raster.is_none() && !s.fill {
+            s.appearance.width = s.appearance.width.max(2. * mm as f32);
+        }
     }
     let page = Doc {
         size: [place.w(), place.h()].map(|v| f64::from(v) * mm),
