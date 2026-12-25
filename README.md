@@ -109,6 +109,7 @@ Para gerar um único EXE que funciona em outro computador, sem instalar nada:
 ./package-portable.ps1             # target/Cisnel.exe, completo
 ./package-portable.ps1 -Publico    # target/publico/Cisnel.exe, sem Inkscape e Ghostscript
 ./test-portable.ps1                # confere o EXE completo sem internet
+./entregar.ps1 7                    # aproveita o pacote, gera o EXE e copia para C:\Shared\v7
 ```
 
 `-ReusePayload` aproveita o `target/portable.zip` existente. Defina `$env:CISNEL_FONTE` com o endereço do código-fonte antes de gerar um EXE para distribuir.

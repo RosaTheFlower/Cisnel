@@ -6,6 +6,7 @@
 """
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -183,26 +184,51 @@ def verify(archive, public):
     print(len(names), "files verified", flush=True)
 
 
+def make_room(folder, old, public):
+    """Drop what earlier runs left behind and stop early when the disk is short."""
+    for name in folder.iterdir():
+        if name.name == "candidate.zip" or re.fullmatch(r"portable-[0-9A-F]{16}\.o", name.name):
+            name.unlink()
+    if not old:
+        return
+    with zipfile.ZipFile(old) as source:
+        items = [i for i in source.infolist() if placed(i.filename, public)]
+    # The new package beside the old one, and the copy unpacked for the check.
+    # Later the resource and the program take about three packages, with the check copy gone.
+    package = sum(i.compress_size for i in items)
+    unpacked = sum(i.file_size for i in items if not i.filename.startswith("inkscape/"))
+    need = max(package + unpacked, 3 * package) + 300_000_000
+    free = shutil.disk_usage(folder).free
+    if free < need:
+        raise SystemExit(f"Falta espaço no disco {folder.anchor} Livre: {free / 1e9:.1f} GB. "
+                         f"Necessário: {need / 1e9:.1f} GB. Nada foi alterado no pacote.")
+
+
 def build(public, reuse, check=verify):
     folder = TARGET / "publico" if public else TARGET
     output, candidate = folder / "portable.zip", folder / "candidate.zip"
     folder.mkdir(exist_ok=True)
     if reuse and current(output, public):
+        make_room(folder, None, public)
         print("Pacote mantido:", output)
         return
     old = next((p for p in (TARGET / "portable.zip", output) if reuse and p.is_file()), None)
-    with zipfile.ZipFile(candidate, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as archive:
-        if old:
-            print(f"{old} não serve como está. Refazendo o pacote com os componentes dele.", flush=True)
-            with zipfile.ZipFile(old) as source:
-                convert(archive, source, public)
-        else:
-            package(archive, public)
-        for name, file in notices().items():
-            archive.write(file, name)
-    with zipfile.ZipFile(candidate) as archive:
-        check(archive, public)
-    candidate.replace(output)
+    make_room(folder, old, public)
+    try:
+        with zipfile.ZipFile(candidate, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as archive:
+            if old:
+                print(f"Atualizando {old} com os componentes que ele já tem.", flush=True)
+                with zipfile.ZipFile(old) as source:
+                    convert(archive, source, public)
+            else:
+                package(archive, public)
+            for name, file in notices().items():
+                archive.write(file, name)
+        with zipfile.ZipFile(candidate) as archive:
+            check(archive, public)
+        candidate.replace(output)
+    finally:
+        candidate.unlink(missing_ok=True)
     print(output, output.stat().st_size, "bytes")
 
 

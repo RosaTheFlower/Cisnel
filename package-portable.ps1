@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Gera o Cisnel.exe com os componentes dentro.
 # -ReusePayload aproveita target/portable.zip. Se for de outra versão, os componentes dele são convertidos.
 # -Publico deixa Inkscape e Ghostscript de fora e grava em target/publico.
@@ -7,6 +7,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 $oldPath=$env:Path
 $oldIcon=$env:CISNEL_WINDOWS_ICON
+$resource=$null
 try {
     $env:Path="$PSScriptRoot/target/binutils;$env:Path"
     $folder=if($Publico){'target/publico'}else{'target'}
@@ -17,7 +18,7 @@ try {
     if($Publico){$stage+='--publico'}
     if($ReusePayload){$stage+='--reaproveitar'}
     py -3.13 -B stage-portable.py @stage
-    if($LASTEXITCODE){throw 'Falha ao preparar componentes'}
+    if($LASTEXITCODE){throw 'Falha ao preparar componentes. Veja o motivo acima.'}
     $env:CISNEL_WINDOWS_ICON='1'
     cargo test --locked --release windows_release_icon --quiet
     if($LASTEXITCODE){throw 'Falha ao gerar ícone'}
@@ -38,6 +39,8 @@ try {
     Copy-Item $exe.FullName "$folder/Cisnel.exe"
     Get-FileHash "$folder/Cisnel.exe"
 } finally {
+    # O recurso tem o tamanho do pacote e é refeito a cada vez.
+    if($resource){Remove-Item -LiteralPath $resource -ErrorAction SilentlyContinue}
     $env:Path=$oldPath
     $env:CISNEL_WINDOWS_ICON=$oldIcon
     Pop-Location
