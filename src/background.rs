@@ -673,3 +673,9 @@ impl App {
         false
     }
 }
+/// Chance de cada ponto ser da figura principal, de 0 a 1. Usada pela seleção do Avançado.
+pub(crate) fn subject(photo: &image::RgbaImage) -> Option<Vec<f32>> {
+    let (w, h) = photo.dimensions();
+    let found = net::find(photo, None, &Watch::default())??;
+    Some(found.at((w, h), w as usize, h as usize))
+}

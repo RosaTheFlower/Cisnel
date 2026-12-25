@@ -153,6 +153,95 @@ impl Selection {
         }
         out
     }
+    /// Todos os pontos com cor parecida, com a borda da faixa suave.
+    pub fn color_range(size: [i32; 2], img: &[u8], want: [u8; 4], tolerance: f32) -> Self {
+        let mut out = Self::empty(size);
+        let t = tolerance.max(1.);
+        for (o, p) in out.px.iter_mut().zip(img.as_chunks::<4>().0) {
+            let d = (0..3)
+                .map(|i| (f32::from(p[i]) - f32::from(want[i])).powi(2))
+                .sum::<f32>()
+                .sqrt();
+            let k = ((t * 1.5 - d) / (t * 0.5)).clamp(0., 1.);
+            *o = (k * f32::from(p[3])) as u8;
+        }
+        out
+    }
+    /// Faixa de `wide` pontos em volta da borda.
+    pub fn frame(&mut self, wide: f32) {
+        let (mut out, mut inside) = (self.clone(), self.clone());
+        out.grow(wide / 2.);
+        inside.grow(-wide / 2.);
+        for ((o, a), b) in self.px.iter_mut().zip(out.px).zip(inside.px) {
+            *o = a.min(255 - b);
+        }
+    }
+    /// Some com pontas e buracos menores que `by`.
+    pub fn smooth(&mut self, by: f32) {
+        self.feather(by * 1.5);
+        for p in &mut self.px {
+            *p = ((i32::from(*p) - 128) * 6 + 128).clamp(0, 255) as u8;
+        }
+    }
+    /// Pincel de seleção: cresce a partir do que o pincel cobre até achar uma mudança de cor.
+    pub fn brushed(size: [i32; 2], img: &[u8], [cx, cy]: [f32; 2], r: f32, tolerance: u8) -> Self {
+        let mut out = Self::empty(size);
+        let all = out.canvas();
+        let px = img.as_chunks::<4>().0;
+        let reach = (r * 3.).max(24.);
+        let near = |d: f32| {
+            Area::new(
+                (cx - d).floor() as i32,
+                (cy - d).floor() as i32,
+                (cx + d).ceil() as i32,
+                (cy + d).ceil() as i32,
+            )
+            .cross(all)
+        };
+        let far = |x: i32, y: i32| (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+        let (mut sum, mut n) = ([0.; 4], 0.);
+        let mut todo = vec![];
+        let core = near(r);
+        for y in core.y0..core.y1 {
+            for x in core.x0..core.x1 {
+                if far(x, y) <= r * 0.5 + 0.7 {
+                    let i = all.index(x, y);
+                    (0..4).for_each(|c| sum[c] += f32::from(px[i][c]));
+                    n += 1.;
+                    out.px[i] = 255;
+                    todo.push([x, y]);
+                }
+            }
+        }
+        if n == 0. {
+            return out;
+        }
+        let mean = sum.map(|v| v / n);
+        let room = near(reach);
+        while let Some([x, y]) = todo.pop() {
+            let own = px[all.index(x, y)];
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (u, v) = (x + dx, y + dy);
+                if !room.has(u, v) || out.px[all.index(u, v)] != 0 {
+                    continue;
+                }
+                let p = px[all.index(u, v)];
+                let step = (0..4).map(|c| p[c].abs_diff(own[c])).max().unwrap_or(0);
+                let off = (0..4)
+                    .map(|c| (f32::from(p[c]) - mean[c]).abs())
+                    .fold(0., f32::max);
+                // Longe do pincel a cor precisa ser cada vez mais parecida.
+                let k = 1. - (far(u, v) / reach).min(1.) * 0.7;
+                if f32::from(step) <= f32::from(tolerance) * 0.5
+                    && off <= f32::from(tolerance) * 1.6 * k
+                {
+                    out.px[all.index(u, v)] = 255;
+                    todo.push([u, v]);
+                }
+            }
+        }
+        out
+    }
     /// Junta com a seleção que já havia.
     pub fn combine(old: Option<&Self>, new: Self, mode: Mode) -> Self {
         let Some(old) = old.filter(|o| o.size == new.size) else {
@@ -272,6 +361,80 @@ impl Selection {
     }
 }
 
+/// Caminho entre dois pontos que segue as bordas da imagem, para o laço magnético.
+pub fn follow_edge(size: [i32; 2], img: &[u8], a: [f32; 2], b: [f32; 2]) -> Vec<[f32; 2]> {
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    let all = Area::new(0, 0, size[0], size[1]);
+    let to = |p: [f32; 2]| {
+        [
+            (p[0] as i32).clamp(0, size[0] - 1),
+            (p[1] as i32).clamp(0, size[1] - 1),
+        ]
+    };
+    let ([ax, ay], [bx, by]) = (to(a), to(b));
+    let room = Area::new(ax.min(bx), ay.min(by), ax.max(bx) + 1, ay.max(by) + 1)
+        .grow(24)
+        .cross(all);
+    if room.len() > 250_000 || img.len() < all.len() * 4 {
+        return vec![a, b];
+    }
+    let px = img.as_chunks::<4>().0;
+    let gray = |x: i32, y: i32| {
+        let p = px[all.index(x.clamp(0, size[0] - 1), y.clamp(0, size[1] - 1))];
+        let k = f32::from(p[3]) / 255.;
+        super::blend::luma([p[0], p[1], p[2]].map(f32::from)) * k + 255. * (1. - k)
+    };
+    // Andar sobre uma borda custa pouco; no meio de uma área lisa, muito.
+    let price: Vec<u32> = (room.y0..room.y1)
+        .flat_map(|y| (room.x0..room.x1).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let g = (gray(x + 1, y) - gray(x - 1, y)).hypot(gray(x, y + 1) - gray(x, y - 1));
+            4 + (200. / (1. + g * 0.35)) as u32
+        })
+        .collect();
+    let mut cost = vec![u32::MAX; room.len()];
+    let mut from = vec![usize::MAX; room.len()];
+    let (start, end) = (room.index(ax, ay), room.index(bx, by));
+    let mut todo = BinaryHeap::from([(Reverse(0_u32), start)]);
+    cost[start] = 0;
+    let w = room.w();
+    while let Some((Reverse(c), i)) = todo.pop() {
+        if i == end {
+            break;
+        }
+        if c > cost[i] {
+            continue;
+        }
+        let (x, y) = (i as i32 % w, i as i32 / w);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let (u, v) = (x + dx, y + dy);
+                if (dx, dy) == (0, 0) || u < 0 || v < 0 || u >= w || v >= room.h() {
+                    continue;
+                }
+                let j = (v * w + u) as usize;
+                let step = if dx != 0 && dy != 0 { 14 } else { 10 };
+                let new = c + price[j] * step / 10;
+                if new < cost[j] {
+                    (cost[j], from[j]) = (new, i);
+                    todo.push((Reverse(new), j));
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    let mut i = end;
+    while i != usize::MAX {
+        out.push([
+            (i as i32 % w + room.x0) as f32 + 0.5,
+            (i as i32 / w + room.y0) as f32 + 0.5,
+        ]);
+        i = from[i];
+    }
+    out.reverse();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,5 +494,41 @@ mod tests {
             [100, 120, 200]
         );
         assert!(Selection::wand(size, &img, [-1, 3], 5, true).is_empty());
+    }
+    #[test]
+    fn helpers_stop_at_the_edges() {
+        let size = [80, 60];
+        // Um quadrado escuro no meio do claro.
+        let img: Vec<u8> = (0..60)
+            .flat_map(|y| (0..80).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                if (20..60).contains(&x) && (15..45).contains(&y) {
+                    [40, 40, 60, 255]
+                } else {
+                    [230, 225, 220, 255]
+                }
+            })
+            .collect();
+        let s = Selection::brushed(size, &img, [40., 30.], 12., 30);
+        assert_eq!((s.at(40, 30), s.at(22, 30), s.at(18, 30)), (255, 255, 0));
+        let s = Selection::color_range(size, &img, [40, 40, 60, 255], 30.);
+        assert_eq!(s.extent(), Some(Area::new(20, 15, 60, 45)));
+        let mut f = s.clone();
+        f.frame(6.);
+        assert_eq!((f.at(40, 30), f.at(20, 30), f.at(10, 30)), (0, 255, 0));
+        // O caminho torto que liga dois cantos anda pela borda do quadrado.
+        let path = follow_edge(size, &img, [20., 15.], [59., 44.]);
+        let on = path.iter().filter(|p| {
+            let (x, y) = (p[0], p[1]);
+            [
+                (x - 20.).abs(),
+                (x - 60.).abs(),
+                (y - 15.).abs(),
+                (y - 45.).abs(),
+            ]
+            .iter()
+            .any(|d| *d <= 2.)
+        });
+        assert!(on.count() * 10 >= path.len() * 9, "{path:?}");
     }
 }

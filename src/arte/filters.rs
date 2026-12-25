@@ -166,7 +166,10 @@ pub fn apply(buf: &mut Buf, e: &Effect, whole: Area) {
                 [15., 7., 13., 5.],
             ];
             for (p, (x, y)) in buf.px.iter_mut().zip(spots()) {
-                let (cx, cy) = ((x + area.x0).div_euclid(side), (y + area.y0).div_euclid(side));
+                let (cx, cy) = (
+                    (x + area.x0).div_euclid(side),
+                    (y + area.y0).div_euclid(side),
+                );
                 let q = old.at(
                     cx * side + side / 2 - area.x0,
                     cy * side + side / 2 - area.y0,
@@ -398,9 +401,7 @@ pub fn pattern(e: &Effect, area: Area) -> impl Iterator<Item = Px> + use<'_> {
                 }
             };
             let a = one.1 * k + two.1 * (1. - k);
-            let mix = |i: usize| {
-                (one.0[i] * one.1 * k + two.0[i] * two.1 * (1. - k)) / a.max(1e-6)
-            };
+            let mix = |i: usize| (one.0[i] * one.1 * k + two.0[i] * two.1 * (1. - k)) / a.max(1e-6);
             [mix(0), mix(1), mix(2), a]
         })
     })
@@ -428,10 +429,7 @@ pub fn trail(alpha: &[f32], area: Area, v: &[f32]) -> Vec<f32> {
                     break;
                 }
                 let d = i as f32;
-                let q = at(
-                    x - (c * d).round() as i32,
-                    y - (s * d).round() as i32,
-                );
+                let q = at(x - (c * d).round() as i32, y - (s * d).round() as i32);
                 most = most.max(q * k);
             }
             most

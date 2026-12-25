@@ -65,7 +65,13 @@ pub struct Param {
 }
 /// Medidas em pontos crescem com a resolução; ângulos e porcentagens, não.
 const PX: &str = "px";
-pub(super) const fn param(name: &'static str, min: f32, max: f32, start: f32, unit: &'static str) -> Param {
+pub(super) const fn param(
+    name: &'static str,
+    min: f32,
+    max: f32,
+    start: f32,
+    unit: &'static str,
+) -> Param {
     Param {
         name,
         min,
@@ -586,12 +592,14 @@ pub fn curve(points: &[[f32; 2]]) -> Vec<f32> {
         .collect();
     // Inclinações de Fritsch e Carlson: sem ondas entre um ponto e outro.
     let lean: Vec<f32> = (0..n)
-        .map(|i| match (i.checked_sub(1).and_then(|i| step.get(i)), step.get(i)) {
-            (Some(a), Some(b)) if a * b > 0. => 2. * a * b / (a + b),
-            (Some(_), Some(_)) => 0.,
-            (Some(a), None) | (None, Some(a)) => *a,
-            _ => 0.,
-        })
+        .map(
+            |i| match (i.checked_sub(1).and_then(|i| step.get(i)), step.get(i)) {
+                (Some(a), Some(b)) if a * b > 0. => 2. * a * b / (a + b),
+                (Some(_), Some(_)) => 0.,
+                (Some(a), None) | (None, Some(a)) => *a,
+                _ => 0.,
+            },
+        )
         .collect();
     (0..256)
         .map(|i| {
@@ -633,7 +641,13 @@ fn tone(buf: &mut Buf, e: &Effect) {
     use super::blend::luma;
     let v = &e.v;
     let (one, two) = (color(e.colors[0]), color(e.colors[1]));
-    let toward = |c: f32, k: f32| if k >= 0. { c + (1. - c) * k } else { c * (1. + k) };
+    let toward = |c: f32, k: f32| {
+        if k >= 0. {
+            c + (1. - c) * k
+        } else {
+            c * (1. + k)
+        }
+    };
     match e.kind {
         Curves => {
             let t: Vec<Vec<f32>> = e.curves.iter().map(|c| curve(c)).collect();
@@ -656,8 +670,8 @@ fn tone(buf: &mut Buf, e: &Effect) {
                 let low = (1. - y).powi(3);
                 let high = y.powi(3);
                 let half = 4. * y * (1. - y);
-                let to = y + dark * low * 0.6 * (1. - y) + light * high * 0.6 * y
-                        + mid * half * 0.25;
+                let to =
+                    y + dark * low * 0.6 * (1. - y) + light * high * 0.6 * y + mid * half * 0.25;
                 let k = if y > 0.001 { to / y } else { 1. };
                 c.map(|c| c * k + if y <= 0.001 { to } else { 0. })
             });
@@ -712,16 +726,12 @@ fn tone(buf: &mut Buf, e: &Effect) {
             let k = v[0] / 100.;
             each(buf, |c| {
                 let y = luma(c).clamp(0., 1.);
-                std::array::from_fn(|i| {
-                    c[i] + (one.0[i] + (two.0[i] - one.0[i]) * y - c[i]) * k
-                })
+                std::array::from_fn(|i| c[i] + (one.0[i] + (two.0[i] - one.0[i]) * y - c[i]) * k)
             });
         }
         Posterize => {
             let n = v[0].round().max(2.);
-            each(buf, |c| {
-                c.map(|c| (c * n).floor().min(n - 1.) / (n - 1.))
-            });
+            each(buf, |c| c.map(|c| (c * n).floor().min(n - 1.) / (n - 1.)));
         }
         Threshold => {
             let k = v[0] / 255.;
@@ -761,7 +771,15 @@ pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
         buf.px = inner;
         return;
     }
-    for kind in [Paint, Gradient, Pattern, Satin, Relief, InnerGlow, InnerShadow] {
+    for kind in [
+        Paint,
+        Gradient,
+        Pattern,
+        Satin,
+        Relief,
+        InnerGlow,
+        InnerShadow,
+    ] {
         for e in live().filter(|e| e.kind == kind) {
             let v = &e.v;
             let inside = |k: Vec<f32>| k.into_iter().zip(&alpha).map(|(k, a)| k * a);
@@ -805,7 +823,11 @@ pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
                     // Onde a forma e a sombra dela não coincidem, a dobra escurece.
                     let one = cast(&alpha, area, v[0], v[1], v[2], 0.);
                     let two = cast(&alpha, area, v[0] + 180., v[1], v[2], 0.);
-                    let k = one.iter().zip(&two).map(|(a, b)| 1. - (a - b).abs()).collect();
+                    let k = one
+                        .iter()
+                        .zip(&two)
+                        .map(|(a, b)| 1. - (a - b).abs())
+                        .collect();
                     lay(&mut inner, inside(k), e.colors[0], false);
                 }
                 Relief => {

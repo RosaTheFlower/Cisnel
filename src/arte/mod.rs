@@ -3,6 +3,7 @@
 //!
 //! [`Art`] guarda camadas e grupos em pixels. [`compose`] junta tudo em uma imagem,
 //! um pedaço por vez, e [`stage`] mostra na tela só o que mudou.
+mod actions;
 pub mod blend;
 pub mod brush;
 mod camadas;
@@ -12,6 +13,8 @@ pub mod effects;
 pub mod fill;
 pub mod filters;
 pub mod heal;
+mod history;
+pub mod layered;
 pub mod mixing;
 pub mod objects;
 pub mod pixels;
@@ -19,9 +22,11 @@ pub mod pixels;
 mod provas;
 pub mod select;
 pub mod stage;
-pub mod whole;
 mod tools;
+mod trial;
+mod turn;
 mod view;
+pub mod whole;
 
 use crate::model::{Pt, Shape};
 use anyhow::{Result, ensure};

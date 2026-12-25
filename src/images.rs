@@ -177,6 +177,20 @@ pub fn outline(s: &Shape, threshold: f64, color: Color, alpha: bool, outer: bool
     trace_image(s, threshold, color, alpha, outer, None, Filter::default())
 }
 
+/// Contorno liso do que é opaco em `img`, com `mm` milímetros por ponto.
+pub(crate) fn selection_outline(img: &image::RgbaImage, mm: f64) -> Result<Shape> {
+    let frame = Bounds {
+        min: [0.; 2],
+        max: [f64::from(img.width()) * mm, f64::from(img.height()) * mm],
+    };
+    let s = raster_shape(&Shape::new("", vec![frame.rect()], INK), img, frame)?;
+    let filter = Filter {
+        side: 4000,
+        ..Filter::default()
+    };
+    trace_image(&s, 127.5, INK, true, false, None, filter)
+}
+
 /// Filtros aplicados antes de achar o contorno.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Filter {

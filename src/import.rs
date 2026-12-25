@@ -472,7 +472,7 @@ pub(crate) fn svg_layers(
     ensure!(!out.is_empty(), "Sem vetores legíveis");
     Ok(out)
 }
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -1354,8 +1354,8 @@ pub fn trace_values(
 /// Formatos de arte que o programa abre.
 pub(crate) const ART: &[&str] = &[
     "cisnel", "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg", "jpeg", "gif",
-    "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt", "hpgl", "pes", "dst", "exp",
-    "jef", "xxx",
+    "bmp", "webp", "tif", "tiff", "psd", "ora", "ai", "eps", "cdr", "pdf", "plt", "hpgl", "pes",
+    "dst", "exp", "jef", "xxx",
 ];
 pub(crate) fn supported(ext: &str) -> bool {
     ART.iter().any(|known| known.eq_ignore_ascii_case(ext))
@@ -1471,6 +1471,7 @@ pub fn import_with_layers(
         "studio3" => studio3::studio_layers(&data, &mut layers)
             .or_else(|_| crate::images::studio_preview(&data, width).map(|s| vec![s]))?,
         "plt" | "hpgl" => hpgl(&String::from_utf8_lossy(&data))?,
+        "psd" | "ora" => crate::arte::layered::open(&data, &ext)?.shapes,
         "dxf" => dxf_layers(&String::from_utf8_lossy(&data), &mut layers)?,
         "png" | "jpg" | "jpeg" | "bmp" | "webp" | "gif" | "tif" | "tiff" => {
             if threshold > 0. {

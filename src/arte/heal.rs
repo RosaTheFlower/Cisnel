@@ -77,7 +77,8 @@ impl Level {
         for y in HALF..h - HALF {
             for x in HALF..w - HALF {
                 let s = |x: i32, y: i32| sum[y as usize * wide + x as usize];
-                let bad = s(x + HALF + 1, y + HALF + 1) - s(x - HALF, y + HALF + 1)
+                let bad = s(x + HALF + 1, y + HALF + 1)
+                    - s(x - HALF, y + HALF + 1)
                     - s(x + HALF + 1, y - HALF)
                     + s(x - HALF, y - HALF);
                 out[self.i(x, y)] = bad == 0;
@@ -121,7 +122,9 @@ fn solve(l: &mut Level, start: Option<&(Vec<[i32; 2]>, i32)>, rounds: usize) -> 
     let list: Vec<[i32; 2]> = (0..l.h)
         .flat_map(|y| (0..l.w).map(move |x| [x, y]))
         .collect();
-    let good: Vec<[i32; 2]> = (list.iter().copied()).filter(|&[x, y]| ok[l.i(x, y)]).collect();
+    let good: Vec<[i32; 2]> = (list.iter().copied())
+        .filter(|&[x, y]| ok[l.i(x, y)])
+        .collect();
     let mut dice = Dice(0x2545_F491);
     let mut near = vec![[-1; 2]; list.len()];
     if good.is_empty() {
@@ -261,7 +264,9 @@ pub fn fill(src: &Pixels, hole: &[u8], area: Area) -> Option<Pixels> {
         void: vec![],
     };
     let void = |(i, p): (usize, &[u8; 4])| p[3] < 128 && !level.hole[i];
-    let voids = (bytes.as_chunks::<4>().0.iter().enumerate()).map(void).collect();
+    let voids = (bytes.as_chunks::<4>().0.iter().enumerate())
+        .map(void)
+        .collect();
     let mut levels = vec![Level {
         void: voids,
         ..level
@@ -319,7 +324,9 @@ pub fn fill(src: &Pixels, hole: &[u8], area: Area) -> Option<Pixels> {
 }
 /// Primeira aposta: a cor da borda vai entrando no buraco.
 fn seed(l: &mut Level) {
-    let mut empty: Vec<bool> = (l.hole.iter().zip(&l.void)).map(|(a, b)| *a || *b).collect();
+    let mut empty: Vec<bool> = (l.hole.iter().zip(&l.void))
+        .map(|(a, b)| *a || *b)
+        .collect();
     for _ in 0..l.w.max(l.h) {
         let mut next = vec![];
         for y in 0..l.h {
@@ -419,7 +426,12 @@ pub fn settle(before: &Pixels, after: &mut Pixels, cover: &[f32], area: Area) {
 }
 /// Escurece o vermelho de dentro do olho, em volta de `at`.
 pub fn red_eye(px: &mut Pixels, at: [i32; 2], radius: i32) -> bool {
-    let area = Area::new(at[0] - radius, at[1] - radius, at[0] + radius + 1, at[1] + radius + 1);
+    let area = Area::new(
+        at[0] - radius,
+        at[1] - radius,
+        at[0] + radius + 1,
+        at[1] + radius + 1,
+    );
     let mut found = false;
     px.edit(area, |x, y, row| {
         for (n, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -490,7 +502,11 @@ mod tests {
         let mut after = before.clone();
         after.fill(Area::new(20, 20, 40, 40), [30, 30, 30, 255]);
         let cover: Vec<f32> = (0..a.len() as i32)
-            .map(|i| f32::from(u8::from((20..40).contains(&(i % 60)) && (20..40).contains(&(i / 60)))))
+            .map(|i| {
+                f32::from(u8::from(
+                    (20..40).contains(&(i % 60)) && (20..40).contains(&(i / 60)),
+                ))
+            })
             .collect();
         settle(&before, &mut after, &cover, a);
         for (x, y) in [(21, 30), (30, 30), (38, 22)] {

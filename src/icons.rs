@@ -195,6 +195,19 @@ pub(crate) enum Icon {
     Folder,
     Effects,
     MergeDown,
+    PolyLasso,
+    MagnetLasso,
+    QuickSelect,
+    Crop,
+    Heal,
+    HealFrom,
+    RedEye,
+    Liquify,
+    Sharpen,
+    Sponge,
+    PastBrush,
+    MagicEraser,
+    ColorEraser,
 }
 
 /// Os desenhos: uma linha por ícone, com o nome e os traços. `!` marca parte cheia.
@@ -343,7 +356,7 @@ mod tests {
         Icon::Gray, Icon::Hue, Icon::Light, Icon::Gamma, Icon::Invert, Icon::Sepia,
         Icon::Balance, Icon::Shadow, Icon::Puzzle, Icon::Relief, Icon::Code, Icon::Glyphs, Icon::TypeMaker, Icon::Person, Icon::Wand, Icon::Brush, Icon::CutLine, Icon::Eye, Icon::EyeOff, Icon::Tiles, Icon::List,
         Icon::AllLines, Icon::EdgeOnly, Icon::NoCut, Icon::Unplugged, Icon::Plugged, Icon::Simulated,
-        Icon::Board, Icon::Convert, Icon::Bucket, Icon::Stamp, Icon::Smudge, Icon::Blur, Icon::Burn, Icon::Marquee, Icon::MarqueeOval, Icon::Mask, Icon::Clip, Icon::Folder, Icon::Effects, Icon::MergeDown,
+        Icon::Board, Icon::Convert, Icon::Bucket, Icon::Stamp, Icon::Smudge, Icon::Blur, Icon::Burn, Icon::Marquee, Icon::MarqueeOval, Icon::Mask, Icon::Clip, Icon::Folder, Icon::Effects, Icon::MergeDown, Icon::PolyLasso, Icon::MagnetLasso, Icon::QuickSelect, Icon::Crop, Icon::Heal, Icon::HealFrom, Icon::RedEye, Icon::Liquify, Icon::Sharpen, Icon::Sponge, Icon::PastBrush, Icon::MagicEraser, Icon::ColorEraser,
     ];
     fn shapes(size: egui::Vec2, draw: impl Fn(&Painter)) -> (egui::Context, egui::FullOutput) {
         let ctx = egui::Context::default();

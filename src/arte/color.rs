@@ -50,6 +50,27 @@ fn shade(p: &Painter, r: Rect, [nx, ny]: [u32; 2], f: impl Fn(f32, f32) -> Color
     }
     p.add(m);
 }
+/// Matiz, saturação e brilho de 0 a 1.
+pub(super) fn to_hsv([r, g, b]: [f32; 3]) -> [f32; 3] {
+    let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+    let d = high - low;
+    let h = if d <= 0. {
+        0.
+    } else if high == r {
+        ((g - b) / d).rem_euclid(6.)
+    } else if high == g {
+        (b - r) / d + 2.
+    } else {
+        (r - g) / d + 4.
+    };
+    [h / 6., if high > 0. { d / high } else { 0. }, high]
+}
+pub(super) fn from_hsv([h, s, v]: [f32; 3]) -> [f32; 3] {
+    [5., 3., 1.].map(|n| {
+        let k = (n + h * 6.).rem_euclid(6.);
+        v - v * s * k.min(4. - k).clamp(0., 1.)
+    })
+}
 fn hsv([h, s, v]: [f32; 3]) -> [u8; 3] {
     let c = ecolor::Hsva::new(h, s, v, 1.).to_srgb();
     [c[0], c[1], c[2]]
@@ -279,4 +300,20 @@ fn color_codes_go_and_come_back() {
     assert_eq!(parse("fa0"), Some([255, 170, 0, 255]));
     assert_eq!(parse("ção123"), None);
     assert_eq!(parse("#12345"), None);
+}
+
+#[test]
+fn hsv_goes_and_comes_back() {
+    for c in [
+        [0.2, 0.5, 0.9],
+        [1., 0., 0.],
+        [0.3, 0.3, 0.3],
+        [0.7, 0.1, 0.6],
+    ] {
+        let back = from_hsv(to_hsv(c));
+        assert!(
+            (0..3).all(|i| (c[i] - back[i]).abs() < 1e-5),
+            "{c:?} {back:?}"
+        );
+    }
 }

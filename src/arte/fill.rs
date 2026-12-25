@@ -96,17 +96,51 @@ pub fn between(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
     let c = |i: usize| ((f32::from(a[i]) * x + f32::from(b[i]) * y) / sum + 0.5) as u8;
     [c(0), c(1), c(2), (sum + 0.5) as u8]
 }
+/// Desenho de um degradê.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    #[default]
+    Straight,
+    Round,
+    /// Volta em torno do começo.
+    Turn,
+    /// Vai e volta dos dois lados.
+    Mirror,
+    Diamond,
+}
+pub const WAYS: [(Way, &str); 5] = [
+    (Way::Straight, "Reto"),
+    (Way::Round, "Circular"),
+    (Way::Turn, "Em volta"),
+    (Way::Mirror, "Espelhado"),
+    (Way::Diamond, "Losango"),
+];
 /// Posição de um ponto no degradê que vai de `a` a `b`.
-pub fn along(a: [f32; 2], b: [f32; 2], round: bool, x: i32, y: i32) -> f32 {
+pub fn along(a: [f32; 2], b: [f32; 2], way: Way, x: i32, y: i32) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let (px, py) = (x as f32 + 0.5 - a[0], y as f32 + 0.5 - a[1]);
     let len = dx.hypot(dy).max(0.001);
-    let t = if round {
-        px.hypot(py) / len
-    } else {
-        (px * dx + py * dy) / (len * len)
+    let (u, v) = (
+        (px * dx + py * dy) / (len * len),
+        (py * dx - px * dy) / (len * len),
+    );
+    let t = match way {
+        Way::Straight => u,
+        Way::Round => u.hypot(v),
+        Way::Turn => (v.atan2(u) / std::f32::consts::TAU).rem_euclid(1.),
+        Way::Mirror => u.abs(),
+        Way::Diamond => u.abs() + v.abs(),
     };
     t.clamp(0., 1.)
+}
+/// Cor em `t` de uma lista de paradas em ordem.
+pub fn ramp(stops: &[(f32, [u8; 4])], t: f32) -> [u8; 4] {
+    let i = stops.partition_point(|s| s.0 <= t);
+    match (i.checked_sub(1).and_then(|i| stops.get(i)), stops.get(i)) {
+        (Some(a), Some(b)) => between(a.1, b.1, (t - a.0) / (b.0 - a.0).max(1e-6)),
+        (Some(a), None) | (None, Some(a)) => a.1,
+        _ => [0; 4],
+    }
 }
 /// Redesenha os pontos em outro lugar. `back` leva um ponto novo ao antigo.
 pub fn warp(
@@ -226,7 +260,7 @@ mod tests {
     }
     #[test]
     fn gradient_goes_from_one_color_to_the_other() {
-        let t = |x| along([0., 0.], [100., 0.], false, x, 40);
+        let t = |x| along([0., 0.], [100., 0.], Way::Straight, x, 40);
         assert!(t(-10) == 0. && t(200) == 1. && (t(50) - 0.505).abs() < 0.001);
         assert_eq!(
             between([255, 0, 0, 255], [0, 0, 255, 0], 0.5),

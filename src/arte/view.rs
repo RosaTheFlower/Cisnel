@@ -4,7 +4,8 @@ use super::brush::{Act, Stroke as Trace};
 use super::pixels::{Area, Pixels};
 use super::select::{Mode, Selection};
 use super::tools::{Tool, field};
-use super::{Art, compose, fill};
+use super::turn::Turn;
+use super::{compose, fill};
 use crate::App;
 use crate::canvas::wheel_navigation;
 use crate::theme::{self, SELECAO, t, tag};
@@ -25,6 +26,14 @@ pub(crate) enum Gesture {
     /// Alça da transformação: 0 a 7 na borda, 8 gira, 9 move.
     Turn(usize, [f64; 2], Turn),
     Dropper,
+    /// Laço de pontos: cada clique acrescenta um.
+    Poly(Vec<[f32; 2]>, Mode),
+    /// Laço magnético: pontos firmes, trecho vivo e a imagem.
+    Magnet(Vec<[f32; 2]>, Vec<[f32; 2]>, Arc<Vec<u8>>, Mode),
+    /// Pincel de seleção.
+    Quick(Arc<Vec<u8>>, Mode),
+    /// Quadro do recorte: alça, início do arraste e o quadro de antes.
+    Crop(usize, [f32; 2], [f32; 4]),
 }
 pub(crate) struct Moving {
     from: [f32; 2],
@@ -34,100 +43,7 @@ pub(crate) struct Moving {
     /// Pedaço solto pela seleção: camada, o que ficou, o que anda e a seleção de antes.
     piece: Option<(u32, Pixels, Pixels, Arc<Selection>)>,
 }
-/// Camadas antes de transformar e a posição pedida.
-#[derive(Clone)]
-pub(crate) struct Turn {
-    before: Arc<Art>,
-    ids: Vec<u32>,
-    area: Area,
-    center: [f64; 2],
-    scale: [f64; 2],
-    angle: f64,
-}
-impl Turn {
-    fn middle(&self) -> [f64; 2] {
-        let a = self.area;
-        [f64::from(a.x0 + a.x1) / 2., f64::from(a.y0 + a.y1) / 2.]
-    }
-    fn place(&self, [x, y]: [f64; 2]) -> [f64; 2] {
-        let (s, c) = self.angle.to_radians().sin_cos();
-        let m = self.middle();
-        let (x, y) = ((x - m[0]) * self.scale[0], (y - m[1]) * self.scale[1]);
-        [
-            self.center[0] + c * x - s * y,
-            self.center[1] + s * x + c * y,
-        ]
-    }
-    fn back(&self, [x, y]: [f64; 2]) -> [f64; 2] {
-        let (s, c) = self.angle.to_radians().sin_cos();
-        let m = self.middle();
-        let (x, y) = (x - self.center[0], y - self.center[1]);
-        [
-            m[0] + (c * x + s * y) / self.scale[0],
-            m[1] + (c * y - s * x) / self.scale[1],
-        ]
-    }
-    fn corners(&self, a: Area) -> [[f64; 2]; 4] {
-        [[a.x0, a.y0], [a.x1, a.y0], [a.x1, a.y1], [a.x0, a.y1]]
-            .map(|p| self.place(p.map(f64::from)))
-    }
-    /// Redesenha as camadas a partir das originais.
-    fn draw(&self) -> Art {
-        let mut art = (*self.before).clone();
-        let dpi = art.dpi;
-        for id in &self.ids {
-            let Some(l) = art.get_mut(*id) else {
-                continue;
-            };
-            let [ox, oy] = l.offset;
-            let redo = |px: &Pixels| {
-                let Some(from) = px.extent() else {
-                    return Pixels::default();
-                };
-                let c = self.corners(from.shift([ox, oy]));
-                let low = |k: usize| c.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
-                let high = |k: usize| c.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
-                // Um resíduo da conta não pode criar uma fileira a mais.
-                let to = Area::new(
-                    (low(0) + 1e-6).floor() as i32,
-                    (low(1) + 1e-6).floor() as i32,
-                    (high(0) - 1e-6).ceil() as i32,
-                    (high(1) - 1e-6).ceil() as i32,
-                );
-                fill::warp(
-                    px,
-                    from,
-                    |x, y| {
-                        let [x, y] = self.back([x, y]);
-                        [x - f64::from(ox), y - f64::from(oy)]
-                    },
-                    to,
-                )
-            };
-            if let Some(list) = &mut l.object {
-                // A peça continua sendo um desenho: quem gira são os traços.
-                let mm = 25.4 / f64::from(dpi);
-                for s in Arc::make_mut(list) {
-                    s.transform(|q| {
-                        let q = [q[0] / mm + f64::from(ox), q[1] / mm + f64::from(oy)];
-                        self.place(q).map(|v| v * mm)
-                    });
-                    s.angle = crate::model::turn_angle(s.angle + self.angle);
-                }
-                l.pixels = Pixels::default();
-            } else {
-                l.pixels = redo(&l.pixels);
-            }
-            if let Some(m) = &mut l.mask {
-                m.pixels = redo(&m.pixels);
-            }
-            l.offset = [0; 2];
-        }
-        art.redraw_objects();
-        art
-    }
-}
-const EDGES: [[f64; 2]; 8] = [
+pub(super) const EDGES: [[f64; 2]; 8] = [
     [0., 0.],
     [0.5, 0.],
     [1., 0.],
@@ -171,16 +87,7 @@ impl App {
         let area = (ids.iter().filter_map(|&id| art.extent(id)))
             .reduce(Area::union)
             .context("A camada está vazia")?;
-        let mut t = Turn {
-            before: art,
-            ids,
-            area,
-            center: [0.; 2],
-            scale: [1.; 2],
-            angle: 0.,
-        };
-        t.center = t.middle();
-        Ok(t)
+        Ok(Turn::new(art, ids, area))
     }
     pub(super) fn start_turn(&mut self) {
         if self.arte.turn.is_some() {
@@ -233,6 +140,19 @@ impl App {
             return;
         };
         let mut changed = false;
+        let mut mode = t.mode;
+        egui::ComboBox::from_id_salt("modo da transformação")
+            .selected_text(super::turn::MODES[mode].0)
+            .width(110.)
+            .show_ui(ui, |ui| {
+                for (i, (name, hint)) in super::turn::MODES.into_iter().enumerate() {
+                    ui.selectable_value(&mut mode, i, name).on_hover_text(hint);
+                }
+            });
+        if mode != t.mode {
+            t.set_mode(mode);
+            changed = true;
+        }
         for (axis, name) in ["Largura", "Altura"].into_iter().enumerate() {
             let mut v = t.scale[axis] as f32 * 100.;
             if field(ui, name, &mut v, -2000. ..=2000., "%", 0.5) && v.abs() >= 1. {
@@ -260,6 +180,7 @@ impl App {
         let (id, rect) = ui.allocate_space(ui.available_size());
         let response = ui.interact(rect, id, Sense::click_and_drag());
         crate::ui::marca(ui, "tela do avançado", rect);
+        self.arte.room = rect.size();
         let canvas = self.canvas_size();
         let size = vec2(canvas[0] as f32, canvas[1] as f32);
         let fit = ((rect.width() - 48.) / size.x)
@@ -374,6 +295,25 @@ impl App {
                 self.layer_under(cam.at(here));
             }
         }
+        // O laço de pontos continua entre um clique e outro.
+        if let Some(Gesture::Poly(points, _)) = &mut self.arte.gesture {
+            let at = cam.at(here);
+            if down && response.hovered() {
+                let near = |q: [f32; 2]| cam.screen(q).distance(here) < 9.;
+                let twice = ui.input(|i| i.pointer.button_double_clicked(Primary));
+                if points.len() > 2 && (near(points[0]) || twice) {
+                    self.close_poly(canvas);
+                    return;
+                }
+                points.push(at);
+            } else if ui.input(|i| i.pointer.button_pressed(Secondary)) {
+                points.pop();
+                if points.is_empty() {
+                    self.arte.gesture = None;
+                }
+            }
+            return;
+        }
         let Some(mut g) = self.arte.gesture.take() else {
             return;
         };
@@ -398,6 +338,12 @@ impl App {
                         trace.to(px, local, press, up && i + 1 == n);
                     }
                     if up {
+                        if let Act::Clone(_) = trace.act
+                            && trace.blend
+                            && let Some((area, cover)) = trace.covered()
+                        {
+                            super::heal::settle(trace.base(), px, &cover, area);
+                        }
                         px.trim();
                     }
                 }
@@ -446,6 +392,46 @@ impl App {
                 }
             }
             Gesture::Dropper => self.sample(at),
+            Gesture::Poly(..) => {}
+            Gesture::Magnet(points, live, img, _) => {
+                let last = points.last().copied().unwrap_or(at);
+                *live = super::select::follow_edge(canvas, img, last, at);
+                // Um trecho longo fica firme até onde ele já não muda.
+                if (at[0] - last[0]).hypot(at[1] - last[1]) * cam.k > 70. {
+                    let n = live.len() * 3 / 4;
+                    points.extend(live.drain(..n));
+                }
+            }
+            Gesture::Quick(img, mode) => {
+                let r = self.arte.tip().map_or(20., |b| b.size) / 2.;
+                let mut sum = self.arte.sel.as_deref().cloned();
+                for q in &path {
+                    let new = Selection::brushed(canvas, img, cam.at(*q), r, self.arte.tolerance);
+                    sum = Some(Selection::combine(sum.as_ref(), new, *mode));
+                }
+                if let Some(s) = sum {
+                    self.arte.set_selection(Some(s));
+                }
+            }
+            Gesture::Crop(handle, from, start) => {
+                let d = [at[0] - from[0], at[1] - from[1]];
+                let mut c = *start;
+                if *handle == 9 {
+                    for k in 0..4 {
+                        c[k] += d[k % 2];
+                    }
+                } else {
+                    let e = EDGES[*handle];
+                    for k in 0..2 {
+                        if e[k] == 0. {
+                            c[k] += d[k];
+                        } else if e[k] == 1. {
+                            c[k + 2] += d[k];
+                        }
+                    }
+                }
+                self.arte.crop = Some(c);
+            }
         }
         if up {
             self.release(g, canvas);
@@ -460,6 +446,10 @@ impl App {
             self.arte.gesture = Some(Gesture::Turn(handle, at.map(f64::from), t));
             return;
         }
+        if self.arte.trial.is_some() {
+            self.message = "Aplique ou cancele o filtro antes".into();
+            return;
+        }
         let tool = self.arte.tool;
         let mode = match (m.shift, m.alt) {
             (true, true) => Mode::Cross,
@@ -469,7 +459,7 @@ impl App {
         };
         let dips = matches!(
             tool,
-            Tool::Brush | Tool::Bucket | Tool::Gradient | Tool::Shape
+            Tool::Brush | Tool::Bucket | Tool::Gradient | Tool::Shape | Tool::Text
         );
         if tool == Tool::Dropper || (m.alt && dips) {
             self.sample(at);
@@ -497,6 +487,58 @@ impl App {
                 });
             }
             Tool::Lasso => self.arte.gesture = Some(Gesture::Lasso(vec![at], mode)),
+            Tool::Poly => self.arte.gesture = Some(Gesture::Poly(vec![at], mode)),
+            Tool::Magnet => {
+                let img = Arc::new(self.seen(canvas));
+                self.arte.gesture = Some(Gesture::Magnet(vec![at], vec![], img, mode));
+            }
+            Tool::Quick => {
+                let img = Arc::new(self.seen(canvas));
+                // A seleção cresce a cada passada, a não ser com Alt.
+                let mode = if mode == Mode::New { Mode::Add } else { mode };
+                self.arte.gesture = Some(Gesture::Quick(img, mode));
+            }
+            Tool::Crop => {
+                let old = self.arte.crop;
+                let hit = old.and_then(|c| crop_grip(c, cam, at));
+                self.arte.gesture = Some(match (hit, old) {
+                    (Some(h), Some(c)) => Gesture::Crop(h, at, c),
+                    _ => Gesture::Crop(4, at, [at[0], at[1], at[0], at[1]]),
+                });
+            }
+            Tool::Magic => {
+                let new = self.touch(at, canvas);
+                let sel = match self.arte.sel.as_deref() {
+                    Some(old) => Selection::combine(Some(old), new, Mode::Cross),
+                    None => new,
+                };
+                self.try_art(|a| {
+                    let id = a.paintable()?;
+                    a.checkpoint();
+                    let offset = a.art_now().get(id).map_or([0; 2], |l| l.offset);
+                    if let Some(px) = a.target(id) {
+                        fill::clear(px, offset, &sel);
+                    }
+                    Ok(())
+                });
+            }
+            Tool::RedEye => self.try_art(|a| {
+                let id = a.paintable()?;
+                let r = (a.arte.tip().map_or(40., |b| b.size) / 2.) as i32;
+                let o = a.art_now().get(id).map_or([0; 2], |l| l.offset);
+                let spot = [at[0] as i32 - o[0], at[1] as i32 - o[1]];
+                let mut px = a.target(id).context("Escolha uma camada")?.clone();
+                ensure!(
+                    super::heal::red_eye(&mut px, spot, r),
+                    "Não há vermelho forte aqui. Clique no meio do olho."
+                );
+                a.checkpoint();
+                if let Some(p) = a.target(id) {
+                    *p = px;
+                }
+                Ok(())
+            }),
+            Tool::Text => self.try_art(|a| a.click_text(at)),
             Tool::Wand => {
                 let new = self.touch(at, canvas);
                 let sel = Selection::combine(self.arte.sel.as_deref(), new, mode);
@@ -512,7 +554,7 @@ impl App {
                 self.arte.keep_color();
                 self.cover_with(Some(&sel), |_, _| ink);
             }
-            Tool::Stamp if m.alt => {
+            Tool::Stamp | Tool::Heal if m.alt => {
                 self.arte.source = Some(at);
                 self.message = "Origem do carimbo marcada".into();
             }
@@ -531,7 +573,7 @@ impl App {
         };
         let act = match self.arte.tool {
             Tool::Eraser => Act::Erase,
-            Tool::Stamp => {
+            Tool::Stamp | Tool::Heal => {
                 let from = self
                     .arte
                     .source
@@ -545,6 +587,14 @@ impl App {
             Tool::Blur => Act::Blur,
             Tool::Dodge => Act::Dodge,
             Tool::Burn => Act::Burn,
+            Tool::Sharpen => Act::Sharpen,
+            Tool::Sponge => Act::Sponge(self.arte.more),
+            Tool::Past => Act::Restore,
+            Tool::Match => Act::Match(self.arte.tolerance),
+            Tool::Spot => Act::Mark,
+            Tool::Liquify => {
+                [Act::Push, Act::Swell, Act::Shrink, Act::Swirl][self.arte.bend.min(3)]
+            }
             _ => Act::Paint(ink),
         };
         if matches!(act, Act::Paint(_)) && !on_mask {
@@ -557,8 +607,13 @@ impl App {
         };
         let keep = l.keep_alpha && !on_mask;
         let sel = self.arte.sel.clone();
-        let trace = Trace::new(act, brush, base, l.offset, sel, keep);
         let offset = l.offset;
+        let mut trace = Trace::new(act, brush, base, offset, sel, keep);
+        trace.blend = self.arte.tool == Tool::Heal;
+        trace.mirror = self.arte.mirror(art.canvas(self.doc.size), offset);
+        if act == Act::Restore {
+            trace = trace.with_past(self.past_pixels(id, on_mask, offset)?);
+        }
         self.checkpoint();
         self.arte.gesture = Some(Gesture::Trace(Box::new(trace), id, offset));
         Ok(())
@@ -582,34 +637,14 @@ impl App {
                         self.arte.set_selection(Some(sel));
                     }
                     Tool::Gradient if !small => {
-                        let (from, round) = (self.arte.ink, self.arte.round);
-                        let to = if self.arte.fade {
-                            [from[0], from[1], from[2], 0]
-                        } else {
-                            self.arte.back
-                        };
+                        let (stops, way) = (self.arte.stops(), self.arte.way);
                         let sel = self.arte.sel.clone();
                         self.arte.keep_color();
                         self.cover_with(sel.as_deref(), |x, y| {
-                            fill::between(from, to, fill::along(a, b, round, x, y))
+                            fill::ramp(&stops, fill::along(a, b, way, x, y))
                         });
                     }
-                    Tool::Shape => {
-                        let new = match self.arte.form {
-                            0 => Selection::rect(canvas, a, b),
-                            1 => Selection::ellipse(canvas, a, b),
-                            _ => Selection::line(canvas, a, b, self.arte.line),
-                        };
-                        let sel = match self.arte.sel.as_deref() {
-                            Some(old) => Selection::combine(Some(old), new, Mode::Cross),
-                            None => new,
-                        };
-                        if !sel.is_empty() {
-                            let ink = self.arte.ink;
-                            self.arte.keep_color();
-                            self.cover_with(Some(&sel), |_, _| ink);
-                        }
-                    }
+                    Tool::Shape => self.try_art(|x| x.drop_shape(a, b, canvas)),
                     _ => {}
                 }
             }
@@ -622,6 +657,26 @@ impl App {
                 let sel = Selection::combine(self.arte.sel.as_deref(), new, mode);
                 self.arte.set_selection(Some(sel));
             }
+            Gesture::Magnet(mut points, live, _, mode) => {
+                points.extend(live);
+                let new = if points.len() < 6 {
+                    Selection::empty(canvas)
+                } else {
+                    Selection::lasso(canvas, &points)
+                };
+                let sel = Selection::combine(self.arte.sel.as_deref(), new, mode);
+                self.arte.set_selection(Some(sel));
+            }
+            Gesture::Trace(trace, id, _) if trace.act == Act::Mark => self.mend(&trace, id),
+            Gesture::Crop(..) => {
+                if let Some(c) = &mut self.arte.crop {
+                    let [a, b, x, y] = c.map(f32::round);
+                    *c = [a.min(x), b.min(y), a.max(x), b.max(y)];
+                    if c[2] - c[0] < 2. || c[3] - c[1] < 2. {
+                        self.arte.crop = None;
+                    }
+                }
+            }
             Gesture::Move(mv)
                 if mv.by == [0; 2] && self.undo.last().is_some_and(|u| **u == self.doc) =>
             {
@@ -630,17 +685,29 @@ impl App {
             _ => {}
         }
     }
-    /// Pontos parecidos com o do clique, para a varinha e o balde.
-    fn touch(&mut self, at: [f32; 2], canvas: [i32; 2]) -> Selection {
+    /// O que as ferramentas de cor enxergam: a camada, ou tudo o que aparece.
+    pub(super) fn seen(&mut self, canvas: [i32; 2]) -> Vec<u8> {
         let art = self.art_now();
         let all = Area::new(0, 0, canvas[0], canvas[1]);
-        let img = match art
+        match art
             .get(art.active)
             .filter(|l| !l.group && !self.arte.all_layers)
         {
             Some(l) => l.pixels.to_rgba(all.shift(l.offset.map(|v| -v))),
             None => compose::render(&art, all),
+        }
+    }
+    pub(super) fn close_poly(&mut self, canvas: [i32; 2]) {
+        let Some(Gesture::Poly(points, mode)) = self.arte.gesture.take() else {
+            return;
         };
+        let new = Selection::lasso(canvas, &points);
+        let sel = Selection::combine(self.arte.sel.as_deref(), new, mode);
+        self.arte.set_selection(Some(sel));
+    }
+    /// Pontos parecidos com o do clique, para a varinha e o balde.
+    fn touch(&mut self, at: [f32; 2], canvas: [i32; 2]) -> Selection {
+        let img = self.seen(canvas);
         let at = at.map(|v| v.floor() as i32);
         Selection::wand(canvas, &img, at, self.arte.tolerance, self.arte.near)
     }
@@ -766,6 +833,11 @@ impl App {
                 }
                 new.angle = (new.angle + 180.).rem_euclid(360.) - 180.;
             }
+            h if start.mode != 0 => {
+                if let Some(b) = start.bend_to(h - if h >= 10 { 10 } else { 0 }, from, at) {
+                    new.bend = b;
+                }
+            }
             h => {
                 let e = EDGES[h];
                 let a = start.area;
@@ -782,7 +854,7 @@ impl App {
                 } else {
                     [1. - e[0], 1. - e[1]]
                 };
-                let anchor = start.place(to(fixed));
+                let anchor = start.carry(to(fixed));
                 let (s, c) = start.angle.to_radians().sin_cos();
                 let (dx, dy) = (at[0] - anchor[0], at[1] - anchor[1]);
                 let own = [c * dx + s * dy, c * dy - s * dx];
@@ -804,14 +876,16 @@ impl App {
                     let k = if k[0].abs() > k[1].abs() { k[0] } else { k[1] };
                     new.scale = start.scale.map(|v| v * k);
                 }
-                let moved = new.place(to(fixed));
+                let moved = new.carry(to(fixed));
                 for k in 0..2 {
                     new.center[k] += anchor[k] - moved[k];
                 }
             }
         }
         let old = self.arte.turn.replace(new.clone());
-        old.is_none_or(|o| (o.center, o.scale, o.angle) != (new.center, new.scale, new.angle))
+        old.is_none_or(|o| {
+            (o.center, o.scale, o.angle, o.bend) != (new.center, new.scale, new.angle, new.bend)
+        })
     }
     fn studio_overlay(&mut self, ui: &Ui, p: &egui::Painter, cam: Cam, response: &egui::Response) {
         let time = if crate::motion::on(ui.ctx()) {
@@ -861,11 +935,54 @@ impl App {
             Some(Gesture::Lasso(points, _)) => {
                 two(points.iter().map(|&q| cam.screen(q)).collect());
             }
+            Some(Gesture::Magnet(points, live, ..)) => {
+                two(points.iter().chain(live).map(|&q| cam.screen(q)).collect());
+            }
+            Some(Gesture::Poly(points, _)) => {
+                let mut line: Vec<_> = points.iter().map(|&q| cam.screen(q)).collect();
+                line.extend(ui.input(|i| i.pointer.hover_pos()));
+                p.circle(line[0], 4., Color32::WHITE, Stroke::new(1.5_f32, SELECAO));
+                two(line);
+            }
             _ => {}
+        }
+        self.studio_marks(p, cam.origin, cam.k);
+        if let Some(c) = self.arte.crop.filter(|_| self.arte.tool == Tool::Crop) {
+            let r = Rect::from_two_pos(cam.screen([c[0], c[1]]), cam.screen([c[2], c[3]]));
+            // O que vai sair fica escurecido.
+            let all = p.clip_rect();
+            for part in [
+                Rect::from_min_max(all.min, pos2(all.right(), r.top())),
+                Rect::from_min_max(pos2(all.left(), r.bottom()), all.max),
+                Rect::from_min_max(pos2(all.left(), r.top()), pos2(r.left(), r.bottom())),
+                Rect::from_min_max(pos2(r.right(), r.top()), pos2(all.right(), r.bottom())),
+            ] {
+                if part.is_positive() {
+                    p.rect_filled(part, 0., Color32::from_black_alpha(130));
+                }
+            }
+            let line = Stroke::new(1_f32, Color32::from_white_alpha(120));
+            for k in [1., 2.] {
+                p.vline(r.left() + r.width() * k / 3., r.y_range(), line);
+                p.hline(r.x_range(), r.top() + r.height() * k / 3., line);
+            }
+            two(vec![
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ]);
+            for e in EDGES {
+                let at = r.min + vec2(r.width() * e[0] as f32, r.height() * e[1] as f32);
+                let h = Rect::from_center_size(at, Vec2::splat(9.));
+                let edge = Stroke::new(1.5_f32, SELECAO);
+                p.rect(h, 1., Color32::WHITE, edge, StrokeKind::Middle);
+            }
         }
         if let Some(t) = &self.arte.turn {
             let at = |q: [f64; 2]| cam.screen(q.map(|v| v as f32));
-            let mut ring: Vec<_> = t.corners(t.area).iter().map(|&q| at(q)).collect();
+            let mut ring: Vec<_> = t.outline(t.area).iter().map(|&q| at(q)).collect();
             ring.push(ring[0]);
             two(ring);
             let (knob, top) = knob(t, cam);
@@ -876,8 +993,18 @@ impl App {
                 theme::CLARO.primaria,
                 Stroke::new(2_f32, Color32::WHITE),
             );
-            for h in 0..8 {
-                let r = Rect::from_center_size(handle_at(t, cam, h), Vec2::splat(9.));
+            let spots = t.handles();
+            if spots.len() == 16 {
+                let thin = Stroke::new(1_f32, SELECAO);
+                for k in 0..4 {
+                    let row: Vec<_> = (0..4).map(|i| at(spots[k * 4 + i])).collect();
+                    let column: Vec<_> = (0..4).map(|i| at(spots[i * 4 + k])).collect();
+                    p.add(Shape::line(row, thin));
+                    p.add(Shape::line(column, thin));
+                }
+            }
+            for q in spots {
+                let r = Rect::from_center_size(at(q), Vec2::splat(9.));
                 p.rect(
                     r,
                     1.,
@@ -916,7 +1043,8 @@ impl App {
         if let Some(t) = &self.arte.turn {
             ui.ctx()
                 .set_cursor_icon(match grip(t, cam, cam.at(pointer)) {
-                    8 => CursorIcon::Grab,
+                    8 if t.mode == 0 => CursorIcon::Grab,
+                    8 => CursorIcon::Default,
                     9 => CursorIcon::Move,
                     _ => CursorIcon::Crosshair,
                 });
@@ -947,7 +1075,7 @@ impl App {
             } else {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
-            if let (Tool::Stamp, Some(s)) = (tool, self.arte.source) {
+            if let (Tool::Stamp | Tool::Heal, Some(s)) = (tool, self.arte.source) {
                 let at = cam.screen(s);
                 for d in [vec2(6., 0.), vec2(0., 6.)] {
                     two(vec![at - d, at + d]);
@@ -957,21 +1085,16 @@ impl App {
         }
         ui.ctx().set_cursor_icon(match tool {
             Tool::Move => CursorIcon::Move,
+            Tool::Text => CursorIcon::Text,
             _ => CursorIcon::Crosshair,
         });
     }
 }
-fn handle_at(t: &Turn, cam: Cam, h: usize) -> Pos2 {
-    let (e, a) = (EDGES[h], t.area);
-    let q = t.place([
-        f64::from(a.x0) + e[0] * f64::from(a.w()),
-        f64::from(a.y0) + e[1] * f64::from(a.h()),
-    ]);
-    cam.screen(q.map(|v| v as f32))
-}
 /// Alça de girar e o ponto da borda de onde ela sai.
 fn knob(t: &Turn, cam: Cam) -> (Pos2, Pos2) {
-    let top = handle_at(t, cam, 1);
+    let a = t.area;
+    let q = t.place([f64::from(a.x0 + a.x1) / 2., f64::from(a.y0)]);
+    let top = cam.screen(q.map(|v| v as f32));
     let c = cam.screen(t.center.map(|v| v as f32));
     let d = top - c;
     let d = if d.length() < 1. {
@@ -981,24 +1104,54 @@ fn knob(t: &Turn, cam: Cam) -> (Pos2, Pos2) {
     };
     (top + d * 26., top)
 }
+/// Alça sob o ponteiro: 0 a 7 na borda, 8 gira, 9 move, de 10 em diante a malha.
 fn grip(t: &Turn, cam: Cam, at: [f32; 2]) -> usize {
     let p = cam.screen(at);
     if knob(t, cam).0.distance(p) < 12. {
         return 8;
     }
-    // Os cantos ganham dos lados quando a peça é pequena.
-    for h in [0, 2, 4, 6, 1, 3, 5, 7] {
-        if handle_at(t, cam, h).distance(p) < 10. {
-            return h;
+    let spots: Vec<Pos2> = (t.handles().iter())
+        .map(|q| cam.screen(q.map(|v| v as f32)))
+        .collect();
+    if spots.len() == 16 {
+        let near = |i: &usize| spots[*i].distance(p);
+        if let Some(i) = (0..16).min_by(|a, b| near(a).total_cmp(&near(b)))
+            && near(&i) < 12.
+        {
+            return 10 + i;
+        }
+    } else {
+        // Os cantos ganham dos lados quando a peça é pequena.
+        for h in [0, 2, 4, 6, 1, 3, 5, 7] {
+            if spots[h].distance(p) < 10. {
+                return h;
+            }
         }
     }
-    let [x, y] = t.back(at.map(f64::from));
-    let a = t.area;
-    let inside = x >= f64::from(a.x0)
-        && x <= f64::from(a.x1)
-        && y >= f64::from(a.y0)
-        && y <= f64::from(a.y1);
+    // Dentro do contorno move; fora dele, gira.
+    let ring = t.outline(t.area);
+    let [x, y] = at.map(f64::from);
+    let mut inside = false;
+    for (i, a) in ring.iter().enumerate() {
+        let b = ring[(i + 1) % ring.len()];
+        if (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+    }
     if inside { 9 } else { 8 }
+}
+/// Alça do recorte sob o ponteiro; 9 é o meio.
+fn crop_grip(c: [f32; 4], cam: Cam, at: [f32; 2]) -> Option<usize> {
+    let p = cam.screen(at);
+    for h in [0, 2, 4, 6, 1, 3, 5, 7] {
+        let e = EDGES[h].map(|v| v as f32);
+        let q = [c[0] + (c[2] - c[0]) * e[0], c[1] + (c[3] - c[1]) * e[1]];
+        if cam.screen(q).distance(p) < 11. {
+            return Some(h);
+        }
+    }
+    let inside = at[0] > c[0] && at[0] < c[2] && at[1] > c[1] && at[1] < c[3];
+    inside.then_some(9)
 }
 /// Borda da seleção em branco e preto, para aparecer em qualquer cor.
 fn ants(p: &egui::Painter, cam: Cam, border: &[[[i32; 2]; 2]], time: f64) {

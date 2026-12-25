@@ -108,8 +108,7 @@ fn noise(x: f32, y: f32, n: i32) -> f32 {
     let (kx, ky) = (ease(x - fx), ease(y - fy));
     let (x, y) = (fx as i32, fy as i32);
     let at = |i, j| dice(x + i, y + j, n);
-    (at(0, 0) * (1. - kx) + at(1, 0) * kx) * (1. - ky)
-        + (at(0, 1) * (1. - kx) + at(1, 1) * kx) * ky
+    (at(0, 0) * (1. - kx) + at(1, 0) * kx) * (1. - ky) + (at(0, 1) * (1. - kx) + at(1, 1) * kx) * ky
 }
 /// `page` é a prancheta na posição da camada. `ink` e `back` são as cores da barra.
 pub fn run(op: Op, v: &[f32], src: &Pixels, page: Area, ink: [u8; 4], back: [u8; 4]) -> Pixels {
@@ -227,10 +226,7 @@ pub fn run(op: Op, v: &[f32], src: &Pixels, page: Area, ink: [u8; 4], back: [u8;
         Op::Spin | Op::Zoom => {
             let spin = op == Op::Spin;
             paint(a, |x, y| {
-                let (dx, dy) = (
-                    f64::from(x) + 0.5 - mid[0],
-                    f64::from(y) + 0.5 - mid[1],
-                );
+                let (dx, dy) = (f64::from(x) + 0.5 - mid[0], f64::from(y) + 0.5 - mid[1]);
                 let far = dx.hypot(dy);
                 let long = if spin {
                     far * at(0).to_radians()
@@ -286,10 +282,7 @@ pub fn run(op: Op, v: &[f32], src: &Pixels, page: Area, ink: [u8; 4], back: [u8;
                 for j in -1..=1 {
                     for i in -1..=1 {
                         let (gx, gy) = (cx + i, cy + j);
-                        let p = [
-                            gx as f32 + dice(gx, gy, 1),
-                            gy as f32 + dice(gx, gy, 2),
-                        ];
+                        let p = [gx as f32 + dice(gx, gy, 1), gy as f32 + dice(gx, gy, 2)];
                         let d = (p[0] - u).hypot(p[1] - w);
                         if d < best.0 {
                             best = (d, p);

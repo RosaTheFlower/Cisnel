@@ -6,7 +6,7 @@ use super::pixels::Area;
 use super::{Art, Drop, Layer};
 use crate::App;
 use crate::icons::{self, Icon};
-use crate::shell::edit_sections::{amount, icon_tile, tabs, title};
+use crate::shell::edit_sections::{icon_tile, tabs, title};
 use crate::theme::{self, t};
 use crate::ui::{Check, note};
 use eframe::egui::{
@@ -630,19 +630,7 @@ impl App {
                 if !e.on {
                     return;
                 }
-                if !s.colors.is_empty() {
-                    ui.horizontal(|ui| {
-                        for (name, c) in s.colors.iter().zip(&mut e.colors) {
-                            ui.label(*name);
-                            ui.color_edit_button_srgba_unmultiplied(c);
-                        }
-                    });
-                }
-                for (p, v) in s.params.iter().zip(&mut e.v) {
-                    let range = f64::from(p.min)..=f64::from(p.max);
-                    let decimals = usize::from(p.max <= 5.);
-                    amount(ui, p.name, v, range, p.unit, decimals);
-                }
+                super::trial::effect_fields(ui, e);
             });
         }
         if let Some(i) = gone {

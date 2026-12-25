@@ -25,25 +25,41 @@ pub enum Blend {
     Saturation,
     Color,
     Luminosity,
+    LinearBurn,
+    DarkerColor,
+    LighterColor,
+    VividLight,
+    LinearLight,
+    PinLight,
+    HardMix,
+    Divide,
 }
 use Blend::*;
 /// Nome e uma linha de separação antes de cada família.
-pub const ALL: [(Blend, &str, bool); 19] = [
+pub const ALL: [(Blend, &str, bool); 27] = [
     (Through, "Direto (só grupos)", false),
     (Normal, "Normal", false),
     (Darken, "Escurecer", true),
     (Multiply, "Multiplicar", false),
     (ColorBurn, "Queimar cor", false),
+    (LinearBurn, "Queimar por igual", false),
+    (DarkerColor, "Cor mais escura", false),
     (Lighten, "Clarear", true),
     (Screen, "Projetar", false),
     (ColorDodge, "Abrir cor", false),
     (Add, "Somar", false),
+    (LighterColor, "Cor mais clara", false),
     (Overlay, "Contrastar", true),
     (SoftLight, "Luz suave", false),
     (HardLight, "Luz dura", false),
+    (VividLight, "Luz viva", false),
+    (LinearLight, "Luz direta", false),
+    (PinLight, "Luz pontual", false),
+    (HardMix, "Mistura dura", false),
     (Difference, "Diferença", true),
     (Exclusion, "Exclusão", false),
     (Subtract, "Subtrair", false),
+    (Divide, "Dividir", false),
     (Hue, "Matiz", true),
     (Saturation, "Saturação", false),
     (Color, "Cor", false),
@@ -138,6 +154,50 @@ pub fn mix(mode: Blend, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
         Saturation => with_luma(with_sat(b, sat(s)), luma(b)),
         Color => with_luma(s, luma(b)),
         Luminosity => with_luma(b, luma(s)),
+        LinearBurn => each(|b, s| (b + s - 1.).max(0.)),
+        DarkerColor => {
+            if luma(s) < luma(b) {
+                s
+            } else {
+                b
+            }
+        }
+        LighterColor => {
+            if luma(s) > luma(b) {
+                s
+            } else {
+                b
+            }
+        }
+        VividLight => each(|b, s| {
+            if s <= 0.5 {
+                if s <= 0. {
+                    if b >= 1. { 1. } else { 0. }
+                } else {
+                    1. - ((1. - b) / (2. * s)).min(1.)
+                }
+            } else if s >= 1. {
+                if b <= 0. { 0. } else { 1. }
+            } else {
+                (b / (2. * (1. - s))).min(1.)
+            }
+        }),
+        LinearLight => each(|b, s| (b + 2. * s - 1.).clamp(0., 1.)),
+        PinLight => each(|b, s| {
+            if s <= 0.5 {
+                b.min(2. * s)
+            } else {
+                b.max(2. * s - 1.)
+            }
+        }),
+        HardMix => each(|b, s| if b + s >= 1. { 1. } else { 0. }),
+        Divide => each(|b, s| {
+            if s <= 0. {
+                if b <= 0. { 0. } else { 1. }
+            } else {
+                (b / s).min(1.)
+            }
+        }),
     }
 }
 /// Junta uma linha sobre outra. As duas têm a cor já multiplicada pela transparência.

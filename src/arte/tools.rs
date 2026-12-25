@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Aba Avançado: estado, ferramentas, teclado e ações sobre a prancheta.
 use super::brush::Brush;
+use super::effects::Kind;
 use super::pixels::{Area, Pixels};
 use super::select::{Mode, Selection};
 use super::stage::Stage;
-use super::view::{Gesture, Turn};
+use super::trial::What;
+use super::turn::Turn;
+use super::view::Gesture;
 use super::{Art, DPI, Layer, Mask, compose, fill, objects};
 use crate::clip::{Edit, Outside};
 use crate::icons::Icon;
@@ -24,48 +27,106 @@ pub(crate) enum Tool {
     Rect,
     Oval,
     Lasso,
+    Poly,
+    Magnet,
     Wand,
+    Quick,
+    Crop,
+    Dropper,
     Brush,
+    Past,
     Eraser,
+    Magic,
+    Match,
     Bucket,
     Gradient,
-    Dropper,
-    Shape,
+    Spot,
+    Heal,
+    RedEye,
     Stamp,
     Smudge,
+    Liquify,
     Blur,
+    Sharpen,
     Dodge,
     Burn,
+    Sponge,
+    Text,
+    Shape,
 }
-/// Ferramenta, desenho, nome e tecla, na ordem da barra.
-pub(super) const TOOLS: [(Tool, Icon, &str, Key); 16] = [
-    (Tool::Move, Icon::Move, "Mover camada", Key::V),
-    (Tool::Rect, Icon::Marquee, "Seleção retangular", Key::M),
-    (Tool::Oval, Icon::MarqueeOval, "Seleção oval", Key::O),
-    (Tool::Lasso, Icon::Lasso, "Laço", Key::L),
-    (Tool::Wand, Icon::Wand, "Varinha mágica", Key::W),
-    (Tool::Dropper, Icon::Dropper, "Conta-gotas", Key::I),
-    (Tool::Brush, Icon::Brush, "Pincel", Key::B),
-    (Tool::Eraser, Icon::Eraser, "Borracha", Key::E),
-    (Tool::Bucket, Icon::Bucket, "Balde de tinta", Key::G),
-    (Tool::Gradient, Icon::Gradient, "Degradê", Key::D),
-    (Tool::Shape, Icon::Combine, "Formas", Key::U),
-    (Tool::Stamp, Icon::Stamp, "Carimbo", Key::S),
-    (Tool::Smudge, Icon::Smudge, "Borrar com o dedo", Key::R),
-    (Tool::Blur, Icon::Blur, "Desfocar", Key::F),
-    (Tool::Dodge, Icon::Light, "Clarear", Key::C),
-    (Tool::Burn, Icon::Burn, "Escurecer", Key::K),
+/// Ferramenta, desenho, nome e tecla.
+type Item = (Tool, Icon, &'static str, Option<Key>);
+/// Casas da barra. Cada uma guarda as variações de uma ferramenta.
+#[rustfmt::skip]
+pub(super) const GROUPS: [&[Item]; 16] = [
+    &[(Tool::Move, Icon::Move, "Mover camada", Some(Key::V))],
+    &[
+        (Tool::Rect, Icon::Marquee, "Seleção retangular", Some(Key::M)),
+        (Tool::Oval, Icon::MarqueeOval, "Seleção oval", Some(Key::O)),
+    ],
+    &[
+        (Tool::Lasso, Icon::Lasso, "Laço", Some(Key::L)),
+        (Tool::Poly, Icon::PolyLasso, "Laço de pontos", None),
+        (Tool::Magnet, Icon::MagnetLasso, "Laço magnético", None),
+    ],
+    &[
+        (Tool::Wand, Icon::Wand, "Varinha mágica", Some(Key::W)),
+        (Tool::Quick, Icon::QuickSelect, "Pincel de seleção", Some(Key::Q)),
+    ],
+    &[(Tool::Crop, Icon::Crop, "Recortar a prancheta", Some(Key::N))],
+    &[(Tool::Dropper, Icon::Dropper, "Conta-gotas", Some(Key::I))],
+    &[
+        (Tool::Brush, Icon::Brush, "Pincel", Some(Key::B)),
+        (Tool::Past, Icon::PastBrush, "Pincel do histórico", Some(Key::Y)),
+    ],
+    &[
+        (Tool::Eraser, Icon::Eraser, "Borracha", Some(Key::E)),
+        (Tool::Magic, Icon::MagicEraser, "Borracha mágica", None),
+        (Tool::Match, Icon::ColorEraser, "Borracha de cor", None),
+    ],
+    &[
+        (Tool::Bucket, Icon::Bucket, "Balde de tinta", Some(Key::G)),
+        (Tool::Gradient, Icon::Gradient, "Degradê", Some(Key::D)),
+    ],
+    &[
+        (Tool::Spot, Icon::Heal, "Corretor automático", Some(Key::J)),
+        (Tool::Heal, Icon::HealFrom, "Corretor com origem", None),
+        (Tool::RedEye, Icon::RedEye, "Tirar olho vermelho", None),
+    ],
+    &[(Tool::Stamp, Icon::Stamp, "Carimbo", Some(Key::S))],
+    &[
+        (Tool::Smudge, Icon::Smudge, "Borrar com o dedo", Some(Key::R)),
+        (Tool::Liquify, Icon::Liquify, "Empurrar a pintura", Some(Key::H)),
+    ],
+    &[
+        (Tool::Blur, Icon::Blur, "Desfocar", Some(Key::F)),
+        (Tool::Sharpen, Icon::Sharpen, "Dar nitidez", None),
+    ],
+    &[
+        (Tool::Dodge, Icon::Light, "Clarear", Some(Key::C)),
+        (Tool::Burn, Icon::Burn, "Escurecer", Some(Key::K)),
+        (Tool::Sponge, Icon::Sponge, "Esponja de cor", Some(Key::P)),
+    ],
+    &[(Tool::Text, Icon::Text, "Texto", Some(Key::T))],
+    &[(Tool::Shape, Icon::Combine, "Formas", Some(Key::U))],
 ];
+fn items() -> impl Iterator<Item = &'static Item> {
+    GROUPS.into_iter().flatten()
+}
 /// Teclas da aba, para a janela de atalhos.
 pub(crate) fn shortcuts() -> Vec<(&'static str, String)> {
-    let mut out: Vec<_> = TOOLS.iter().map(|t| (t.2, t.3.name().to_owned())).collect();
+    let mut out: Vec<_> = items()
+        .filter_map(|t| Some((t.2, t.3?.name().to_owned())))
+        .collect();
     out.extend(
         [
             ("Diminuir ou aumentar o pincel", "[ e ]"),
             ("Mudar a dureza", "Shift+[ e Shift+]"),
             ("Trocar as duas cores", "X"),
             ("Pegar cor com o pincel", "Alt+clique"),
-            ("Marcar a origem do carimbo", "Alt+clique"),
+            ("Marcar a origem do carimbo e do corretor", "Alt+clique"),
+            ("Fechar o laço de pontos", "Enter ou clique duplo"),
+            ("Outra variação da mesma ferramenta", "Shift+tecla"),
             ("Somar ou tirar da seleção", "Shift ou Alt"),
             ("Limpar a seleção", "Ctrl+D"),
             ("Inverter a seleção", "Ctrl+Shift+I"),
@@ -73,6 +134,9 @@ pub(crate) fn shortcuts() -> Vec<(&'static str, String)> {
             ("Camada nova", "Ctrl+Shift+N"),
             ("Duplicar camada ou seleção", "Ctrl+J"),
             ("Juntar camadas", "Ctrl+E"),
+            ("Preencher pelo contexto", "Shift+Del"),
+            ("Curvas, Níveis e Matiz", "Ctrl+M, Ctrl+L e Ctrl+U"),
+            ("Repetir o último filtro", "Ctrl+F"),
             ("Agrupar e separar", "Ctrl+G e Ctrl+Shift+G"),
         ]
         .map(|(n, k)| (n, k.to_owned())),
@@ -83,12 +147,24 @@ impl Tool {
     /// Posição da ponta desta ferramenta em `Studio::tips`.
     fn tip(self) -> Option<usize> {
         use Tool::*;
-        [Brush, Eraser, Stamp, Smudge, Blur, Dodge, Burn]
-            .iter()
-            .position(|t| *t == self)
+        [
+            Brush, Eraser, Stamp, Smudge, Blur, Dodge, Burn, Past, Match, Spot, Heal, Liquify,
+            Sharpen, Sponge, Quick, RedEye,
+        ]
+        .iter()
+        .position(|t| *t == self)
     }
     pub(super) fn selects(self) -> bool {
-        matches!(self, Tool::Rect | Tool::Oval | Tool::Lasso | Tool::Wand)
+        matches!(
+            self,
+            Tool::Rect
+                | Tool::Oval
+                | Tool::Lasso
+                | Tool::Poly
+                | Tool::Magnet
+                | Tool::Wand
+                | Tool::Quick
+        )
     }
 }
 pub(crate) struct Studio {
@@ -96,7 +172,9 @@ pub(crate) struct Studio {
     pub open: bool,
     pub stage: Stage,
     pub(super) tool: Tool,
-    tips: [Brush; 7],
+    tips: [Brush; 16],
+    /// Variação mostrada em cada casa da barra.
+    last: [usize; 16],
     /// Cor da frente e a de trás, em RGBA.
     pub(super) ink: [u8; 4],
     pub(super) back: [u8; 4],
@@ -110,8 +188,36 @@ pub(crate) struct Studio {
     pub(super) near: bool,
     /// Varinha e balde olham todas as camadas.
     pub(super) all_layers: bool,
-    pub(super) round: bool,
-    pub(super) fade: bool,
+    pub(super) way: fill::Way,
+    /// 0 frente e trás, 1 frente até sumir, 2 as paradas de `ramp`.
+    pub(super) paint: usize,
+    pub(super) ramp: Vec<(f32, [u8; 4])>,
+    pub(super) reverse: bool,
+    /// Esponja: aviva ou apaga a cor.
+    pub(super) more: bool,
+    /// Empurrar, inchar, encolher ou torcer.
+    pub(super) bend: usize,
+    /// Simetria: 0 nenhuma, 1 lados, 2 cima e baixo, 3 quatro, 4 mandala.
+    pub(super) mirrored: usize,
+    pub(super) slices: u32,
+    pub(super) crop: Option<[f32; 4]>,
+    pub(super) trial: Option<super::trial::Trial>,
+    pub(super) last_filter: Option<super::trial::What>,
+    /// Seleções guardadas com nome.
+    pub(super) saved: Vec<(String, Arc<Selection>)>,
+    pub(super) range: Option<super::trial::Range>,
+    pub(super) history: bool,
+    /// Momento de onde o Pincel do histórico copia.
+    pub(super) past: Option<Arc<Doc>>,
+    pub(super) steps: super::history::Steps,
+    pub(super) histogram: super::history::Histogram,
+    pub(super) guides: bool,
+    pub(super) style: Option<super::actions::Style>,
+    /// Formas viram peças do Desenhar, com traço, em vez de pintura.
+    pub(super) as_object: bool,
+    pub(super) sides: u32,
+    /// Tamanho da tela desta aba.
+    pub(super) room: Vec2,
     /// 0 retângulo, 1 oval, 2 linha.
     pub(super) form: usize,
     pub(super) line: f32,
@@ -153,6 +259,7 @@ impl Default for Studio {
             open: false,
             stage: Stage::default(),
             tool: Tool::Brush,
+            last: [0; 16],
             tips: [
                 Brush::default(),
                 Brush {
@@ -177,6 +284,46 @@ impl Default for Studio {
                 },
                 soft,
                 soft,
+                Brush::default(),
+                Brush {
+                    size: 60.,
+                    ..Brush::default()
+                },
+                Brush {
+                    size: 40.,
+                    hard: 1.,
+                    smooth: 0.,
+                    ..Brush::default()
+                },
+                Brush {
+                    size: 50.,
+                    hard: 0.6,
+                    ..Brush::default()
+                },
+                Brush {
+                    size: 120.,
+                    opacity: 0.6,
+                    spacing: 0.06,
+                    smooth: 0.,
+                    ..Brush::default()
+                },
+                Brush {
+                    spacing: 0.25,
+                    opacity: 0.4,
+                    smooth: 0.,
+                    ..soft
+                },
+                soft,
+                Brush {
+                    size: 40.,
+                    hard: 1.,
+                    ..Brush::default()
+                },
+                Brush {
+                    size: 60.,
+                    hard: 1.,
+                    ..Brush::default()
+                },
             ],
             ink: [20, 20, 24, 255],
             back: [255; 4],
@@ -188,8 +335,32 @@ impl Default for Studio {
             tolerance: 32,
             near: true,
             all_layers: true,
-            round: false,
-            fade: false,
+            way: fill::Way::Straight,
+            paint: 0,
+            ramp: vec![
+                (0., [208, 20, 24, 255]),
+                (0.5, [255, 196, 0, 255]),
+                (1., [32, 120, 220, 255]),
+            ],
+            reverse: false,
+            more: true,
+            bend: 0,
+            mirrored: 0,
+            slices: 8,
+            crop: None,
+            trial: None,
+            last_filter: None,
+            saved: vec![],
+            range: None,
+            history: false,
+            past: None,
+            steps: Default::default(),
+            histogram: Default::default(),
+            guides: true,
+            style: None,
+            as_object: false,
+            sides: 6,
+            room: Vec2::splat(400.),
             form: 0,
             line: 6.,
             pick_layer: false,
@@ -221,6 +392,11 @@ impl Studio {
         self.gesture = None;
         self.turn = None;
         self.source = None;
+        self.crop = None;
+        self.trial = None;
+        self.range = None;
+        self.past = None;
+        self.saved.clear();
         self.picks.clear();
         self.on_mask = false;
         self.rename = None;
@@ -344,8 +520,10 @@ impl App {
         if !std::mem::take(&mut self.arte.open) {
             return;
         }
+        self.cancel_trial();
         self.finish_turn(true);
         self.arte.gesture = None;
+        self.arte.crop = None;
         let last = self.doc.art.clone();
         self.settle_layers();
         self.arte.glow = last.map(|a| (self.doc.board_id(self.doc.board()), a, self.doc.clone()));
@@ -586,7 +764,7 @@ impl App {
             .filter(|_| k >= 1.)
             .unwrap_or([(w - iw) / 2, (h - ih) / 2]);
         self.add_layer(l);
-        self.arte.tool = Tool::Move;
+        self.use_tool(Tool::Move);
     }
     pub(crate) fn picture_file(&mut self, path: &std::path::Path) -> Result<()> {
         let name = path
@@ -910,8 +1088,8 @@ impl App {
                 self.edit_art(|a| a.ungroup(a.active));
             }
             16 => self.arte.set_selection(None),
-            17 => self.arte.tool = Tool::Lasso,
-            18 => self.arte.tool = Tool::Dropper,
+            17 => self.use_tool(Tool::Lasso),
+            18 => self.use_tool(Tool::Dropper),
             _ => return false,
         }
         true
@@ -941,6 +1119,25 @@ impl App {
     // ---- Teclado ----
     pub(crate) fn studio_key(&mut self, key: Key, m: egui::Modifiers) {
         let ctrl = m.ctrl || m.command;
+        if self.arte.trial.is_some() {
+            match key {
+                Key::Enter => return self.finish_trial(),
+                Key::Escape => return self.cancel_trial(),
+                Key::Z if ctrl => return self.cancel_trial(),
+                _ => return,
+            }
+        }
+        if let (Some(Gesture::Poly(..)), Key::Enter) = (&self.arte.gesture, key) {
+            let canvas = self.canvas_size();
+            return self.close_poly(canvas);
+        }
+        if self.arte.crop.is_some() {
+            match key {
+                Key::Enter => return self.apply_crop(),
+                Key::Escape => return self.arte.crop = None,
+                _ => {}
+            }
+        }
         if self.arte.turn.is_some() {
             match key {
                 Key::Enter => return self.finish_turn(true),
@@ -960,6 +1157,15 @@ impl App {
                 (Key::G, false) => _ = self.studio_command(8),
                 (Key::G, true) => _ = self.studio_command(9),
                 (Key::E, _) => self.merge_layers(),
+                (Key::M, false) => self.start_trial(What::Effect(Kind::Curves)),
+                (Key::L, false) => self.start_trial(What::Effect(Kind::Levels)),
+                (Key::U, false) => self.start_trial(What::Effect(Kind::Hue)),
+                (Key::B, false) => self.start_trial(What::Effect(Kind::Balance)),
+                (Key::I, false) => self.start_trial(What::Effect(Kind::Invert)),
+                (Key::F, false) => match self.arte.last_filter {
+                    Some(w) => self.start_trial(w),
+                    None => self.message = "Ainda não há filtro para repetir".into(),
+                },
                 (Key::T, _) => self.start_turn(),
                 (Key::N, true) => self.new_layer(),
                 (Key::N, false) => self.new_design(),
@@ -977,6 +1183,7 @@ impl App {
                     self.arte.set_selection(None);
                 }
             }
+            Key::Delete | Key::Backspace if m.shift => self.fill_context(),
             Key::Delete | Key::Backspace => self.clear_picked(),
             Key::X => {
                 let a = &mut self.arte;
@@ -1005,10 +1212,19 @@ impl App {
                 self.nudge_layers(by);
             }
             _ if !m.alt => {
-                if let Some(t) = TOOLS.iter().find(|t| t.3 == key) {
-                    self.finish_turn(true);
-                    self.arte.tool = t.0;
-                }
+                let Some((g, i)) = GROUPS.iter().enumerate().find_map(|(g, list)| {
+                    let i = list.iter().position(|t| t.3 == Some(key))?;
+                    Some((g, i))
+                }) else {
+                    return;
+                };
+                // Com Shift, passa para a próxima da mesma casa.
+                let i = if m.shift {
+                    (self.arte.last[g] + 1) % GROUPS[g].len()
+                } else {
+                    i
+                };
+                self.use_tool(GROUPS[g][i].0);
             }
             _ => {}
         }
@@ -1036,10 +1252,28 @@ impl App {
             .frame(Frame::new().fill(theme::area()))
             .show(ctx, |ui| self.studio_canvas(ui));
         self.layers_window(ctx);
+        self.trial_window(ctx);
+        self.history_window(ctx);
+        self.histogram_window(ctx);
+    }
+    pub(super) fn use_tool(&mut self, tool: Tool) {
+        self.finish_turn(true);
+        if tool != Tool::Crop {
+            self.arte.crop = None;
+        }
+        if !matches!(self.arte.gesture, Some(Gesture::Pan(..))) {
+            self.arte.gesture = None;
+        }
+        self.arte.tool = tool;
+        for (g, list) in GROUPS.iter().enumerate() {
+            if let Some(i) = list.iter().position(|t| t.0 == tool) {
+                self.arte.last[g] = i;
+            }
+        }
     }
     fn studio_tools(&mut self, ctx: &egui::Context) {
         let height = ctx.available_rect().height() - 60.;
-        let grid = Grid::fit(TOOLS.len(), None, height, rails::limit(ctx), false);
+        let grid = Grid::fit(GROUPS.len(), None, height, rails::limit(ctx), false);
         egui::SidePanel::left("arte.ferramentas")
             .exact_width(grid.width)
             .resizable(false)
@@ -1048,32 +1282,87 @@ impl App {
             .show(ctx, |ui| {
                 rails::marker(ui, true);
                 let bar = ui.max_rect();
-                for (i, &(tool, icon, name, key)) in TOOLS.iter().enumerate() {
-                    let r = grid.rect(bar.min, i);
-                    crate::ui::marca(ui, name, r);
-                    let on = self.arte.tool == tool && self.arte.turn.is_none();
-                    let res = ui.interact(r, ui.id().with(name), Sense::click());
-                    res.widget_info(|| {
-                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
-                    });
-                    let ink = rails::face(ui, r, true, on, res.hovered());
-                    let size = 23_f32.min(r.height() - 14.);
-                    crate::icons::paint(ui.painter(), r.center(), size, icon, ink);
-                    if res
-                        .on_hover_text(format!("{name} • {}", key.name()))
-                        .clicked()
-                    {
-                        self.finish_turn(true);
-                        self.arte.tool = tool;
-                    }
+                for (g, list) in GROUPS.iter().enumerate() {
+                    self.tool_cell(ui, grid.rect(bar.min + vec2(0., 4.), g), g, list);
                 }
                 self.color_chips(ui, egui::pos2(bar.center().x, bar.bottom() - 30.));
             });
     }
+    /// Uma casa da barra: o primeiro clique usa, o segundo mostra as variações.
+    fn tool_cell(&mut self, ui: &mut Ui, r: Rect, g: usize, list: &'static [Item]) {
+        let (tool, icon, name, key) = list[self.arte.last[g].min(list.len() - 1)];
+        for t in list {
+            crate::ui::marca(ui, t.2, r);
+        }
+        let on = self.arte.tool == tool && self.arte.turn.is_none();
+        let mut res = ui.interact(r, ui.id().with(("casa", g)), Sense::click());
+        res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name));
+        let ink = rails::face(ui, r, true, on, res.hovered());
+        let size = 23_f32.min(r.height() - 14.);
+        crate::icons::paint(ui.painter(), r.center(), size, icon, ink);
+        let many = list.len() > 1;
+        if many {
+            // O canto cheio avisa que há variações.
+            let side = (r.width().min(r.height()) - 6.) / 2.;
+            let at = r.center() + Vec2::splat(side - 5.);
+            let tip = vec![at, at - vec2(5., 0.), at - vec2(0., 5.)];
+            ui.painter()
+                .add(egui::Shape::convex_polygon(tip, ink, Stroke::NONE));
+        }
+        let popup = res.id.with("variações");
+        if res.secondary_clicked() && many || res.clicked() && on && many {
+            ui.memory_mut(|m| m.toggle_popup(popup));
+        } else if res.clicked() {
+            self.use_tool(tool);
+        }
+        let label = match (key, many) {
+            (Some(k), true) => {
+                format!("{name} • {} • segundo clique mostra as variações", k.name())
+            }
+            (Some(k), false) => format!("{name} • {}", k.name()),
+            _ => format!("{name} • segundo clique mostra as variações"),
+        };
+        res = res.on_hover_text(label);
+        if !many {
+            return;
+        }
+        res.rect = Rect::from_min_size(r.right_top(), vec2(250., 0.));
+        egui::popup_below_widget(
+            ui,
+            popup,
+            &res,
+            egui::PopupCloseBehavior::CloseOnClick,
+            |ui| {
+                ui.set_min_width(230.);
+                for &(tool, icon, name, key) in list {
+                    let on = tool == self.arte.tool;
+                    let size = vec2(ui.available_width(), 32.);
+                    let (r, res) = ui.allocate_exact_size(size, Sense::click());
+                    res.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
+                    });
+                    let ink = theme::face(ui, r, on, res.hovered(), true);
+                    let p = ui.painter();
+                    crate::icons::paint(p, r.left_center() + vec2(18., 0.), 20., icon, ink);
+                    let font = egui::FontId::proportional(13.);
+                    let at = r.left_center() + vec2(38., 0.);
+                    p.text(at, egui::Align2::LEFT_CENTER, name, font.clone(), ink);
+                    if let Some(k) = key {
+                        let at = r.right_center() - vec2(8., 0.);
+                        let ink = t(ui).apoio;
+                        p.text(at, egui::Align2::RIGHT_CENTER, k.name(), font, ink);
+                    }
+                    if res.clicked() {
+                        self.use_tool(tool);
+                    }
+                }
+            },
+        );
+    }
     /// Comandos gerais e, ao lado ou embaixo, as opções da ferramenta.
     fn studio_bars(&mut self, ctx: &egui::Context) {
         let [_, _, first, second, _] = crate::shell::command_bar::heights(ctx);
-        let together = ctx.screen_rect().width() >= 1240.;
+        let together = ctx.screen_rect().width() >= 1560.;
         strip("comandos do avançado", first).show(ctx, |ui| {
             row(ui, |ui| {
                 for (cmd, icon, tip, on) in [
@@ -1089,10 +1378,12 @@ impl App {
                 }
                 divider(ui);
                 self.board_menu(ui);
+                self.image_menu(ui);
+                self.layer_menu_button(ui);
                 self.select_menu(ui);
-                if !together {
-                    self.image_menu(ui);
-                }
+                self.adjust_menu(ui);
+                self.filter_menu(ui);
+                self.view_options(ui);
                 if together {
                     divider(ui);
                     self.tool_options(ui);
@@ -1170,6 +1461,17 @@ impl App {
             if line(ui, "Inverter", "Ctrl+Shift+I", some) {
                 self.select_change(Selection::invert);
             }
+            if line(ui, "Por cor…", "", true) {
+                let r = super::trial::Range {
+                    color: self.arte.ink,
+                    reach: 60.,
+                };
+                self.color_range(&r);
+                self.arte.range = Some(r);
+            }
+            if line(ui, "Figura principal", "", true) {
+                self.select_subject();
+            }
             if line(ui, "Pela pintura da camada", "", true) {
                 self.select_layer_pixels();
             }
@@ -1190,15 +1492,53 @@ impl App {
             if line(ui, "Amaciar a borda", "", some) {
                 self.select_change(|s| s.feather(by));
             }
+            if line(ui, "Alisar o contorno", "", some) {
+                self.select_change(|s| s.smooth(by));
+            }
+            if line(ui, "Só uma moldura", "", some) {
+                self.select_change(|s| s.frame(by));
+            }
             ui.separator();
             if line(ui, "Preencher com a cor da frente", "", true) {
                 self.pour(self.arte.ink);
+            }
+            if line(ui, "Pintar uma linha em volta", "", some) {
+                self.stroke_selection(by);
+            }
+            if line(ui, "Preencher pelo contexto", "Shift+Del", some) {
+                self.fill_context();
+            }
+            if line(ui, "Contorno como corte", "", some) {
+                self.selection_to_cut();
             }
             if line(ui, "Apagar o que está dentro", "Del", some) {
                 self.clear_picked();
             }
             if line(ui, "Copiar para uma camada nova", "Ctrl+J", some) {
                 self.copy_layer();
+            }
+            ui.separator();
+            if line(ui, "Guardar esta seleção", "", some)
+                && let Some(s) = self.arte.sel.clone()
+            {
+                let name = format!("Seleção {}", self.arte.saved.len() + 1);
+                self.arte.saved.push((name, s));
+            }
+            let mut gone = None;
+            for i in 0..self.arte.saved.len() {
+                ui.horizontal(|ui| {
+                    let (name, s) = self.arte.saved[i].clone();
+                    if ui.button(name).on_hover_text("Usar de novo").clicked() {
+                        self.arte.set_selection(Some((*s).clone()));
+                        ui.close_menu();
+                    }
+                    if ui.small_button("×").on_hover_text("Esquecer").clicked() {
+                        gone = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = gone {
+                self.arte.saved.remove(i);
             }
         });
     }
@@ -1217,10 +1557,6 @@ impl App {
                 });
             self.arte.set_selection(Some(s));
         }
-    }
-    /// Girar, virar e transformar.
-    fn image_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button("Camada", |ui| self.turn_rows(ui));
     }
     pub(super) fn turn_rows(&mut self, ui: &mut Ui) {
         ui.set_min_width(230.);
@@ -1282,28 +1618,69 @@ impl App {
                     *v = now / 100.;
                 }
             };
-            pct(ui, "Dureza", &mut b.hard, 0.);
-            let force = matches!(tool, Tool::Brush | Tool::Eraser | Tool::Stamp);
-            pct(
-                ui,
-                if force { "Opacidade" } else { "Força" },
-                &mut b.opacity,
-                1.,
+            if !matches!(tool, Tool::Quick | Tool::RedEye | Tool::Liquify) {
+                pct(ui, "Dureza", &mut b.hard, 0.);
+            }
+            let force = matches!(
+                tool,
+                Tool::Brush | Tool::Eraser | Tool::Stamp | Tool::Past | Tool::Match
             );
+            if !matches!(tool, Tool::Quick | Tool::RedEye | Tool::Spot | Tool::Heal) {
+                pct(
+                    ui,
+                    if force { "Opacidade" } else { "Força" },
+                    &mut b.opacity,
+                    1.,
+                );
+            }
             if force {
                 pct(ui, "Tinta", &mut b.flow, 1.);
                 pct(ui, "Firmar a mão", &mut b.smooth, 0.);
             }
-            if tool == Tool::Stamp {
-                let tip = if a.source.is_some() {
-                    "Origem marcada"
-                } else {
-                    "Alt+clique marca a origem"
-                };
-                ui.label(tip);
+            if matches!(tool, Tool::Brush | Tool::Eraser | Tool::Stamp | Tool::Past) {
+                self.brush_menu(ui);
             }
-            return;
+            let a = &mut self.arte;
+            match tool {
+                Tool::Stamp | Tool::Heal => {
+                    ui.label(if a.source.is_some() {
+                        "Origem marcada"
+                    } else {
+                        "Alt+clique marca a origem"
+                    });
+                }
+                Tool::Sponge => {
+                    for (more, name) in [(true, "Avivar"), (false, "Apagar a cor")] {
+                        if ui.selectable_label(a.more == more, name).clicked() {
+                            a.more = more;
+                        }
+                    }
+                }
+                Tool::Liquify => {
+                    for (i, name) in ["Empurrar", "Inchar", "Encolher", "Torcer"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        if ui.selectable_label(a.bend == i, name).clicked() {
+                            a.bend = i;
+                        }
+                    }
+                }
+                Tool::Spot => {
+                    ui.label("Passe sobre o defeito e solte");
+                }
+                Tool::RedEye => {
+                    ui.label("Clique no meio do olho");
+                }
+                Tool::Past => {
+                    if ui.button("Escolher o momento…").clicked() {
+                        a.history = true;
+                    }
+                }
+                _ => {}
+            }
         }
+        let a = &mut self.arte;
         if tool.selects() {
             for (mode, icon, tip) in [
                 (Mode::New, Icon::Marquee, "Seleção nova"),
@@ -1320,7 +1697,14 @@ impl App {
                 }
             }
         }
-        if matches!(tool, Tool::Wand | Tool::Bucket) {
+        let a = &mut self.arte;
+        if matches!(tool, Tool::Quick | Tool::Match) {
+            let mut v = f32::from(a.tolerance);
+            if field(ui, "Tolerância", &mut v, 0. ..=255., "", 0.5) {
+                a.tolerance = v as u8;
+            }
+        }
+        if matches!(tool, Tool::Wand | Tool::Bucket | Tool::Magic) {
             let mut v = f32::from(a.tolerance);
             if field(ui, "Tolerância", &mut v, 0. ..=255., "", 0.5) {
                 a.tolerance = v as u8;
@@ -1330,22 +1714,45 @@ impl App {
         }
         match tool {
             Tool::Gradient => {
-                for (round, name) in [(false, "Reto"), (true, "Circular")] {
-                    if ui.selectable_label(a.round == round, name).clicked() {
-                        a.round = round;
-                    }
-                }
-                ui.check(&mut a.fade, "Até transparente");
+                egui::ComboBox::from_id_salt("desenho do degradê")
+                    .selected_text((fill::WAYS.iter().find(|w| w.0 == a.way)).map_or("", |w| w.1))
+                    .width(96.)
+                    .show_ui(ui, |ui| {
+                        for (way, name) in fill::WAYS {
+                            ui.selectable_value(&mut a.way, way, name);
+                        }
+                    });
+                a.ramp_options(ui);
             }
             Tool::Shape => {
-                for (i, name) in ["Retângulo", "Oval", "Linha"].into_iter().enumerate() {
-                    if ui.selectable_label(a.form == i, name).clicked() {
-                        a.form = i;
+                egui::ComboBox::from_id_salt("forma")
+                    .selected_text(super::actions::FORMS[a.form])
+                    .width(130.)
+                    .show_ui(ui, |ui| {
+                        for (i, name) in super::actions::FORMS.into_iter().enumerate() {
+                            ui.selectable_value(&mut a.form, i, name);
+                        }
+                    });
+                if matches!(a.form, 2 | 3) {
+                    let name = if a.form == 2 { "Largura" } else { "Raio" };
+                    field(ui, name, &mut a.line, 1. ..=300., "px", 0.5);
+                }
+                if matches!(a.form, 4 | 5) {
+                    let mut n = a.sides as f32;
+                    if field(ui, "Pontas", &mut n, 3. ..=30., "", 0.1) {
+                        a.sides = n as u32;
                     }
                 }
-                if a.form == 2 {
-                    field(ui, "Largura", &mut a.line, 1. ..=300., "px", 0.5);
-                }
+                ui.check(&mut a.as_object, "Como peça do Desenhar")
+                    .on_hover_text("Fica com traços, e pode ser cortada na máquina.");
+            }
+            Tool::Text => self.text_options(ui),
+            Tool::Crop => self.crop_options(ui),
+            Tool::Poly => {
+                ui.label("Clique em cada ponto. Enter fecha, botão direito volta um.");
+            }
+            Tool::Magnet => {
+                ui.label("Contorne de perto: a linha gruda na borda.");
             }
             Tool::Move => {
                 ui.check(&mut a.pick_layer, "Escolher a camada pelo clique")

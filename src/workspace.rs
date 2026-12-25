@@ -8,8 +8,8 @@ pub(super) use collections::LibraryCollection;
 pub(crate) mod recovery;
 const LIBRARY_EXTENSIONS: &[&str] = &[
     "cisnel", "rustcut", "srust", "studio3", "svg", "dxf", "png", "jpg", "jpeg", "bmp", "webp",
-    "gif", "pdf", "ai", "eps", "cdr", "plt", "hpgl", "svgz", "tif", "tiff", "pes", "dst", "exp",
-    "jef", "xxx",
+    "gif", "pdf", "ai", "eps", "cdr", "plt", "hpgl", "svgz", "tif", "tiff", "psd", "ora", "pes",
+    "dst", "exp", "jef", "xxx",
 ];
 const LIBRARY_SORT: [&str; 5] = ["Nome", "Pasta", "Tipo", "Tamanho", "Modificado"];
 use super::*;
