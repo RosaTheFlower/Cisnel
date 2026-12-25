@@ -619,10 +619,12 @@ impl App {
                 } else if self.sel.len() == 1 && self.sel.iter().any(preview) {
                     "STUDIO3 • só a imagem da prévia, sem os contornos".into()
                 } else if missing.is_empty() {
-                    format!(
-                        "STUDIO3 aberto com {} peças • confira a escala antes do corte",
-                        self.sel.len()
-                    )
+                    let check = if report.redrawn > 0 {
+                        "efeitos refeitos, confira as linhas"
+                    } else {
+                        "confira a escala antes do corte"
+                    };
+                    format!("STUDIO3 aberto com {} peças • {check}", self.sel.len())
                 } else {
                     format!("STUDIO3 aberto em parte • {missing}")
                 };

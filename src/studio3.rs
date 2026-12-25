@@ -12,6 +12,9 @@ use std::{collections::BTreeMap, fs};
 #[path = "studio3_text.rs"]
 mod studio3_text;
 use studio3_text::restore_text;
+#[path = "studio3_effects.rs"]
+mod studio3_effects;
+use studio3_effects::{Effect, draw_all};
 #[path = "studio3_recover.rs"]
 mod studio3_recover;
 pub(crate) use studio3_recover::Report;
@@ -240,6 +243,23 @@ fn image_frame(properties: &[u8], path: &Path) -> Option<Path> {
     Some(frame)
 }
 
+/// Tracejado: tipo, início, soma e a lista de traços e vãos, em milímetros.
+fn dash_block(style: &[u8]) -> Option<Vec<f32>> {
+    (0..style.len().saturating_sub(29)).find_map(|at| {
+        let body = style.get(at + 5..block_end(style, at)?)?;
+        let count = u32_at(body, 12)?.wrapping_add(1) as usize;
+        if count % 2 != 0 || !(2..=64).contains(&count) || body.len() != 16 + 4 * count {
+            return None;
+        }
+        let list: Option<Vec<f32>> = (0..count).map(|i| float(body, 16 + 4 * i)).collect();
+        let list = list.filter(|l| l.iter().all(|v| (0.0..=1000.).contains(v)))?;
+        let sum: f32 = list.iter().sum();
+        let whole = sum > 0. && (sum - float(body, 8)?).abs() < sum * 1e-3;
+        // Vãos de tamanho zero são linha cheia. Traço de tamanho zero é um ponto.
+        let open = list.iter().skip(1).step_by(2).any(|&gap| gap > 0.);
+        (whole && open).then(|| list.iter().map(|v| v.max(0.01)).collect())
+    })
+}
 fn apply_style(properties: &[u8], shape: &mut Shape, images: &Pictures) -> Option<()> {
     let style = properties.get(16..block_end(properties, 11)?)?;
     let style = if properties.get(5) == Some(&6) && style.first() == Some(&2) {
@@ -274,10 +294,28 @@ fn apply_style(properties: &[u8], shape: &mut Shape, images: &Pictures) -> Optio
         }
         _ => return None,
     };
+    // Quina e ponta, por nome.
     at += 1;
-    text_at(style, &mut at)?;
+    let join = text_at(style, &mut at)?;
     at += 1;
-    text_at(style, &mut at)?;
+    let cap = text_at(style, &mut at)?;
+    if shape.raster.is_none() {
+        shape.appearance.join = match join.as_str() {
+            "corner" => 0,
+            "rounded" => 1,
+            _ => 2,
+        };
+        shape.appearance.cap = match cap.as_str() {
+            "rounded" => 1,
+            "square" => 2,
+            _ => 0,
+        };
+    }
+    if let Some(pattern) = dash_block(&style[at..]) {
+        shape.appearance.dashed = true;
+        shape.appearance.dash = [pattern[0], pattern[1]];
+        shape.appearance.dash_tail = pattern[2..].to_vec();
+    }
     if style.get(at) == Some(&5) {
         if !explicit_cut {
             shape.action = Action::Print;
@@ -519,6 +557,8 @@ struct ObjectReader {
     serial: u32,
     cuts: Cuts,
     report: Report,
+    /// Dentro de um texto, o efeito das letras espera o texto ser refeito.
+    lettering: Option<Vec<Vec<Effect>>>,
 }
 
 impl ObjectReader {
@@ -556,6 +596,16 @@ impl ObjectReader {
         }
         (cursor == list.len()).then_some(())
     }
+    /// A peça com o efeito desenhado, ou ela mesma e um aviso.
+    fn affected(&mut self, effects: &[Effect], shape: Shape) -> Vec<Shape> {
+        if let Some(made) = draw_all(effects, &shape) {
+            self.report.redrawn += 1;
+            return made;
+        }
+        let named = effects.iter().filter(|fx| fx.name != "none");
+        self.report.effects.extend(named.map(|fx| fx.name.clone()));
+        vec![shape]
+    }
     /// Camada e grupos em que a leitura está.
     fn place(&self, mut shape: Shape, shapes: &mut Vec<Shape>) {
         if let Some(&id) = self.layers.last() {
@@ -585,9 +635,25 @@ impl ObjectReader {
             self.groups.push(self.serial);
             if kind == 7 {
                 let mut glyphs = Vec::new();
-                self.read_list(children, images, &mut glyphs)?;
+                let outer = self.lettering.replace(Vec::new());
+                let read = self.read_list(children, images, &mut glyphs);
+                let mut found = std::mem::replace(&mut self.lettering, outer).unwrap_or_default();
+                read?;
                 restore_text(properties, &mut glyphs);
-                shapes.extend(glyphs);
+                found.dedup();
+                match found.as_slice() {
+                    [] => shapes.extend(glyphs),
+                    [fx] => {
+                        for text in glyphs {
+                            shapes.extend(self.affected(fx, text));
+                        }
+                    }
+                    several => {
+                        let names = several.iter().flatten().map(|fx| fx.name.clone());
+                        self.report.effects.extend(names);
+                        shapes.extend(glyphs);
+                    }
+                }
             } else {
                 self.read_list(children, images, shapes)?;
             }
@@ -617,8 +683,16 @@ impl ObjectReader {
             return Some(());
         }
         let shape = placed_outline(item, offset, props, images)?;
-        if let Some(name) = effect_name(properties) {
-            self.report.effects.insert(name);
+        let fx = Effect::read_all(properties, &item[offset - 65..offset]);
+        if !fx.is_empty() && shape.raster.is_none() {
+            if let Some(waiting) = &mut self.lettering {
+                waiting.push(fx);
+            } else {
+                for piece in self.affected(&fx, shape) {
+                    self.place(piece, shapes);
+                }
+                return Some(());
+            }
         }
         if let Some(image) = sticker_image(properties, &shape, images) {
             self.place(image, shapes);
@@ -902,20 +976,32 @@ fn write_shape(
         };
         operation(out, key, label);
     }
-    rounded(out);
+    let look = &shape.appearance;
+    if image.is_some() {
+        rounded(out);
+    } else {
+        // Não há nome conhecido para o canto chanfrado. O vivo é o mais próximo.
+        let join = if look.join == 1 { "rounded" } else { "corner" };
+        let cap = ["flat", "rounded", "square"][usize::from(look.cap.min(2))];
+        for (flag, name) in [(0, join), (1, cap)] {
+            out.push(flag);
+            string(out, name);
+        }
+    }
+    let pattern = look.dashed.then(|| look.dash_pattern());
     if let Some((id, _)) = &image {
         out.push(5);
         word(out, id.len());
         out.extend(id.as_bytes());
         // The bitmap uses pixel coordinates, with an identity fill matrix.
-        style_tail(out, true);
+        style_tail(out, true, None);
     } else {
         put_paint(
             out,
             shape.fill.then_some(shape.color),
             shape.appearance.paint_alpha(true),
         );
-        style_tail(out, false);
+        style_tail(out, false, pattern.as_deref());
     }
     finish(out, style);
     word(out, 0);
@@ -1004,7 +1090,7 @@ fn write_group(
     out.extend([0; 11]);
     rounded(out);
     out.push(0);
-    style_tail(out, false);
+    style_tail(out, false, None);
     finish(out, style);
     word(out, 0);
     finish(out, style_size);
@@ -1147,9 +1233,9 @@ fn rounded(out: &mut Vec<u8>) {
         string(out, "rounded");
     }
 }
-fn style_tail(out: &mut Vec<u8>, bitmap: bool) {
+fn style_tail(out: &mut Vec<u8>, bitmap: bool, dash: Option<&[f32]>) {
     out.extend([0; 10]);
-    out.extend(if bitmap { [0, 0] } else { [1, 0] });
+    out.extend([u8::from(!bitmap), if dash.is_some() { 0x40 } else { 0 }]);
     out.extend([8, 0, 4]);
     floats(out, &[1., 1., 0.]);
     out.extend([0, 1, 0]);
@@ -1163,7 +1249,21 @@ fn style_tail(out: &mut Vec<u8>, bitmap: bool) {
     }
     out.push(1);
     identity(out);
-    out.extend([0; 19]);
+    out.extend([0; 14]);
+    if let Some(dash) = dash {
+        section(out, |v| {
+            word(v, 0);
+            scalar(v, 0.);
+            scalar(v, dash.iter().map(|&v| f64::from(v)).sum());
+            word(v, dash.len() - 1);
+            for &part in dash {
+                scalar(v, part.into());
+            }
+        });
+    } else {
+        out.push(0);
+    }
+    out.extend([0; 4]);
     empty_list(out);
     string(out, "Default Layer");
     floats(
@@ -1188,7 +1288,7 @@ fn default_style(out: &mut Vec<u8>) {
             operation(v, "cut", "Cut");
             rounded(v);
             v.push(0);
-            style_tail(v, false);
+            style_tail(v, false, None);
         });
         word(v, 0);
     });

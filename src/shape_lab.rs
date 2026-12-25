@@ -58,7 +58,7 @@ fn arc_nodes(center: Pt, r: Pt, from: f64, to: f64) -> Vec<Node> {
         })
         .collect()
 }
-fn circle(center: Pt, r: Pt) -> Contour {
+pub(crate) fn circle(center: Pt, r: Pt) -> Contour {
     let mut nodes = arc_nodes(center, r, 0., TAU);
     let last = nodes.pop().unwrap();
     nodes[0].incoming = last.incoming;

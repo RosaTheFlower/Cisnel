@@ -255,7 +255,7 @@ fn dress(path: &Path, edge: Edge, look: &Look, dice: &mut Dice) -> Vec<Path> {
 }
 
 /// Liga cada linha à ponta livre mais próxima, se a ligação fica dentro da forma.
-fn zigzag(rows: Vec<Path>, area: &geo::MultiPolygon<f64>, step: f64) -> Vec<Path> {
+pub(crate) fn zigzag(rows: Vec<Path>, area: &geo::MultiPolygon<f64>, step: f64) -> Vec<Path> {
     use geo::Contains;
     let mut out: Vec<Path> = Vec::new();
     for mut row in rows {

@@ -12,7 +12,9 @@ pub(crate) struct Report {
     pub lost: usize,
     /// Preenchimentos de imagem que não puderam ser posicionados.
     pub images: usize,
-    /// Efeitos citados no arquivo, que guardam só os parâmetros.
+    /// Peças com efeito refeito pelos parâmetros.
+    pub redrawn: usize,
+    /// Efeitos citados no arquivo que o programa não sabe desenhar.
     pub effects: std::collections::BTreeSet<String>,
 }
 impl Report {
@@ -61,7 +63,7 @@ pub(super) fn effect_name(properties: &[u8]) -> Option<String> {
             (c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')).then_some(c as char)
         })
         .collect();
-    (!name.is_empty() && name != "none").then_some(name)
+    (!name.is_empty()).then_some(name)
 }
 
 /// Mapa afim `[a b c; d e f]`, aplicado como `x' = a·x + b·y + c`.
@@ -437,6 +439,6 @@ fn image_fill_is_cut_by_the_outline() -> Result<()> {
         effect_name(b"puncher_gap=6.8;order=00;effect=puncher\0\0"),
         Some("puncher".into())
     );
-    assert_eq!(effect_name(b"effect=none;"), None);
+    assert_eq!(effect_name(b"effect=;"), None);
     Ok(())
 }

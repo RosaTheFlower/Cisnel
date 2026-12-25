@@ -280,3 +280,93 @@ fn known_samples_keep_their_details() -> Result<()> {
     }
     Ok(())
 }
+
+/// Página lida ao lado da prévia que o arquivo traz, para conferir com os olhos.
+/// Só roda com uma pasta de saída em CISNEL_STUDIO3_RENDER.
+#[test]
+fn draw_samples_beside_their_previews() -> Result<()> {
+    let Some(out) = std::env::var_os("CISNEL_STUDIO3_RENDER") else {
+        return Ok(());
+    };
+    fs::create_dir_all(&out)?;
+    for path in samples()? {
+        let raw = fs::read(&path)?;
+        let Ok(mut shapes) = studio(&raw) else {
+            continue;
+        };
+        // Só a arte, como na prévia, e a linha de corte visível.
+        let Some(b) = model::bounds(&shapes) else {
+            continue;
+        };
+        let [w, h] = b.size();
+        let thin = (w.max(h) / 500.) as f32;
+        for s in &mut shapes {
+            s.translate([thin as f64 * 2. - b.min[0], thin as f64 * 2. - b.min[1]]);
+            s.appearance.width = s.appearance.width.max(thin);
+        }
+        let doc = Doc {
+            size: [w, h].map(|v| v + thin as f64 * 4.),
+            shapes,
+            ..Default::default()
+        };
+        let preview = images::studio_preview(&raw, 100.)?;
+        let png = STANDARD.decode(preview.raster.as_ref().unwrap().as_bytes())?;
+        let name = path.file_stem().unwrap().to_string_lossy();
+        let out = FilePath::new(&out);
+        fs::write(out.join(format!("{name}-previa.png")), png)?;
+        let dpi = (900. / doc.size[0].max(doc.size[1]) * 25.4) as u32;
+        fs::write(
+            out.join(format!("{name}-lido.png")),
+            output::encode(&doc, "png", dpi)?,
+        )?;
+    }
+    Ok(())
+}
+
+/// Regrava cada amostra e lê de novo: a peça tem de voltar igual.
+/// Com CISNEL_STUDIO3_WRITE, os arquivos ficam na pasta para outro leitor conferir.
+#[test]
+fn samples_survive_being_written_again() -> Result<()> {
+    let out = std::env::var_os("CISNEL_STUDIO3_WRITE");
+    for path in samples()? {
+        let raw = fs::read(&path)?;
+        let mut doc = Doc {
+            size: studio_page(&raw).context("Sem página")?,
+            ..Default::default()
+        };
+        let Ok(shapes) = import::studio3::studio_layers(&raw, &mut doc.layer_names) else {
+            continue;
+        };
+        doc.shapes = shapes;
+        let name = path.file_name().unwrap().to_string_lossy();
+        let bytes = import::studio3::encode(&doc).with_context(|| name.to_string())?;
+        let mut names = Default::default();
+        let back = import::studio3::studio_layers(&bytes, &mut names)?;
+        ensure!(back.len() == doc.shapes.len(), "Peças de {name}");
+        ensure!(studio_page(&bytes) == Some(doc.size), "Página de {name}");
+        for (a, b) in doc.shapes.iter().zip(&back) {
+            let look = |s: &Shape| {
+                let picture = s.raster.is_some();
+                let ink = (!picture).then(|| (s.color, s.fill, s.appearance.clone()));
+                (s.paths.len(), s.action, s.layer, ink)
+            };
+            ensure!(
+                look(a) == look(b) && a.raster == b.raster,
+                "Estilo de {} em {name}: {:?} {:?}, imagem igual: {}",
+                a.name,
+                look(a),
+                look(b),
+                a.raster == b.raster
+            );
+            let far = a.paths.iter().flatten().zip(b.paths.iter().flatten());
+            for (p, q) in far {
+                ensure!(distance(*p, *q) < 0.01, "Ponto de {} em {name}", a.name);
+            }
+        }
+        if let Some(out) = &out {
+            fs::create_dir_all(out)?;
+            fs::write(FilePath::new(out).join(&*name), bytes)?;
+        }
+    }
+    Ok(())
+}
