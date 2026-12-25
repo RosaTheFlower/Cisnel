@@ -75,9 +75,13 @@ impl App {
 fn long_work_keeps_the_window_alive() -> Result<()> {
     let mut app = App::default();
     // Sem janela, na hora.
-    app.work("Lendo", || {
-        Ok(Box::new(|a| Ok(a.message = "pronto".into())))
-    })?;
+    let say = |text: &'static str| -> Done {
+        Box::new(move |a| {
+            a.message = text.into();
+            Ok(())
+        })
+    };
+    app.work("Lendo", move || Ok(say("pronto")))?;
     assert_eq!(app.message, "pronto");
     let ctx = egui::Context::default();
     app.tick_work(&ctx);

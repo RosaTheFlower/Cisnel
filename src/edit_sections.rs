@@ -615,8 +615,10 @@ pub(crate) fn icon_tile(
     active: bool,
     size: Vec2,
 ) -> bool {
-    tile(ui, tip, on, active, size, |p, r, ink| {
-        crate::icons::paint(p, r.center(), 20., icon, ink);
+    // Um botão só com desenho é sempre um quadrado.
+    let side = size.min_elem();
+    tile(ui, tip, on, active, Vec2::splat(side), |p, r, ink| {
+        crate::icons::paint(p, r.center(), 20_f32.min(side - 4.), icon, ink);
     })
 }
 /// Linha com ícone, nome e uma frase.

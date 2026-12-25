@@ -6,7 +6,7 @@ use crate::rails::{self, Grid};
 use egui::{Rect, Response};
 
 /// Largura de uma coluna.
-pub(super) const SIDE: f32 = 48.;
+pub(super) const SIDE: f32 = rails::DEFAULT[0];
 /// Variações, na ordem do menu. O grupo vazio é a nota.
 const GROUPS: &[&[(Tool, &str)]] = &[
     &[
@@ -43,7 +43,7 @@ const GAP: f32 = 11.;
 
 pub(super) fn grid(app: &App, ctx: &egui::Context, height: f32) -> Grid {
     let asked = app.settings.rails.map(|r| r[0]);
-    let fit = |room| Grid::fit(GROUPS.len(), asked, SIDE, room, rails::limit(ctx), None);
+    let fit = |room| Grid::fit(GROUPS.len(), asked, room, rails::limit(ctx), false);
     let grid = fit(height - 4. - GAP * BLOCKS.len() as f32);
     if grid.cols > 1 {
         fit(height - 4.)
@@ -264,7 +264,7 @@ fn button(
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
     let ink = rails::face(ui, cell, true, active, response.hovered());
-    let size = 24_f32.min(cell.height() - 8.);
+    let size = 24_f32.min(cell.height() - 14.);
     icons::paint(ui.painter(), cell.center(), size, icon, ink);
     if grouped {
         // A seta avisa que há variações.

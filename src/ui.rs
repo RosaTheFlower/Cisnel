@@ -540,7 +540,7 @@ impl App {
                                 },
                                 true,
                                 false,
-                                vec2(20., 24.),
+                                vec2(24., 24.),
                             ) {
                                 open = !open;
                                 ui.data_mut(|d| d.insert_temp(key, open));

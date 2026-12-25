@@ -338,7 +338,7 @@ impl App {
             self.panel_to(Panel::Page);
             self.desktop.inspector = false;
         }
-        if item(ui, "Avançado", "", true) {
+        if self.studio_on() && item(ui, "Avançado", "", true) {
             self.open_studio();
         }
         if item(ui, "Biblioteca", "Ctrl+Alt+L", true) {
@@ -493,6 +493,21 @@ impl App {
         {
             ui.close_menu();
             self.converter.open = true;
+        }
+        ui.separator();
+        let on = self.studio_on();
+        let name = if on {
+            "Desligar o Avançado"
+        } else {
+            "Ligar o Avançado"
+        };
+        if ui
+            .button(name)
+            .on_hover_text("Editor de imagem em camadas, na faixa de cima.")
+            .clicked()
+        {
+            ui.close_menu();
+            self.switch_studio(!on);
         }
     }
     pub(crate) fn open_board_map(&mut self) {

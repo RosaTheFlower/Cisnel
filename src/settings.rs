@@ -65,6 +65,8 @@ pub struct Settings {
     /// Camadas do Avançado em janela solta, e as do Desenhar sempre à vista.
     pub(crate) layers_loose: bool,
     pub(super) layers_pinned: bool,
+    /// Aba Avançado ligada. Sem escolha, fica ligada.
+    pub(super) studio: Option<bool>,
     /// Movimento na interface. Vazio segue o ajuste do Windows.
     animations: Option<bool>,
     #[serde(skip)]
@@ -567,6 +569,15 @@ impl App {
                                 }
                             }
                         });
+                        title(ui, "Recursos");
+                        let mut on = self.studio_on();
+                        if ui
+                            .check(&mut on, "Aba Avançado")
+                            .on_hover_text("Editor de imagem em camadas. Desligado, a aba some e as camadas continuam no projeto como peças.")
+                            .changed()
+                        {
+                            self.switch_studio(on);
+                        }
                         title(ui, "Painéis");
                         ui.check(&mut self.settings.inspector_loose, "Inspetor solto");
                         if bar(ui, "Restaurar larguras", true).on_hover_text("Barras laterais e inspetor voltam à medida original").clicked() {
@@ -784,6 +795,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "inspector_width",
         "layers_loose",
         "layers_pinned",
+        "studio",
     ];
     assert_eq!(added, ours);
     app.desktop.tema = Tema::Pluma;

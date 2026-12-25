@@ -17,7 +17,7 @@ impl App {
         let asked = self.settings.rails.map(|r| r[1]);
         let count = rail().count() + 1;
         let height = ctx.available_rect().height() - 4.;
-        let fit = |room| Grid::fit(count, asked, base, room, rails::limit(ctx), Some(62.));
+        let fit = |room| Grid::fit(count, asked, room, rails::limit(ctx), true);
         let mut grid = fit(height - GAP * GROUPS.len() as f32);
         let mut gap = GAP;
         if grid.cols > 1 {
@@ -119,7 +119,7 @@ fn rail_face(
 ) {
     let ink = rails::face(ui, cell, false, active, hovered);
     if !labels {
-        let size = 22_f32.min(cell.height() - 7.);
+        let size = 23_f32.min(cell.height() - 14.);
         return icons::paint(ui.painter(), cell.center(), size, icon, ink);
     }
     let top = cell.center_top() + vec2(0., 25.);

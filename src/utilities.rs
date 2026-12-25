@@ -1168,7 +1168,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(3., 3.);
             for &c in list.iter().skip(self.util.glyphs.2 * PAGE).take(PAGE) {
-                let (r, res) = ui.allocate_exact_size(vec2(34., 36.), Sense::click());
+                let (r, res) = ui.allocate_exact_size(vec2(36., 36.), Sense::click());
                 let look = t(ui);
                 let fill = if res.hovered() {
                     look.tinta_ativa

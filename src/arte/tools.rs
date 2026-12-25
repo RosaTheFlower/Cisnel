@@ -245,7 +245,29 @@ impl Studio {
 }
 impl App {
     // ---- Abrir e fechar ----
+    pub(crate) fn studio_on(&self) -> bool {
+        self.settings.studio.unwrap_or(true)
+    }
+    /// Liga ou desliga a aba. As camadas não se perdem: ficam no Desenhar como peças.
+    pub(crate) fn switch_studio(&mut self, on: bool) {
+        self.settings.studio = Some(on);
+        if !on {
+            self.close_studio();
+            self.arte.stage = Stage::default();
+            self.arte.glow = None;
+        }
+        self.message = if on {
+            "Avançado ligado"
+        } else {
+            "Avançado desligado"
+        }
+        .into();
+    }
     pub(crate) fn open_studio(&mut self) {
+        // Quem chega aqui pela busca de funções quer usar a aba.
+        if !self.studio_on() {
+            self.switch_studio(true);
+        }
         if self.arte.open {
             self.desktop.home = false;
             self.workspace.library = false;
@@ -1017,7 +1039,7 @@ impl App {
     }
     fn studio_tools(&mut self, ctx: &egui::Context) {
         let height = ctx.available_rect().height() - 60.;
-        let grid = Grid::fit(TOOLS.len(), None, 46., height, rails::limit(ctx), None);
+        let grid = Grid::fit(TOOLS.len(), None, height, rails::limit(ctx), false);
         egui::SidePanel::left("arte.ferramentas")
             .exact_width(grid.width)
             .resizable(false)
@@ -1035,7 +1057,7 @@ impl App {
                         egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
                     });
                     let ink = rails::face(ui, r, true, on, res.hovered());
-                    let size = 22_f32.min(r.height() - 8.);
+                    let size = 23_f32.min(r.height() - 14.);
                     crate::icons::paint(ui.painter(), r.center(), size, icon, ink);
                     if res
                         .on_hover_text(format!("{name} • {}", key.name()))

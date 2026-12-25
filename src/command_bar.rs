@@ -154,15 +154,8 @@ impl App {
         } else {
             Some(0)
         };
-        let (all, _) = ui.allocate_exact_size(vec2(width * 4., 28.), Sense::hover());
-        let edge = Stroke::new(1_f32, c.borda);
-        ui.painter()
-            .rect(all, theme::RAIO, c.elevado, edge, egui::StrokeKind::Inside);
-        let inside = all.shrink(2.);
-        let size = vec2(inside.width() / 4., inside.height());
-        let cell = |n: usize| Rect::from_min_size(inside.min + vec2(size.x * n as f32, 0.), size);
-        let thumb = open.map(|n| theme::thumb(ui, ui.id().with("lugar"), all, cell(n)));
-        for (n, (name, mark)) in [
+        // Sem o Avançado, a faixa fica com três lugares.
+        let list: Vec<_> = [
             ("Desenhar", "nav.desenhar"),
             ("Avançado", "nav.avancado"),
             ("Biblioteca", "nav.biblioteca"),
@@ -170,7 +163,21 @@ impl App {
         ]
         .into_iter()
         .enumerate()
-        {
+        .filter(|(n, _)| *n != 1 || self.studio_on())
+        .collect();
+        let count = list.len() as f32;
+        let (all, _) = ui.allocate_exact_size(vec2(width * count, 28.), Sense::hover());
+        let edge = Stroke::new(1_f32, c.borda);
+        ui.painter()
+            .rect(all, theme::RAIO, c.elevado, edge, egui::StrokeKind::Inside);
+        let inside = all.shrink(2.);
+        let size = vec2(inside.width() / count, inside.height());
+        let cell = |n: usize| {
+            let at = list.iter().position(|(i, _)| *i == n).unwrap_or(0);
+            Rect::from_min_size(inside.min + vec2(size.x * at as f32, 0.), size)
+        };
+        let thumb = open.map(|n| theme::thumb(ui, ui.id().with("lugar"), all, cell(n)));
+        for &(n, (name, mark)) in &list {
             let r = cell(n);
             marca(ui, mark, r);
             let on = open == Some(n);
@@ -574,12 +581,20 @@ impl App {
                         if drawing {
                             self.zoom_tools(ui);
                             ui.add_space(8.);
-                            let count = format!(
-                                "{} de {} peças  ·  {}",
-                                self.sel.len(),
-                                self.doc.shapes.len(),
-                                self.settings.unit.label()
-                            );
+                            let count = if self.arte.open {
+                                let n =
+                                    self.doc.art.as_ref().map_or(1, |a| {
+                                        a.layers.iter().filter(|l| !l.group).count()
+                                    });
+                                format!("{n} camada{}", if n == 1 { "" } else { "s" })
+                            } else {
+                                format!(
+                                    "{} de {} peças  ·  {}",
+                                    self.sel.len(),
+                                    self.doc.shapes.len(),
+                                    self.settings.unit.label()
+                                )
+                            };
                             ui.label(RichText::new(count).size(12.).color(t(ui).apoio));
                             divider(ui);
                         }
@@ -611,7 +626,7 @@ impl App {
     fn zoom_tools(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 1.;
         let small = |ui: &mut Ui, icon, tip: &str, on| {
-            let (r, res) = ui.allocate_exact_size(vec2(24., 20.), Sense::click());
+            let (r, res) = ui.allocate_exact_size(Vec2::splat(22.), Sense::click());
             res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip));
             let ink = theme::face(ui, r, on, res.hovered(), true);
             icons::paint(ui.painter(), r.center(), 16., icon, ink);

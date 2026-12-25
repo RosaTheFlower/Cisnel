@@ -348,7 +348,7 @@ impl Session {
             ui.spacing_mut().item_spacing = vec2(4., 4.);
             let mut remove = None;
             for (i, c) in self.recipe.colors.iter().enumerate() {
-                let (r, res) = ui.allocate_exact_size(vec2(26., 24.), Sense::click());
+                let (r, res) = ui.allocate_exact_size(vec2(26., 26.), Sense::click());
                 ui.painter().rect_filled(r, 4., rgb(c.color));
                 ui.painter().rect_stroke(
                     r,
