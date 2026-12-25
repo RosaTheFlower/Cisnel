@@ -24,6 +24,34 @@ pub enum Kind {
     Invert,
     Noise,
     Mosaic,
+    Satin,
+    Pattern,
+    LongShadow,
+    MotionBlur,
+    Median,
+    HighPass,
+    Bloom,
+    Split,
+    Emboss,
+    Edges,
+    Sketch,
+    Oil,
+    Halftone,
+    Dither,
+    Wave,
+    Vignette,
+    Curves,
+    Exposure,
+    Tones,
+    Warmth,
+    Vibrance,
+    Balance,
+    Mixer,
+    Colorize,
+    PhotoFilter,
+    GradientMap,
+    Posterize,
+    Threshold,
 }
 use Kind::*;
 pub struct Param {
@@ -32,16 +60,50 @@ pub struct Param {
     pub max: f32,
     pub start: f32,
     pub unit: &'static str,
+    /// Escolha entre nomes, no lugar de um número.
+    pub list: &'static [&'static str],
 }
 /// Medidas em pontos crescem com a resolução; ângulos e porcentagens, não.
 const PX: &str = "px";
-const fn param(name: &'static str, min: f32, max: f32, start: f32, unit: &'static str) -> Param {
+pub(super) const fn param(name: &'static str, min: f32, max: f32, start: f32, unit: &'static str) -> Param {
     Param {
         name,
         min,
         max,
         start,
         unit,
+        list: &[],
+    }
+}
+pub(super) const fn pick(name: &'static str, start: f32, list: &'static [&'static str]) -> Param {
+    Param {
+        name,
+        min: 0.,
+        max: list.len() as f32 - 1.,
+        start,
+        unit: "",
+        list,
+    }
+}
+/// Família de um efeito, na ordem do menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    /// Enfeita a camada: sombra, contorno, relevo.
+    Style,
+    /// Muda os pontos olhando os vizinhos.
+    Filter,
+    /// Só cor, ponto a ponto. Serve de camada de ajuste.
+    Tone,
+}
+pub fn class(kind: Kind) -> Class {
+    match kind {
+        Shadow | InnerShadow | Glow | InnerGlow | Outline | Relief | Paint | Gradient | Satin
+        | Pattern | LongShadow => Class::Style,
+        Light | Hue | Levels | Gray | Invert | Curves | Exposure | Tones | Warmth | Vibrance
+        | Balance | Mixer | Colorize | PhotoFilter | GradientMap | Posterize | Threshold => {
+            Class::Tone
+        }
+        _ => Class::Filter,
     }
 }
 pub struct Spec {
@@ -53,7 +115,7 @@ pub struct Spec {
     pub params: &'static [Param],
 }
 #[rustfmt::skip]
-pub static SPECS: [Spec; 17] = [
+pub static SPECS: [Spec; 45] = [
     Spec { kind: Shadow, name: "Sombra", hint: "Atrás da pintura", colors: &["Cor"], params: &[
         param("Ângulo", 0., 360., 45., "°"), param("Distância", 0., 200., 12., PX), param("Desfoque", 0., 150., 12., PX), param("Força", 0., 95., 0., "%")] },
     Spec { kind: InnerShadow, name: "Sombra interna", hint: "Como um recorte no papel", colors: &["Cor"], params: &[
@@ -86,6 +148,65 @@ pub static SPECS: [Spec; 17] = [
         param("Força", 0., 100., 20., "%")] },
     Spec { kind: Mosaic, name: "Mosaico", hint: "Quadrados de uma cor só", colors: &[], params: &[
         param("Lado", 2., 100., 12., PX)] },
+    Spec { kind: Satin, name: "Cetim", hint: "Dobras de luz por dentro da pintura", colors: &["Cor"], params: &[
+        param("Ângulo", 0., 360., 20., "°"), param("Distância", 1., 120., 14., PX), param("Desfoque", 0., 120., 16., PX)] },
+    Spec { kind: Pattern, name: "Cobrir com estampa", hint: "Listras, bolinhas ou xadrez sobre a pintura", colors: &["Desenho", "Fundo"], params: &[
+        pick("Estampa", 0., &["Listras", "Bolinhas", "Xadrez", "Quadriculado", "Ziguezague"]), param("Tamanho", 2., 200., 24., PX), param("Ângulo", 0., 360., 45., "°"), param("Cheio", 5., 95., 50., "%")] },
+    Spec { kind: LongShadow, name: "Sombra longa", hint: "Uma sombra reta que se estende", colors: &["Cor"], params: &[
+        param("Ângulo", 0., 360., 45., "°"), param("Comprimento", 1., 200., 60., PX), param("Sumir", 0., 100., 0., "%")] },
+    Spec { kind: MotionBlur, name: "Desfoque de movimento", hint: "Como uma foto tremida em uma direção", colors: &[], params: &[
+        param("Ângulo", 0., 360., 0., "°"), param("Distância", 1., 150., 24., PX)] },
+    Spec { kind: Median, name: "Tirar ruído", hint: "Some com pontinhos e riscos finos", colors: &[], params: &[
+        param("Raio", 1., 12., 2., PX), param("Limite", 0., 100., 0., "%")] },
+    Spec { kind: HighPass, name: "Passa-alta", hint: "Deixa só os detalhes, sobre cinza", colors: &[], params: &[
+        param("Raio", 1., 100., 8., PX)] },
+    Spec { kind: Bloom, name: "Luz difusa", hint: "As partes claras brilham em volta", colors: &[], params: &[
+        param("Força", 0., 200., 70., "%"), param("Raio", 1., 100., 20., PX), param("A partir de", 0., 100., 55., "%")] },
+    Spec { kind: Split, name: "Separar as cores", hint: "Vermelho e azul saem do lugar", colors: &[], params: &[
+        param("Ângulo", 0., 360., 0., "°"), param("Distância", 0., 60., 6., PX)] },
+    Spec { kind: Emboss, name: "Baixo-relevo", hint: "Pedra talhada, em cinza", colors: &[], params: &[
+        param("Ângulo", 0., 360., 225., "°"), param("Altura", 1., 20., 2., PX), param("Força", 10., 500., 120., "%")] },
+    Spec { kind: Edges, name: "Achar as bordas", hint: "Só os contornos da imagem", colors: &["Traço", "Fundo"], params: &[
+        param("Força", 10., 500., 150., "%"), pick("Cor", 0., &["Da imagem", "Traço e fundo"])] },
+    Spec { kind: Sketch, name: "Desenho a lápis", hint: "Traços cinza sobre papel", colors: &["Grafite", "Papel"], params: &[
+        param("Traço", 1., 40., 8., PX), param("Força", 20., 300., 120., "%")] },
+    Spec { kind: Oil, name: "Pintura a óleo", hint: "Manchas de tinta com bordas firmes", colors: &[], params: &[
+        param("Pincel", 1., 16., 4., PX)] },
+    Spec { kind: Halftone, name: "Retícula", hint: "Pontos de jornal ou serigrafia", colors: &["Tinta", "Papel"], params: &[
+        param("Tamanho", 3., 60., 10., PX), param("Ângulo", 0., 90., 45., "°"), pick("Cores", 0., &["Uma tinta", "Quatro tintas"])] },
+    Spec { kind: Dither, name: "Pontilhado", hint: "Só duas cores, com pontos soltos", colors: &["Escuro", "Claro"], params: &[
+        param("Lado", 1., 20., 2., PX), param("Meio", 5., 95., 50., "%")] },
+    Spec { kind: Wave, name: "Ondas", hint: "Entorta a imagem em ondas", colors: &[], params: &[
+        param("Altura", 0., 80., 10., PX), param("Comprimento", 4., 600., 90., PX), param("Ângulo", 0., 360., 0., "°")] },
+    Spec { kind: Vignette, name: "Vinheta", hint: "Escurece ou colore os cantos", colors: &["Cor"], params: &[
+        param("Tamanho", 0., 100., 45., "%"), param("Maciez", 1., 100., 60., "%")] },
+    Spec { kind: Curves, name: "Curvas", hint: "Muda cada tom por uma curva", colors: &[], params: &[] },
+    Spec { kind: Exposure, name: "Exposição", hint: "Como abrir mais ou menos a câmera", colors: &[], params: &[
+        param("Exposição", -5., 5., 0., ""), param("Pretos", -50., 50., 0., "%"), param("Gama", 0.1, 5., 1., "")] },
+    Spec { kind: Tones, name: "Sombras e realces", hint: "Recupera o escuro e o claro demais", colors: &[], params: &[
+        param("Sombras", -100., 100., 0., "%"), param("Realces", -100., 100., 0., "%"), param("Meios-tons", -100., 100., 0., "%")] },
+    Spec { kind: Warmth, name: "Temperatura", hint: "Mais quente ou mais fria", colors: &[], params: &[
+        param("Temperatura", -100., 100., 0., "%"), param("Verde e magenta", -100., 100., 0., "%")] },
+    Spec { kind: Vibrance, name: "Vibração", hint: "Aviva as cores apagadas sem estourar as vivas", colors: &[], params: &[
+        param("Vibração", -100., 100., 40., "%"), param("Saturação", -100., 100., 0., "%")] },
+    Spec { kind: Balance, name: "Equilíbrio de cor", hint: "Puxa sombras, meios e luzes para uma cor", colors: &[], params: &[
+        param("Sombras: vermelho", -100., 100., 0., ""), param("Sombras: verde", -100., 100., 0., ""), param("Sombras: azul", -100., 100., 0., ""),
+        param("Meios: vermelho", -100., 100., 0., ""), param("Meios: verde", -100., 100., 0., ""), param("Meios: azul", -100., 100., 0., ""),
+        param("Luzes: vermelho", -100., 100., 0., ""), param("Luzes: verde", -100., 100., 0., ""), param("Luzes: azul", -100., 100., 0., "")] },
+    Spec { kind: Mixer, name: "Misturar canais", hint: "Quanto de cada canal entra em cada cor", colors: &[], params: &[
+        param("Vermelho de vermelho", -200., 200., 100., "%"), param("Vermelho de verde", -200., 200., 0., "%"), param("Vermelho de azul", -200., 200., 0., "%"),
+        param("Verde de vermelho", -200., 200., 0., "%"), param("Verde de verde", -200., 200., 100., "%"), param("Verde de azul", -200., 200., 0., "%"),
+        param("Azul de vermelho", -200., 200., 0., "%"), param("Azul de verde", -200., 200., 0., "%"), param("Azul de azul", -200., 200., 100., "%")] },
+    Spec { kind: Colorize, name: "Tingir", hint: "Tudo em tons de uma cor", colors: &[], params: &[
+        param("Matiz", 0., 360., 210., "°"), param("Saturação", 0., 100., 50., "%"), param("Luminosidade", -100., 100., 0., "%")] },
+    Spec { kind: PhotoFilter, name: "Filtro de lente", hint: "Um vidro colorido na frente da câmera", colors: &["Vidro"], params: &[
+        param("Densidade", 0., 100., 35., "%")] },
+    Spec { kind: GradientMap, name: "Mapa de degradê", hint: "Uma cor para o escuro, outra para o claro", colors: &["Escuro", "Claro"], params: &[
+        param("Força", 0., 100., 100., "%")] },
+    Spec { kind: Posterize, name: "Posterizar", hint: "Poucos tons, em faixas", colors: &[], params: &[
+        param("Tons", 2., 32., 4., "")] },
+    Spec { kind: Threshold, name: "Limiar", hint: "Só preto e branco", colors: &[], params: &[
+        param("Limite", 1., 255., 128., "")] },
 ];
 pub fn spec(kind: Kind) -> &'static Spec {
     SPECS.iter().find(|s| s.kind == kind).unwrap_or(&SPECS[0])
@@ -100,20 +221,28 @@ pub struct Effect {
     #[serde(default = "on")]
     pub on: bool,
     pub colors: [[u8; 4]; 2],
-    pub v: [f32; 4],
+    pub v: Vec<f32>,
+    /// Pontos das curvas, de 0 a 1: todas as cores, vermelho, verde e azul.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<Vec<[f32; 2]>>,
 }
 impl Effect {
     pub fn new(kind: Kind) -> Self {
-        let mut v = [0.; 4];
-        for (v, p) in v.iter_mut().zip(spec(kind).params) {
-            *v = p.start;
-        }
+        let v = spec(kind).params.iter().map(|p| p.start).collect();
         let colors = match kind {
             Shadow | InnerShadow => [[0, 0, 0, 150], [0; 4]],
             Glow | InnerGlow => [[255, 236, 150, 210], [0; 4]],
             Outline => [[255, 255, 255, 255], [0; 4]],
             Relief => [[255, 255, 255, 200], [0, 0, 0, 170]],
             Gradient => [[208, 20, 24, 255], [20, 20, 24, 255]],
+            Satin => [[0, 0, 0, 120], [0; 4]],
+            LongShadow => [[0, 0, 0, 90], [0; 4]],
+            Vignette => [[0, 0, 0, 200], [0; 4]],
+            Pattern => [[208, 20, 24, 255], [255, 255, 255, 255]],
+            Edges | Sketch | Halftone | Dither | GradientMap => {
+                [[20, 20, 24, 255], [255, 255, 255, 255]]
+            }
+            PhotoFilter => [[236, 138, 0, 255], [0; 4]],
             _ => [[208, 20, 24, 255], [0; 4]],
         };
         Self {
@@ -121,11 +250,24 @@ impl Effect {
             on: true,
             colors,
             v,
+            curves: match kind {
+                Curves => vec![vec![[0., 0.], [1., 1.]]; 4],
+                _ => vec![],
+            },
         }
     }
     pub fn valid(&self) -> bool {
-        self.v.iter().all(|v| v.is_finite())
-            && (self.v.iter().zip(spec(self.kind).params)).all(|(v, p)| (p.min..=p.max).contains(v))
+        let known = spec(self.kind).params;
+        self.v.len() >= known.len()
+            && self.v.len() <= 16
+            && self.v.iter().all(|v| v.is_finite())
+            && (self.v.iter().zip(known)).all(|(v, p)| (p.min..=p.max).contains(v))
+            && (self.kind != Curves || self.curves.len() == 4)
+            && self.curves.iter().all(|c| {
+                (2..=32).contains(&c.len())
+                    && c.iter().flatten().all(|v| (0.0..=1.).contains(v))
+                    && c.windows(2).all(|p| p[0][0] < p[1][0])
+            })
     }
     pub fn scale(&mut self, k: f32) {
         for (v, p) in self.v.iter_mut().zip(spec(self.kind).params) {
@@ -136,8 +278,18 @@ impl Effect {
     }
     /// Quanto o efeito alcança em volta de um ponto.
     fn reach(&self) -> i32 {
-        let v = self.v.map(|v| v.ceil() as i32);
+        let v: Vec<i32> = self.v.iter().map(|v| v.ceil() as i32).collect();
         match self.kind {
+            Satin => v[1] + soft(self.v[2]) + 1,
+            LongShadow | MotionBlur | Split => v[1] + 2,
+            Median | Oil => v[0] + 1,
+            HighPass | Sketch => soft(self.v[0]) + 1,
+            Bloom => soft(self.v[1]) + 1,
+            Emboss => v[1] + 2,
+            Edges => 2,
+            Halftone => 3 * v[0] + soft(self.v[0]) + 2,
+            Dither => v[0] + 1,
+            Wave => v[0] + 2,
             Shadow | InnerShadow => v[1] + soft(self.v[2]) + 1,
             Glow | InnerGlow => soft(self.v[0]) + 1,
             Outline => v[0] + 2,
@@ -259,12 +411,12 @@ pub fn distance(alpha: &[f32], w: usize, h: usize) -> Vec<f32> {
     }
     f.into_iter().map(f32::sqrt).collect()
 }
-fn color(c: [u8; 4]) -> ([f32; 3], f32) {
+pub(super) fn color(c: [u8; 4]) -> ([f32; 3], f32) {
     let v = c.map(|v| f32::from(v) / 255.);
     ([v[0], v[1], v[2]], v[3])
 }
 /// Aplica uma conta de cor em cada ponto, sem mexer na transparência.
-fn each(buf: &mut Buf, f: impl Fn([f32; 3]) -> [f32; 3]) {
+pub(super) fn each(buf: &mut Buf, f: impl Fn([f32; 3]) -> [f32; 3]) {
     for p in &mut buf.px {
         let a = p[3];
         if a > 0. {
@@ -275,16 +427,16 @@ fn each(buf: &mut Buf, f: impl Fn([f32; 3]) -> [f32; 3]) {
         }
     }
 }
-fn grain(x: i32, y: i32) -> f32 {
+pub(super) fn grain(x: i32, y: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
     h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
     h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
     (h ^ (h >> 15)) as f32 / u32::MAX as f32 * 2. - 1.
 }
-fn adjust(buf: &mut Buf, e: &Effect) {
+fn adjust(buf: &mut Buf, e: &Effect, whole: Area) {
     let area = buf.area;
     let (w, h) = (area.w() as usize, area.h() as usize);
-    let v = e.v;
+    let v = &e.v;
     match e.kind {
         Blur => blur(&mut buf.px, w, h, v[0]),
         Sharpen => {
@@ -304,7 +456,7 @@ fn adjust(buf: &mut Buf, e: &Effect) {
         Hue => {
             let (s, cos) = v[0].to_radians().sin_cos();
             let (k, l) = (1. + v[1] / 100., v[2] / 100.);
-            each(buf, |[r, g, b]| {
+            each(buf, move |[r, g, b]| {
                 // Gira em torno do cinza e guarda o brilho.
                 let y = super::blend::luma([r, g, b]);
                 let (i, q) = (
@@ -374,7 +526,8 @@ fn adjust(buf: &mut Buf, e: &Effect) {
                 }
             }
         }
-        _ => {}
+        _ if class(e.kind) == Class::Tone => tone(buf, e),
+        _ => super::filters::apply(buf, e, whole),
     }
 }
 /// A transparência deslocada, desfocada e reforçada.
@@ -419,11 +572,163 @@ fn lay(px: &mut [[f32; 4]], cover: impl Iterator<Item = f32>, c: [u8; 4], below:
 /// Só as contas de cor, que valem ponto a ponto. É o que uma camada de ajuste usa.
 pub fn tint(buf: &mut Buf, list: &[Effect]) {
     for e in list.iter().filter(|e| e.on && tones(e.kind)) {
-        adjust(buf, e);
+        adjust(buf, e, buf.area);
     }
 }
 pub fn tones(kind: Kind) -> bool {
-    matches!(kind, Light | Hue | Levels | Gray | Invert)
+    class(kind) == Class::Tone
+}
+/// Uma curva suave que passa pelos pontos e nunca volta para trás, em 256 passos.
+pub fn curve(points: &[[f32; 2]]) -> Vec<f32> {
+    let n = points.len();
+    let step: Vec<f32> = (points.windows(2))
+        .map(|p| (p[1][1] - p[0][1]) / (p[1][0] - p[0][0]).max(1e-6))
+        .collect();
+    // Inclinações de Fritsch e Carlson: sem ondas entre um ponto e outro.
+    let lean: Vec<f32> = (0..n)
+        .map(|i| match (i.checked_sub(1).and_then(|i| step.get(i)), step.get(i)) {
+            (Some(a), Some(b)) if a * b > 0. => 2. * a * b / (a + b),
+            (Some(_), Some(_)) => 0.,
+            (Some(a), None) | (None, Some(a)) => *a,
+            _ => 0.,
+        })
+        .collect();
+    (0..256)
+        .map(|i| {
+            let x = i as f32 / 255.;
+            let k = points.iter().take_while(|p| p[0] <= x).count();
+            if k == 0 {
+                return points[0][1];
+            }
+            if k == n {
+                return points[n - 1][1];
+            }
+            let (a, b) = (points[k - 1], points[k]);
+            let h = b[0] - a[0];
+            let t = (x - a[0]) / h;
+            let (t2, t3) = (t * t, t * t * t);
+            let y = a[1] * (2. * t3 - 3. * t2 + 1.)
+                + lean[k - 1] * h * (t3 - 2. * t2 + t)
+                + b[1] * (3. * t2 - 2. * t3)
+                + lean[k] * h * (t3 - t2);
+            y.clamp(0., 1.)
+        })
+        .collect()
+}
+fn read(table: &[f32], v: f32) -> f32 {
+    let x = v.clamp(0., 1.) * 255.;
+    let i = (x as usize).min(254);
+    table[i] + (table[i + 1] - table[i]) * (x - i as f32)
+}
+/// Cor de matiz `h` em graus, com saturação e luz de 0 a 1.
+fn hsl(h: f32, s: f32, l: f32) -> [f32; 3] {
+    let a = s * l.min(1. - l);
+    [0., 8., 4.].map(|n| {
+        let k = (n + h / 30.) % 12.;
+        l - a * (k - 3.).min(9. - k).clamp(-1., 1.)
+    })
+}
+/// As contas de cor, uma por ponto.
+fn tone(buf: &mut Buf, e: &Effect) {
+    use super::blend::luma;
+    let v = &e.v;
+    let (one, two) = (color(e.colors[0]), color(e.colors[1]));
+    let toward = |c: f32, k: f32| if k >= 0. { c + (1. - c) * k } else { c * (1. + k) };
+    match e.kind {
+        Curves => {
+            let t: Vec<Vec<f32>> = e.curves.iter().map(|c| curve(c)).collect();
+            if t.len() == 4 {
+                each(buf, |c| {
+                    std::array::from_fn(|i| read(&t[0], read(&t[i + 1], c[i])))
+                });
+            }
+        }
+        Exposure => {
+            let (k, add, g) = (2_f32.powf(v[0]), v[1] / 100., 1. / v[2]);
+            each(buf, |c| {
+                c.map(|c| (c.powf(2.2) * k + add).max(0.).powf(g / 2.2))
+            });
+        }
+        Tones => {
+            let (dark, light, mid) = (v[0] / 100., v[1] / 100., v[2] / 100.);
+            each(buf, |c| {
+                let y = luma(c).clamp(0., 1.);
+                let low = (1. - y).powi(3);
+                let high = y.powi(3);
+                let half = 4. * y * (1. - y);
+                let to = y + dark * low * 0.6 * (1. - y) + light * high * 0.6 * y
+                        + mid * half * 0.25;
+                let k = if y > 0.001 { to / y } else { 1. };
+                c.map(|c| c * k + if y <= 0.001 { to } else { 0. })
+            });
+        }
+        Warmth => {
+            let (w, g) = (v[0] / 100. * 0.25, v[1] / 100. * 0.2);
+            each(buf, |c| {
+                let new = [c[0] * (1. + w), c[1] * (1. - g), c[2] * (1. - w)];
+                // Muda a cor e guarda o brilho.
+                let d = luma(c) - luma(new);
+                new.map(|v| v + d)
+            });
+        }
+        Vibrance => {
+            let (vib, sat) = (v[0] / 100., v[1] / 100.);
+            each(buf, |c| {
+                let y = luma(c);
+                let high = c[0].max(c[1]).max(c[2]);
+                let own = high - c[0].min(c[1]).min(c[2]);
+                let k = (1. + sat) * (1. + vib * (1. - own));
+                c.map(|c| y + (c - y) * k)
+            });
+        }
+        Balance => each(buf, |c| {
+            let y = luma(c).clamp(0., 1.);
+            let part = [(1. - y).powi(2), 2. * y * (1. - y) * 1.4, y * y];
+            let new: [f32; 3] = std::array::from_fn(|i| {
+                c[i] + (0..3).map(|t| v[t * 3 + i] / 100. * part[t]).sum::<f32>() * 0.4
+            });
+            let d = luma(c) - luma(new);
+            new.map(|v| v + d)
+        }),
+        Mixer => each(buf, |c| {
+            std::array::from_fn(|i| (0..3).map(|j| c[j] * v[i * 3 + j] / 100.).sum())
+        }),
+        Colorize => {
+            let l = v[2] / 100.;
+            each(buf, |c| {
+                hsl(v[0], v[1] / 100., toward(luma(c), l).clamp(0., 1.))
+            });
+        }
+        PhotoFilter => {
+            let k = v[0] / 100. * one.1;
+            each(buf, |c| {
+                let y = luma(c);
+                let new: [f32; 3] = std::array::from_fn(|i| c[i] * (1. - k + k * one.0[i]));
+                let d = (y - luma(new)) * 0.9;
+                new.map(|v| v + d)
+            });
+        }
+        GradientMap => {
+            let k = v[0] / 100.;
+            each(buf, |c| {
+                let y = luma(c).clamp(0., 1.);
+                std::array::from_fn(|i| {
+                    c[i] + (one.0[i] + (two.0[i] - one.0[i]) * y - c[i]) * k
+                })
+            });
+        }
+        Posterize => {
+            let n = v[0].round().max(2.);
+            each(buf, |c| {
+                c.map(|c| (c * n).floor().min(n - 1.) / (n - 1.))
+            });
+        }
+        Threshold => {
+            let k = v[0] / 255.;
+            each(buf, |c| [if luma(c) >= k { 1. } else { 0. }; 3]);
+        }
+        _ => {}
+    }
 }
 /// As contas de cor em uma imagem comum. Devolve a cor de cada ponto, de 0 a 1.
 pub fn tune(px: &[u8], area: Area, list: &[Effect]) -> Vec<[f32; 3]> {
@@ -438,18 +743,13 @@ pub fn tune(px: &[u8], area: Area, list: &[Effect]) -> Vec<[f32; 3]> {
 /// Desenha os efeitos ligados. `whole` é a área da pintura inteira, para o degradê.
 pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
     let live = || list.iter().filter(|e| e.on);
-    for e in live() {
-        adjust(buf, e);
+    for e in live().filter(|e| class(e.kind) != Class::Style) {
+        adjust(buf, e, whole);
     }
     let area = buf.area;
     let (w, h) = (area.w() as usize, area.h() as usize);
     let alpha: Vec<f32> = buf.px.iter().map(|p| p[3]).collect();
-    let styled = live().any(|e| {
-        matches!(
-            e.kind,
-            Shadow | InnerShadow | Glow | InnerGlow | Outline | Relief | Paint | Gradient
-        )
-    });
+    let styled = live().any(|e| class(e.kind) == Class::Style);
     // Dentro da pintura: a cor muda e a borda continua a mesma.
     let mut inner = std::mem::take(&mut buf.px);
     if fill < 1. {
@@ -461,9 +761,9 @@ pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
         buf.px = inner;
         return;
     }
-    for kind in [Paint, Gradient, Relief, InnerGlow, InnerShadow] {
+    for kind in [Paint, Gradient, Pattern, Satin, Relief, InnerGlow, InnerShadow] {
         for e in live().filter(|e| e.kind == kind) {
-            let v = e.v;
+            let v = &e.v;
             let inside = |k: Vec<f32>| k.into_iter().zip(&alpha).map(|(k, a)| k * a);
             match kind {
                 Paint => lay(&mut inner, alpha.iter().copied(), e.colors[0], false),
@@ -490,6 +790,23 @@ pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
                         }
                         p[3] = k + p[3] * (1. - k);
                     }
+                }
+                Pattern => {
+                    let ink = super::filters::pattern(e, area);
+                    for ((p, ink), a) in inner.iter_mut().zip(ink).zip(&alpha) {
+                        let k = ink[3] * a;
+                        for i in 0..3 {
+                            p[i] = ink[i] * k + p[i] * (1. - k);
+                        }
+                        p[3] = k + p[3] * (1. - k);
+                    }
+                }
+                Satin => {
+                    // Onde a forma e a sombra dela não coincidem, a dobra escurece.
+                    let one = cast(&alpha, area, v[0], v[1], v[2], 0.);
+                    let two = cast(&alpha, area, v[0] + 180., v[1], v[2], 0.);
+                    let k = one.iter().zip(&two).map(|(a, b)| 1. - (a - b).abs()).collect();
+                    lay(&mut inner, inside(k), e.colors[0], false);
                 }
                 Relief => {
                     let mut soft: Vec<[f32; 1]> = alpha.iter().map(|&a| [a]).collect();
@@ -544,9 +861,15 @@ pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
             lay(&mut inner, k, e.colors[0], true);
         }
     }
-    for kind in [Glow, Shadow] {
+    for kind in [Glow, Shadow, LongShadow] {
         for e in live().filter(|e| e.kind == kind) {
-            let v = e.v;
+            let v = &e.v;
+            if kind == LongShadow {
+                let k = super::filters::trail(&alpha, area, v);
+                let k = k.into_iter().zip(&alpha).map(|(k, &a)| behind(k, a));
+                lay(&mut inner, k, e.colors[0], true);
+                continue;
+            }
             let k = if kind == Glow {
                 cast(&alpha, area, 0., 0., v[0], v[1])
             } else {
@@ -597,7 +920,7 @@ mod tests {
             let mut e = Effect::new(s.kind);
             assert!(e.valid(), "{}", s.name);
             e.scale(3.);
-            assert!(e.valid() && s.params.len() <= 4);
+            assert!(e.valid());
             e.scale(0.001);
             assert!(e.valid());
         }

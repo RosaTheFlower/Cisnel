@@ -10,6 +10,8 @@ mod color;
 pub mod compose;
 pub mod effects;
 pub mod fill;
+pub mod filters;
+pub mod heal;
 pub mod mixing;
 pub mod objects;
 pub mod pixels;
@@ -17,6 +19,7 @@ pub mod pixels;
 mod provas;
 pub mod select;
 pub mod stage;
+pub mod whole;
 mod tools;
 mod view;
 

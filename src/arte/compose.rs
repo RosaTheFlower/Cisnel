@@ -264,6 +264,7 @@ mod tests {
     #[test]
     fn effects_have_no_seams() {
         for s in &SPECS {
+            // Sem ajuste nenhum, estes não mudam nada.
             let mut art = Art::new(100);
             let id = square(
                 &mut art,
@@ -275,6 +276,11 @@ mod tests {
                 .unwrap()
                 .pixels
                 .fill(Area::new(70, 60, 90, 110), [20, 160, 200, 120]);
+            // Um risco fino e uns pontos, para os filtros que procuram detalhes.
+            for i in 0..12 {
+                let at = Area::new(100 + i * 3, 60 + i * 5, 102 + i * 3, 61 + i * 5);
+                (art.get_mut(id).unwrap().pixels).fill(at, [250, 250, 10 * i as u8, 255]);
+            }
             let mut e = Effect::new(s.kind);
             if s.kind == Kind::Light {
                 e.v[0] = 20.;
@@ -282,8 +288,15 @@ mod tests {
             if s.kind == Kind::Hue {
                 e.v[0] = 90.;
             }
-            if s.kind == Kind::Levels {
-                e.v = [30., 1.5, 220., 0.];
+            match s.kind {
+                Kind::Levels => e.v = vec![30., 1.5, 220.],
+                Kind::Curves => e.curves[0] = vec![[0., 0.2], [0.5, 0.3], [1., 0.9]],
+                Kind::Exposure | Kind::Warmth | Kind::Tones | Kind::Balance => e.v[0] = 1.,
+                Kind::Mixer => e.v[1] = 60.,
+                _ => {}
+            }
+            if matches!(s.kind, Kind::Warmth | Kind::Tones | Kind::Balance) {
+                e.v[0] = 90.;
             }
             art.get_mut(id).unwrap().effects.push(e);
             let all = Area::new(0, 0, 200, 180);
@@ -293,7 +306,7 @@ mod tests {
                 a.layers.iter_mut().for_each(|l| l.effects.clear());
                 part(&a, all)
             };
-            assert_ne!(whole, plain, "{} não fez nada", s.name);
+            assert!(whole != plain, "{} não fez nada", s.name);
             for piece in [
                 Area::new(30, 30, 95, 77),
                 Area::new(95, 77, 200, 180),
@@ -323,10 +336,10 @@ mod tests {
             [255, 255, 255, 255],
         );
         let mut shadow = Effect::new(Kind::Shadow);
-        shadow.v = [0., 20., 0., 0.];
+        shadow.v = vec![0., 20., 0., 0.];
         shadow.colors[0] = [0, 0, 0, 255];
         let mut line = Effect::new(Kind::Outline);
-        line.v = [5., 0., 0., 0.];
+        line.v = vec![5., 0.];
         line.colors[0] = [255, 0, 0, 255];
         art.get_mut(id).unwrap().effects = vec![shadow, line];
         assert_eq!(dot(&art, 40, 40), [255; 4]);
