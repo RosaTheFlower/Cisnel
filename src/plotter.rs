@@ -1436,6 +1436,8 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
         .collect();
     std::borrow::Cow::Owned(Doc {
         art: None,
+        art_dpi: None,
+        group_names: Default::default(),
         boards: Default::default(),
         bleed: None,
         shapes,
@@ -1491,9 +1493,7 @@ impl App {
             doc: {
                 // A fila leva só esta prancheta, e a arte não é cortada.
                 let page = self.cut_document();
-                let mut doc = page.board_doc(page.board());
-                doc.art = None;
-                doc
+                page.board_doc(page.board()).settled().into_owned()
             },
             setup: self.fleet.setup.clone(),
         }

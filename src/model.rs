@@ -119,7 +119,7 @@ pub struct Shape {
     #[serde(default)]
     pub appearance: Appearance,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub raster: Option<std::sync::Arc<String>>,
+    pub raster: Option<std::sync::Arc<crate::picture::Picture>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_field: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,9 +201,14 @@ impl Default for Registration {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Doc {
-    /// Camadas de imagem da aba Avançado, embaixo das peças.
+    /// As camadas da aba Avançado, só enquanto ela está aberta. Fora dela, são peças.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<std::sync::Arc<crate::arte::Art>>,
+    /// Resolução escolhida no Avançado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_dpi: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub group_names: crate::arte::objects::Names,
     /// As outras pranchetas do projeto. Veja `boards.rs`.
     #[serde(default, skip_serializing_if = "crate::boards::Boards::single")]
     pub boards: crate::boards::Boards,
@@ -246,6 +251,8 @@ impl Default for Doc {
     fn default() -> Self {
         Self {
             art: None,
+            art_dpi: None,
+            group_names: Default::default(),
             boards: Default::default(),
             bleed: None,
             layer_names: Default::default(),
@@ -654,13 +661,7 @@ impl Doc {
                         && s.action == Action::Print,
                     "Imagem sem moldura válida"
                 );
-                ensure!(
-                    data.len() < 180_000_000
-                        && data
-                            .bytes()
-                            .all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c)),
-                    "Imagem inválida"
-                );
+                ensure!(data.valid(), "Imagem inválida");
             }
             ensure!(
                 !s.paths.is_empty()

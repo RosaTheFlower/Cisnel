@@ -119,12 +119,11 @@ fn paint(style: &[u8], pos: &mut usize) -> Option<Option<(Color, u8)>> {
 // Section 1 embeds a length-prefixed source name in the metadata.
 // Some files use an empty name here, others use "unknown".
 struct Picture {
-    png: std::sync::Arc<String>,
+    png: std::sync::Arc<crate::picture::Picture>,
     size: Pt,
 }
 type Pictures<'a> = BTreeMap<&'a str, Picture>;
 fn pictures(store: &[u8]) -> Pictures<'_> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
     use image::{ImageFormat, ImageReader};
     use std::io::Cursor;
     let mut out = Pictures::new();
@@ -192,7 +191,7 @@ fn pictures(store: &[u8]) -> Pictures<'_> {
         out.insert(
             id,
             Picture {
-                png: std::sync::Arc::new(STANDARD.encode(png)),
+                png: std::sync::Arc::new(crate::picture::Picture::from_png(png)),
                 size: [w as f64, h as f64],
             },
         );
@@ -873,10 +872,10 @@ fn put_paint(out: &mut Vec<u8>, color: Option<Color>, alpha: u8) {
 #[derive(Default)]
 struct PictureStore {
     records: Vec<u8>,
-    entries: BTreeMap<std::sync::Arc<String>, (String, Pt)>,
+    entries: BTreeMap<std::sync::Arc<crate::picture::Picture>, (String, Pt)>,
 }
 impl PictureStore {
-    fn insert(&mut self, data: &std::sync::Arc<String>) -> Result<(String, Pt)> {
+    fn insert(&mut self, data: &std::sync::Arc<crate::picture::Picture>) -> Result<(String, Pt)> {
         use base64::{Engine, engine::general_purpose::STANDARD};
         if let Some(entry) = self.entries.get(data) {
             return Ok(entry.clone());

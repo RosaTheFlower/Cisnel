@@ -189,7 +189,7 @@ impl App {
         if !art.is_empty() {
             self.leave_home();
             for path in art {
-                self.load_art(path, true)?;
+                self.load_later(path, true)?;
             }
             return Ok(());
         }

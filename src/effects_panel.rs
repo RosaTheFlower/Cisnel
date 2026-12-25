@@ -13,8 +13,8 @@ pub(crate) struct State {
     /// Seleção à qual a prévia pertence.
     target: Vec<usize>,
     /// Imagem original reduzida, para o controle responder sem atraso.
-    small: Vec<(Arc<String>, image::RgbaImage)>,
-    shown: Vec<(Arc<String>, Effect, TextureHandle)>,
+    small: Vec<(Arc<crate::picture::Picture>, image::RgbaImage)>,
+    shown: Vec<(Arc<crate::picture::Picture>, Effect, TextureHandle)>,
     /// Aba Sombra aberta.
     shadow: bool,
     /// Alça da sombra visível na página.
@@ -295,7 +295,7 @@ impl App {
     pub(crate) fn effect_texture(
         &mut self,
         ctx: &egui::Context,
-        data: &Arc<String>,
+        data: &Arc<crate::picture::Picture>,
         effect: Effect,
     ) -> Option<egui::TextureId> {
         let fx = &mut self.fx;

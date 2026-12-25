@@ -105,7 +105,7 @@ fn artwork(doc: &Doc, print: bool) -> String {
             let [x, y] = path[0];
             let [a, b] = [path[1][0] - x, path[1][1] - y];
             let [c, d] = [path[3][0] - x, path[3][1] - y];
-            writeln!(out,r#"<image {metadata} opacity="{opacity}" width="1" height="1" preserveAspectRatio="none" transform="matrix({a} {b} {c} {d} {x} {y})" xlink:href="data:image/png;base64,{data}"/>"#).unwrap();
+            writeln!(out,r#"<image {metadata} opacity="{opacity}" width="1" height="1" preserveAspectRatio="none" transform="matrix({a} {b} {c} {d} {x} {y})" xlink:href="data:image/png;base64,{}"/>"#, data.code()).unwrap();
             continue;
         }
         // Keep the paths authoritative for SVG viewers without our text editor.
@@ -564,7 +564,6 @@ fn vector_eps(doc: &Doc) -> Result<Option<Vec<u8>>> {
 // Keep unaffected objects vector-based. Render variable-opacity gradients
 // with the same compositor as PNG, independently of PDF soft-mask handling.
 fn pdf_artwork(doc: &Doc, dpi: u32) -> Result<String> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
     let needs_image = |s: &Shape| {
         !s.hidden
             && !s.no_print
@@ -608,7 +607,9 @@ fn pdf_artwork(doc: &Doc, dpi: u32) -> Result<String> {
             tiny_skia::Transform::from_scale(scale, scale),
             &mut pix.as_mut(),
         );
-        s.raster = Some(std::sync::Arc::new(STANDARD.encode(pix.encode_png()?)));
+        s.raster = Some(std::sync::Arc::new(crate::picture::Picture::from_png(
+            &pix.encode_png()?,
+        )));
         s.paths = vec![area.rect()];
         s.appearance.opacity = 100;
     }
@@ -618,6 +619,33 @@ fn pdf_artwork(doc: &Doc, dpi: u32) -> Result<String> {
 pub fn print_svg(doc: &Doc) -> Result<String> {
     doc.validate()?;
     pdf_artwork(&crate::shadow::cast(&doc.with_art()), 300)
+}
+/// O desenho em pontos, com fundo transparente. É o que as camadas do Avançado usam.
+pub fn pixels(doc: &Doc, dpi: u32) -> Result<image::RgbaImage> {
+    let xml = artwork(&crate::shadow::cast(doc), true);
+    let tree = usvg::Tree::from_str(&xml, &usvg::Options::default())?;
+    let [w, h] = (doc.size).map(|x| (x * f64::from(dpi) / 25.4).round().max(1.) as u32);
+    ensure!(
+        u64::from(w) * u64::from(h) <= 120_000_000,
+        "Imagem muito grande"
+    );
+    let mut pix = tiny_skia::Pixmap::new(w, h).context("Dimensão inválida")?;
+    let scale = dpi as f32 / 96.;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pix.as_mut(),
+    );
+    let mut px = pix.take();
+    for p in px.as_chunks_mut::<4>().0 {
+        let a = u32::from(p[3]);
+        if a != 0 && a != 255 {
+            for c in &mut p[..3] {
+                *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+    image::RgbaImage::from_raw(w, h, px).context("Dimensão inválida")
 }
 /// Extensão dos projetos novos. O conteúdo é o mesmo JSON dos antigos.
 pub const PROJECT_EXT: &str = "cisnel";
@@ -639,8 +667,8 @@ pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
         "As marcas de registro não cabem na página."
     );
     let whole = match ext {
-        _ if is_project(ext) => std::borrow::Cow::Borrowed(doc),
-        "dxf" | "plt" | "hpgl" => std::borrow::Cow::Borrowed(doc),
+        _ if is_project(ext) => doc.settled(),
+        "dxf" | "plt" | "hpgl" => doc.settled(),
         _ => doc.with_art(),
     };
     let doc = &*whole;

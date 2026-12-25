@@ -322,20 +322,6 @@ impl Pixels {
     pub fn image(&self, area: Area) -> Option<image::RgbaImage> {
         image::RgbaImage::from_raw(area.w() as u32, area.h() as u32, self.to_rgba(area))
     }
-    pub fn scaled(&self, k: f64) -> Self {
-        let Some(e) = self.extent() else {
-            return Self::default();
-        };
-        super::fill::warp(self, e, |x, y| [x / k, y / k], {
-            let at = |v: i32| f64::from(v) * k;
-            Area::new(
-                at(e.x0).floor() as i32,
-                at(e.y0).floor() as i32,
-                at(e.x1).ceil() as i32,
-                at(e.y1).ceil() as i32,
-            )
-        })
-    }
 }
 /// Lista de imagens repetidas da recuperação: cada ladrilho vira um número.
 impl Tile {

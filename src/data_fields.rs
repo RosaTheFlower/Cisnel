@@ -10,8 +10,8 @@ use std::{
 pub(super) struct MergeCache {
     pub(super) placements: Placements,
     // Queue documents own their rasters. Keep only the most recent one alive during ZIP export.
-    loaded: std::collections::HashMap<PathBuf, Weak<String>>,
-    recent: Option<Arc<String>>,
+    loaded: std::collections::HashMap<PathBuf, Weak<crate::picture::Picture>>,
+    recent: Option<Arc<crate::picture::Picture>>,
     queue_bytes: Option<usize>,
 }
 
@@ -23,7 +23,7 @@ impl MergeCache {
         }
     }
 
-    fn load(&mut self, folder: &Path, file: &str) -> Result<Arc<String>> {
+    fn load(&mut self, folder: &Path, file: &str) -> Result<Arc<crate::picture::Picture>> {
         let relative = Path::new(file);
         ensure!(
             !file.contains(':')
@@ -102,7 +102,7 @@ impl Table {
         index: usize,
         field: &str,
         cache: &mut MergeCache,
-    ) -> Result<Option<Arc<String>>> {
+    ) -> Result<Option<Arc<crate::picture::Picture>>> {
         let column = self
             .headers
             .iter()
@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(s.appearance.opacity, 73);
         assert_eq!(s.layer, 3);
         assert!(s.image_field.is_none());
-        let png = STANDARD.decode(s.raster.as_ref().unwrap().as_str())?;
+        let png = STANDARD.decode(s.raster.as_ref().unwrap().code())?;
         let pixels = image::load_from_memory(&png)?.into_rgba8();
         assert_eq!(pixels.dimensions(), (3, 6));
         assert_eq!(pixels.get_pixel(1, 2).0, [1, 2, 3, 15]);

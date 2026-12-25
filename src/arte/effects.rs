@@ -416,6 +416,25 @@ fn lay(px: &mut [[f32; 4]], cover: impl Iterator<Item = f32>, c: [u8; 4], below:
         }
     }
 }
+/// Só as contas de cor, que valem ponto a ponto. É o que uma camada de ajuste usa.
+pub fn tint(buf: &mut Buf, list: &[Effect]) {
+    for e in list.iter().filter(|e| e.on && tones(e.kind)) {
+        adjust(buf, e);
+    }
+}
+pub fn tones(kind: Kind) -> bool {
+    matches!(kind, Light | Hue | Levels | Gray | Invert)
+}
+/// As contas de cor em uma imagem comum. Devolve a cor de cada ponto, de 0 a 1.
+pub fn tune(px: &[u8], area: Area, list: &[Effect]) -> Vec<[f32; 3]> {
+    let solid = |p: &[u8; 4]| [0, 1, 2, 3].map(|i| if i < 3 { f32::from(p[i]) / 255. } else { 1. });
+    let mut buf = Buf {
+        area,
+        px: px.as_chunks::<4>().0.iter().map(solid).collect(),
+    };
+    tint(&mut buf, list);
+    buf.px.into_iter().map(|p| [p[0], p[1], p[2]]).collect()
+}
 /// Desenha os efeitos ligados. `whole` é a área da pintura inteira, para o degradê.
 pub fn apply(buf: &mut Buf, list: &[Effect], fill: f32, whole: Area) {
     let live = || list.iter().filter(|e| e.on);

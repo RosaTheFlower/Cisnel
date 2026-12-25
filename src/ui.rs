@@ -399,15 +399,6 @@ impl App {
         self.embroidery_panel(ui);
         ui.check(&mut self.settings.layers_pinned, "Sempre à vista")
             .on_hover_text("Deixa as camadas ao lado do desenho, em janela larga.");
-        if let Some(art) = self.doc.art.clone() {
-            let label = format!("Imagem do Avançado • {} camada(s)", art.layers.len());
-            if bar(ui, &label, true)
-                .on_hover_text("Fica embaixo das peças. Clique para editar.")
-                .clicked()
-            {
-                self.open_studio();
-            }
-        }
         // Onde cada linha ficou, para soltar as peças arrastadas.
         let mut places: Vec<(egui::Rect, Spot)> = Vec::new();
         let mut layers = std::collections::BTreeMap::<u32, Vec<usize>>::new();

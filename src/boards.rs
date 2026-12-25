@@ -30,6 +30,10 @@ pub struct Sheet {
     pub bleed: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<Arc<Art>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_dpi: Option<u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_names: BTreeMap<String, String>,
 }
 impl Sheet {
     pub fn blank(size: Pt) -> Self {
@@ -43,6 +47,8 @@ impl Sheet {
             marks: false,
             bleed: None,
             art: None,
+            art_dpi: None,
+            group_names: BTreeMap::new(),
         }
     }
 }
@@ -86,6 +92,8 @@ struct Face<'a> {
     marks: bool,
     bleed: Option<f64>,
     art: &'a Option<Arc<Art>>,
+    art_dpi: Option<u32>,
+    group_names: &'a BTreeMap<String, String>,
 }
 impl PartialEq for Face<'_> {
     fn eq(&self, o: &Self) -> bool {
@@ -95,6 +103,7 @@ impl PartialEq for Face<'_> {
             && self.registration_settings == o.registration_settings
             && self.guides == o.guides
             && self.layer_names == o.layer_names
+            && self.group_names == o.group_names
             && same(self.art, o.art)
             && self.shapes == o.shapes
     }
@@ -129,6 +138,8 @@ impl Doc {
                 marks: s.marks,
                 bleed: s.bleed,
                 art: &s.art,
+                art_dpi: s.art_dpi,
+                group_names: &s.group_names,
             };
         }
         Face {
@@ -140,6 +151,8 @@ impl Doc {
             marks: self.marks,
             bleed: self.bleed,
             art: &self.art,
+            art_dpi: self.art_dpi,
+            group_names: &self.group_names,
         }
     }
     pub fn board_count(&self) -> usize {
@@ -197,6 +210,8 @@ impl Doc {
             marks: f.marks,
             bleed: f.bleed,
             art: f.art.clone(),
+            art_dpi: f.art_dpi,
+            group_names: f.group_names.clone(),
             boards: Boards::default(),
             material: self.material.clone(),
             pressure: self.pressure,
@@ -218,6 +233,8 @@ impl Doc {
         swap(&mut self.marks, &mut s.marks);
         swap(&mut self.bleed, &mut s.bleed);
         swap(&mut self.art, &mut s.art);
+        swap(&mut self.art_dpi, &mut s.art_dpi);
+        swap(&mut self.group_names, &mut s.group_names);
     }
     /// Põe a prancheta `i` no documento e guarda a que estava nele.
     pub fn use_board(&mut self, i: usize) {
@@ -277,6 +294,8 @@ impl Doc {
             marks: d.marks,
             bleed: d.bleed,
             art: d.art,
+            art_dpi: d.art_dpi,
+            group_names: d.group_names,
         }
     }
     pub fn copy_board(&mut self, i: usize) -> Result<usize> {

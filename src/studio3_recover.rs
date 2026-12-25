@@ -240,7 +240,7 @@ pub(super) struct Cuts(Vec<Cut>);
 struct Cut {
     id: String,
     outline: Vec<[i64; 2]>,
-    png: std::sync::Arc<String>,
+    png: std::sync::Arc<crate::picture::Picture>,
     area: Bounds,
 }
 
@@ -310,7 +310,10 @@ fn place_image(
     Some(print)
 }
 /// Recorta a imagem pelo contorno, em pixels, com borda suavizada.
-fn clip(image: &Picture, outline: &[Path]) -> Option<(std::sync::Arc<String>, Bounds)> {
+fn clip(
+    image: &Picture,
+    outline: &[Path],
+) -> Option<(std::sync::Arc<crate::picture::Picture>, Bounds)> {
     use resvg::tiny_skia::{FillRule, Mask, PathBuilder, Transform};
     let full = Bounds::between([0.; 2], image.size);
     let b = extent(outline)?;

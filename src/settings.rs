@@ -412,7 +412,7 @@ impl App {
             });
         }
         if let Some(path) = open {
-            self.run(|a| a.load_art(path, false));
+            self.run(|a| a.load_later(path, false));
         }
     }
     pub fn recent_menu(&mut self, ui: &mut egui::Ui) {
@@ -426,7 +426,7 @@ impl App {
                 .clicked()
             {
                 ui.close_menu();
-                self.run(|a| a.load_art(p, false));
+                self.run(|a| a.load_later(p, false));
                 break;
             }
         }

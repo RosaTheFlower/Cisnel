@@ -107,7 +107,7 @@ struct Brush {
 #[derive(Clone)]
 struct Target {
     index: usize,
-    raster: Arc<String>,
+    raster: Arc<crate::picture::Picture>,
     shape: Shape,
 }
 struct Picture {
@@ -130,7 +130,7 @@ enum Finish {
     Outline,
 }
 struct Done {
-    raster: Option<Arc<String>>,
+    raster: Option<Arc<crate::picture::Picture>>,
     outline: Option<Shape>,
 }
 struct Session {
@@ -462,7 +462,7 @@ impl Session {
                     );
                     None
                 };
-                let encode = || -> Result<Arc<String>> {
+                let encode = || -> Result<Arc<crate::picture::Picture>> {
                     let Some(fill) = fill else {
                         return images::encode_pixels(&output.cut[0]);
                     };

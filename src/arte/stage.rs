@@ -27,9 +27,9 @@ pub struct Stage {
 fn same_look(a: &Layer, b: &Layer) -> bool {
     let mask = |l: &Layer| l.mask.as_ref().map(|m| m.on);
     (
-        a.parent, a.group, a.hidden, a.clip, a.opacity, a.fill, a.blend, a.offset,
+        a.parent, a.group, a.hidden, a.clip, a.opacity, a.fill, a.blend, a.offset, a.adjust,
     ) == (
-        b.parent, b.group, b.hidden, b.clip, b.opacity, b.fill, b.blend, b.offset,
+        b.parent, b.group, b.hidden, b.clip, b.opacity, b.fill, b.blend, b.offset, b.adjust,
     ) && mask(a) == mask(b)
         && a.effects == b.effects
 }
@@ -85,6 +85,17 @@ pub fn changes(old: &Art, new: &Art) -> Option<Vec<Area>> {
             .collect::<Vec<_>>()
     };
     if common(old, new) != common(new, old) {
+        return None;
+    }
+    // Um ajuste vale para a folha toda.
+    let tuned = |l: &Layer, o: &Art| {
+        l.adjust
+            && o.get(l.id).is_none_or(|n| {
+                !same_look(l, n)
+                    || l.mask.as_ref().map(|m| &m.pixels) != n.mask.as_ref().map(|m| &m.pixels)
+            })
+    };
+    if old.layers.iter().any(|l| tuned(l, new)) || new.layers.iter().any(|l| tuned(l, old)) {
         return None;
     }
     let mut out = vec![];

@@ -514,6 +514,9 @@ impl eframe::App for App {
             if self.data_task.is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.message = "Aguarde a geração do lote ou cancele antes de fechar.".into();
+            } else if self.work.busy() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.message = "Aguarde o trabalho em andamento antes de fechar.".into();
             } else if self.fleet.busy() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.error = Some("Aguarde a resposta das plotters em atividade.".into());
@@ -524,6 +527,7 @@ impl eframe::App for App {
             }
         }
         motion::apply(ctx, self.settings.animated());
+        self.tick_work(ctx);
         self.render(ctx);
         self.autosave_preferences(ctx);
         self.tick_recovery(ctx);
@@ -555,6 +559,7 @@ impl App {
             self.jobs_log.push(line);
         }
         self.clip_requests(ctx);
+        self.sync_studio();
         if !self.background_open() && !self.finder.open {
             self.shortcuts(ctx);
         }
@@ -565,14 +570,12 @@ impl App {
                 if self.studio_drop(&path) {
                     continue;
                 }
-                if path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("studio3"))
-                {
-                    self.run(|a| a.load_art(path, false))
-                } else {
-                    self.run(|a| a.open(path))
-                }
+                // Projeto e STUDIO3 abrem à parte. O resto entra no desenho em curso.
+                let apart = path.extension().is_some_and(|e| {
+                    e.eq_ignore_ascii_case("studio3") || output::is_project(&e.to_string_lossy())
+                });
+                let merge = !apart && !self.pristine();
+                self.run(|a| a.load_later(path, merge))
             }
         }
         motion::screen(ctx, (self.desktop.home, self.workspace.library));

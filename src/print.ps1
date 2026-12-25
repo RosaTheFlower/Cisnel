@@ -7,6 +7,9 @@ $width = [single]::Parse($env:SR_WIDTH,$culture)*100/25.4
 $height = [single]::Parse($env:SR_HEIGHT,$culture)*100/25.4
 $doc = [Drawing.Printing.PrintDocument]::new()
 $dialog = $null
+# Dona invisivel: poe a janela de impressao na frente do Cisnel, que segue vivo.
+$owner = [Windows.Forms.Form]::new()
+$owner.TopMost = $true
 $img = $null
 
 # Aplica a escolha guardada. Impressora ou papel que nao existe mais e ignorado.
@@ -40,7 +43,7 @@ try {
         $dialog.AllowMargins = $false
         $dialog.AllowPrinter = $true
         if ($env:SR_CHECK -eq 'yes') { Write-Output 'ready'; return }
-        if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { return }
+        if ($dialog.ShowDialog($owner) -ne [Windows.Forms.DialogResult]::OK) { return }
         $page = $doc.DefaultPageSettings
         $answer = [ordered]@{
             printer = $page.PrinterSettings.PrinterName
@@ -68,7 +71,7 @@ try {
         $event.HasMorePages = $false
     })
     if ($env:SR_CHECK -eq 'yes') { Write-Output 'ready'; return }
-    if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) {return}
+    if ($dialog.ShowDialog($owner) -ne [Windows.Forms.DialogResult]::OK) {return}
     $bounds = $doc.DefaultPageSettings.Bounds
     if ($width -gt $bounds.Width+1 -or $height -gt $bounds.Height+1) {
         throw 'Papel menor que o projeto. Ajuste o tamanho e a orientacao da folha.'
@@ -77,6 +80,7 @@ try {
     Write-Output 'printed'
 } finally {
     if ($dialog) { $dialog.Dispose() }
+    $owner.Dispose()
     $doc.Dispose()
     if ($img) { $img.Dispose() }
 }

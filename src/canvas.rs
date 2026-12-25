@@ -690,14 +690,6 @@ pub(crate) struct View {
     k: f32,
 }
 impl View {
-    /// Vista sem giro, com `k` pontos de tela por milímetro.
-    pub(crate) fn flat(origin: Pos2, k: f32) -> Self {
-        Self {
-            turns: 0,
-            origin,
-            k,
-        }
-    }
     fn screen(&self, [x, y]: Pt) -> Pos2 {
         self.origin + turn(vec2(x as f32, y as f32), self.turns) * self.k
     }
@@ -1839,13 +1831,18 @@ impl App {
         self.pan = turn(off, turns) * fit * self.zoom;
         self.glide.fit = true;
     }
-    /// As peças da prancheta ativa, por cima da arte na aba Avançado.
-    pub(crate) fn pieces_over(&mut self, p: &egui::Painter, view: &View) {
-        self.images.sync(p.ctx(), &self.doc);
-        self.paint_pieces(p, view, self.doc.board());
+    fn sync_images(&mut self, ctx: &egui::Context) {
+        self.sync_mixes(ctx);
+        self.images.sync(ctx, &self.doc);
     }
     fn paint_pieces(&self, p: &egui::Painter, view: &View, index: usize) {
         for s in self.doc.board_shapes(index).iter().filter(|s| !s.hidden) {
+            if let Some(made) = self.mixed_view(s) {
+                if let Some(s) = made {
+                    paint_shape(p, view, &self.images, s, false);
+                }
+                continue;
+            }
             if let Some(shade) = s.shadow_view() {
                 paint_shape(p, view, &self.images, &shade, true);
             }
@@ -1862,11 +1859,19 @@ impl App {
         self.paint_art(p, view, index);
         self.paint_pieces(p, view, index);
     }
-    /// A arte da aba Avançado, embaixo das peças.
+    /// As camadas da prancheta aberta no Avançado.
     fn paint_art(&mut self, p: &egui::Painter, view: &View, index: usize) {
-        let Some(art) = self.doc.board_art(index).cloned() else {
-            return;
-        };
+        if let Some(art) = self.doc.board_art(index).cloned() {
+            self.paint_layers(p, view, index, &art);
+        }
+    }
+    fn paint_layers(
+        &mut self,
+        p: &egui::Painter,
+        view: &View,
+        index: usize,
+        art: &std::sync::Arc<crate::arte::Art>,
+    ) {
         let size = self.doc.board_size(index);
         let canvas = art.canvas(size);
         let unit: Pt = std::array::from_fn(|i| size[i] / f64::from(canvas[i]));
@@ -1883,14 +1888,14 @@ impl App {
             std::sync::Arc::as_ptr(&self.tab_token) as usize,
             self.doc.board_id(index),
         );
-        self.arte.stage.sync(p.ctx(), key, &art, size, seen);
+        self.arte.stage.sync(p.ctx(), key, art, size, seen);
         self.arte.stage.paint(p, key, |[x, y]| {
             view.screen([f64::from(x) * unit[0], f64::from(y) * unit[1]])
         });
     }
     /// Miniatura de uma prancheta dentro de `area`. Devolve onde a folha ficou.
     pub(crate) fn board_picture(&mut self, p: &egui::Painter, area: Rect, index: usize) -> Rect {
-        self.images.sync(p.ctx(), &self.doc);
+        self.sync_images(p.ctx());
         let [w, h] = self.doc.board_size(index);
         let k = (area.width() / w as f32).min(area.height() / h as f32);
         let page = Rect::from_center_size(area.center(), vec2(w as f32, h as f32) * k);
@@ -2086,7 +2091,7 @@ impl App {
         };
         view.grid(&p, rect, self, base);
         if self.panel != Panel::Cut {
-            self.images.sync(ui.ctx(), &self.doc);
+            self.sync_images(ui.ctx());
             for i in 0..self.doc.board_count() {
                 if i == self.doc.board() {
                     continue;
@@ -2103,7 +2108,6 @@ impl App {
                     self.paint_board(&p, &near, i);
                 }
             }
-            self.paint_art(&p, &view, self.doc.board());
         }
         crate::ui::marca(
             ui,
@@ -2336,13 +2340,26 @@ impl App {
             } else {
                 self.drop_effect_previews();
             }
+            let glow = self.afterglow();
+            if let Some(art) = &glow {
+                self.paint_layers(&p, &view, self.doc.board(), art);
+            }
             for (index, s) in self
                 .doc
                 .shapes
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| !s.hidden)
+                .filter(|(_, s)| !s.hidden && glow.is_none())
             {
+                if let Some(made) = self.mixed_view(s) {
+                    if let Some(data) = made.and_then(|m| m.raster.as_ref())
+                        && let Some(id) = self.images.texture(data)
+                        && let Some(m) = made
+                    {
+                        picture(&p, &view, m, id, Color32::WHITE);
+                    }
+                    continue;
+                }
                 if let Some(shade) = s.shadow_view() {
                     if let Some(data) = &shade.raster {
                         if let Some(id) = self.images.texture(data) {

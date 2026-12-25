@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Sombra viva: fica guardada na peça e só vira forma ao imprimir, exportar ou liberar.
 use super::*;
+use crate::picture::Picture;
 use geo::BooleanOps;
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, sync::Mutex};
@@ -57,23 +58,26 @@ impl Shadow {
 }
 
 /// Silhueta de uma imagem em uma cor só, com a transparência original.
-fn solid_shape(data: &str, [r, g, b]: Color) -> Result<Arc<String>> {
-    let mut img = images::decode(data)?;
-    for p in img.pixels_mut() {
-        *p = image::Rgba([r, g, b, p[3]]);
-    }
-    images::encode_pixels(&img)
+fn solid_shape(data: &Arc<Picture>, [r, g, b]: Color) -> Arc<Picture> {
+    let data = data.clone();
+    Arc::new(Picture::later(data.heavy(), move || {
+        let mut img = images::decode(&data).ok()?;
+        for p in img.pixels_mut() {
+            *p = image::Rgba([r, g, b, p[3]]);
+        }
+        Some(img)
+    }))
 }
 /// Silhueta branca para a tela, que a pinta na cor da sombra.
-pub fn stencil(data: &Arc<String>) -> Option<Arc<String>> {
-    static MADE: Mutex<Vec<(Arc<String>, Arc<String>)>> = Mutex::new(Vec::new());
+pub fn stencil(data: &Arc<Picture>) -> Option<Arc<Picture>> {
+    static MADE: Mutex<Vec<(Arc<Picture>, Arc<Picture>)>> = Mutex::new(Vec::new());
     let mut made = MADE.lock().ok()?;
     if let Some((_, white)) = made.iter().find(|(d, _)| Arc::ptr_eq(d, data)) {
         return Some(white.clone());
     }
     // Solta as imagens que só este cache ainda segura.
     made.retain(|(d, _)| Arc::strong_count(d) > 1);
-    let white = solid_shape(data, [255; 3]).ok()?;
+    let white = solid_shape(data, [255; 3]);
     made.push((data.clone(), white.clone()));
     Some(white)
 }
@@ -81,7 +85,7 @@ pub fn stencil(data: &Arc<String>) -> Option<Arc<String>> {
 impl Shape {
     fn shade(
         &self,
-        raster: impl FnOnce(&Arc<String>, Color) -> Option<Arc<String>>,
+        raster: impl FnOnce(&Arc<Picture>, Color) -> Option<Arc<Picture>>,
     ) -> Option<Self> {
         let shadow = self.appearance.shadow?;
         let mut out = self.clone();
@@ -118,7 +122,7 @@ impl Shape {
     }
     /// A sombra como peça comum, já com a cor na imagem.
     pub fn shadow_shape(&self) -> Option<Self> {
-        self.shade(|data, color| solid_shape(data, color).ok())
+        self.shade(|data, color| Some(solid_shape(data, color)))
     }
     /// A sombra para a tela. A imagem vem em branco, para receber a cor ao desenhar.
     pub fn shadow_view(&self) -> Option<Self> {

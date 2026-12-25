@@ -43,7 +43,7 @@ impl PrintSetup {
 }
 
 fn script(
-    doc: &Doc,
+    size: Pt,
     saved: Option<&PrintSetup>,
     mode: &str,
     png: Option<&std::path::Path>,
@@ -61,8 +61,8 @@ fn script(
         .env("SR_MODE", mode)
         .env("SR_PNG", png.map(|p| p.as_os_str()).unwrap_or_default())
         .env("SR_SETUP", saved.unwrap_or_default())
-        .env("SR_WIDTH", doc.size[0].to_string())
-        .env("SR_HEIGHT", doc.size[1].to_string())
+        .env("SR_WIDTH", size[0].to_string())
+        .env("SR_HEIGHT", size[1].to_string())
         .env("SR_CHECK", if check { "yes" } else { "no" })
         .output()?;
     ensure!(
@@ -78,29 +78,53 @@ pub fn print_page(doc: &Doc, dpi: u32, saved: Option<&PrintSetup>, check: bool) 
     let mut file = tempfile::Builder::new().suffix(".png").tempfile()?;
     file.write_all(&bytes)?;
     let path = file.into_temp_path();
-    let answer = script(doc, saved, "print", Some(&path), check)?;
+    let answer = script(doc.size, saved, "print", Some(&path), check)?;
     Ok(answer == if check { "ready" } else { "printed" })
 }
 
+const PRINTING: &str = "Imprimindo";
+const SETUP: &str = "Configurando a impressora";
 impl App {
     pub(crate) fn print_sheet(&mut self) -> Result<()> {
         if self.ask_board(board_map::Ask::Print) {
             return Ok(());
         }
-        let saved = self.settings.print_setup.as_ref();
-        let printed = print_page(&self.doc, self.dpi, saved, false)?;
-        self.message = if printed {
-            "Página enviada para impressão."
-        } else {
-            "Impressão cancelada."
+        if self.printing() {
+            return Ok(());
         }
-        .into();
-        Ok(())
+        let (doc, dpi) = (self.doc.clone(), self.dpi);
+        let saved = self.settings.print_setup.clone();
+        self.work(PRINTING, move || {
+            let printed = print_page(&doc, dpi, saved.as_ref(), false)?;
+            Ok(Box::new(move |a: &mut App| {
+                a.message = if printed {
+                    "Página enviada para impressão."
+                } else {
+                    "Impressão cancelada."
+                }
+                .into();
+                Ok(())
+            }))
+        })
+    }
+    /// Uma janela de impressão por vez.
+    fn printing(&mut self) -> bool {
+        let busy = [PRINTING, SETUP].iter().any(|l| self.work.doing(l));
+        if busy {
+            self.message = "A janela de impressão já está aberta.".into();
+        }
+        busy
     }
     pub(crate) fn print_setup(&mut self) -> Result<()> {
-        let saved = self.settings.print_setup.as_ref();
-        let answer = script(&self.doc, saved, "setup", None, false)?;
-        self.keep_print_setup(&answer)
+        if self.printing() {
+            return Ok(());
+        }
+        let size = self.doc.size;
+        let saved = self.settings.print_setup.clone();
+        self.work(SETUP, move || {
+            let answer = script(size, saved.as_ref(), "setup", None, false)?;
+            Ok(Box::new(move |a: &mut App| a.keep_print_setup(&answer)))
+        })
     }
     fn keep_print_setup(&mut self, answer: &str) -> Result<()> {
         let Some(setup) = PrintSetup::parse(answer)? else {
@@ -142,6 +166,9 @@ fn print_setup_is_kept_and_checked_against_the_page() -> Result<()> {
         [148., 210.]
     );
     #[cfg(windows)]
-    assert_eq!(script(&app.doc, Some(&kept), "setup", None, true)?, "ready");
+    assert_eq!(
+        script(app.doc.size, Some(&kept), "setup", None, true)?,
+        "ready"
+    );
     Ok(())
 }

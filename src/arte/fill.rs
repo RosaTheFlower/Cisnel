@@ -118,9 +118,19 @@ pub fn warp(
     if to.is_empty() || from.is_empty() {
         return Pixels::default();
     }
-    let from = from.grow(1);
     let old = src.to_rgba(from);
-    let old = old.as_chunks::<4>().0;
+    redraw(old.as_chunks::<4>().0, from, back, to)
+}
+/// O mesmo a partir de uma imagem comum, que ocupa a área `from`.
+pub fn redraw(
+    old: &[[u8; 4]],
+    from: Area,
+    back: impl Fn(f64, f64) -> [f64; 2] + Sync,
+    to: Area,
+) -> Pixels {
+    if to.is_empty() || from.is_empty() {
+        return Pixels::default();
+    }
     // Ao reduzir, cada ponto novo junta vários antigos.
     let mid = [f64::from(to.x0 + to.x1) / 2., f64::from(to.y0 + to.y1) / 2.];
     let a = back(mid[0], mid[1]);
@@ -234,7 +244,12 @@ mod tests {
             q = warp(&q, e, |x, y| [y, -x], Area::new(-e.y1, e.x0, -e.y0, e.x1));
         }
         assert_eq!(q, p);
-        let half = p.scaled(0.5);
+        let half = warp(
+            &p,
+            Area::new(10, 20, 40, 30),
+            |x, y| [x * 2., y * 2.],
+            Area::new(5, 10, 20, 15),
+        );
         assert_eq!(half.extent(), Some(Area::new(5, 10, 20, 15)));
         assert_eq!(half.get(10, 12), [50, 60, 70, 255]);
     }

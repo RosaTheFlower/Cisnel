@@ -241,7 +241,7 @@ impl App {
             let size = vec2(ui.available_width(), 30.);
             if push(ui, "Abrir o primeiro no Cisnel", true, size).clicked() {
                 self.converter.open = false;
-                self.run(|a| a.load_art(file, false));
+                self.run(|a| a.load_later(file, false));
             }
         }
     }

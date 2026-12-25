@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use base64::{Engine, engine::general_purpose::STANDARD};
 
 fn crop_raster(part: &mut Shape, frame: Bounds) -> Result<bool> {
     let b = part.bbox();
@@ -18,8 +17,7 @@ fn crop_raster(part: &mut Shape, frame: Bounds) -> Result<bool> {
     let [c, d] = [path[3][0] - x, path[3][1] - y];
     let det = a * d - b * c;
     ensure!(det.abs() > 1e-12, "Imagem sem área");
-    let data = STANDARD.decode(part.raster.as_ref().unwrap().as_bytes())?;
-    let src = image::load_from_memory_with_format(&data, image::ImageFormat::Png)?.into_rgba8();
+    let src = part.raster.as_ref().unwrap().image()?;
     let sx = src.width() as f64;
     let sy = src.height() as f64;
     // Inverse affine transform maps panel pixel centers into the original PNG.
@@ -43,16 +41,14 @@ fn crop_raster(part: &mut Shape, frame: Bounds) -> Result<bool> {
         let px = (u * sx - 0.5).clamp(0., sx - 1.) as f32;
         let py = (v * sy - 0.5).clamp(0., sy - 1.) as f32;
         let pixel =
-            image::imageops::interpolate_bilinear(&src, px, py).unwrap_or(image::Rgba([0; 4]));
+            image::imageops::interpolate_bilinear(&*src, px, py).unwrap_or(image::Rgba([0; 4]));
         visible |= pixel[3] > 0;
         pixel
     });
     if !visible {
         return Ok(false);
     }
-    let mut png = Cursor::new(vec![]);
-    out.write_to(&mut png, image::ImageFormat::Png)?;
-    part.raster = Some(std::sync::Arc::new(STANDARD.encode(png.into_inner())));
+    part.raster = Some(crate::images::encode_pixels(&out)?);
     part.paths = vec![area.rect()];
     Ok(true)
 }
@@ -739,15 +735,7 @@ fn raster_tiles_crop_and_rotate() -> Result<()> {
         },
     )?;
     assert_eq!(panel.shapes[0].bbox().min, [0., 0.]);
-    let decode = |s: &Shape| {
-        image::load_from_memory(
-            &STANDARD
-                .decode(s.raster.as_ref().unwrap().as_bytes())
-                .unwrap(),
-        )
-        .unwrap()
-        .into_rgba8()
-    };
+    let decode = |s: &Shape| crate::images::decode(s.raster.as_ref().unwrap()).unwrap();
     let crop = decode(&panel.shapes[0]);
     assert_eq!(crop.dimensions(), (2, 2));
     assert_eq!(crop.get_pixel(0, 1), input.get_pixel(2, 1));

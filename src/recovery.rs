@@ -29,7 +29,7 @@ struct Snapshot {
     drafts: Vec<Draft>,
     queue: Vec<plotter::Batch>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    images: Vec<Arc<String>>,
+    images: Vec<Arc<crate::picture::Picture>>,
     /// Ladrilhos das camadas, cada um uma vez só.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tiles: Vec<Arc<Tile>>,
@@ -90,7 +90,7 @@ impl Snapshot {
 
     fn map_images(
         &mut self,
-        mut map: impl FnMut(&Arc<String>) -> Result<Arc<String>>,
+        mut map: impl FnMut(&Arc<crate::picture::Picture>) -> Result<Arc<crate::picture::Picture>>,
     ) -> Result<()> {
         let has = |list: &[Shape]| list.iter().any(|s| s.raster.is_some());
         self.docs(
@@ -174,7 +174,10 @@ impl Snapshot {
         self.map_images(|data| {
             let id = ids.entry(Arc::as_ptr(data)).or_insert_with(|| {
                 images.push(data.clone());
-                Arc::new(format!("@{}", images.len() - 1))
+                Arc::new(crate::picture::Picture::from_code(format!(
+                    "@{}",
+                    images.len() - 1
+                )))
             });
             Ok(id.clone())
         })?;
@@ -477,7 +480,9 @@ fn shared_raster_saved_once() -> Result<()> {
         TEAL,
     );
     shape.action = Action::Print;
-    shape.raster = Some(Arc::new("AQID".repeat(262144)));
+    shape.raster = Some(Arc::new(crate::picture::Picture::from_code(
+        "AQID".repeat(262144),
+    )));
     app.doc.shapes.push(shape);
     for step in 0..10 {
         app.checkpoint();

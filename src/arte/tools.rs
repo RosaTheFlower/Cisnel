@@ -5,10 +5,10 @@ use super::pixels::{Area, Pixels};
 use super::select::{Mode, Selection};
 use super::stage::Stage;
 use super::view::{Gesture, Turn};
-use super::{Art, DPI, Layer, Mask, compose, fill};
+use super::{Art, DPI, Layer, Mask, compose, fill, objects};
 use crate::clip::{Edit, Outside};
 use crate::icons::Icon;
-use crate::model::{Action, Bounds, Doc, INK, Pt, Shape, bounds};
+use crate::model::{Doc, Pt, Shape};
 use crate::rails::{self, Grid};
 use crate::shell::command_bar::{command_icon, divider, row, strip};
 use crate::theme::{self, t};
@@ -125,7 +125,10 @@ pub(crate) struct Studio {
     pub(super) folded: std::collections::HashSet<u32>,
     pub(super) rename: Option<(u32, String)>,
     pub(super) drag: Option<u32>,
-    pub(super) vectors: bool,
+    /// Última aparência da aba, mostrada até as imagens das peças ficarem prontas.
+    glow: Option<(u32, Arc<Art>, Doc)>,
+    /// Contas de mistura das peças do Desenhar.
+    pub(super) mixes: Vec<super::mixing::Mix>,
     pub(super) papers: bool,
     pub(super) grow: f32,
     /// Em janela baixa, cor e camadas dividem o painel.
@@ -198,7 +201,8 @@ impl Default for Studio {
             folded: Default::default(),
             rename: None,
             drag: None,
-            vectors: true,
+            glow: None,
+            mixes: vec![],
             papers: false,
             grow: 4.,
             shown: 1,
@@ -256,8 +260,37 @@ impl App {
         if self.inline.is_some() {
             self.finish_inline(false);
         }
+        // Uma foto grande é aberta fora da tela, e a aba espera por ela.
+        let heavy = |s: &Shape| s.raster.as_ref().is_some_and(|r| r.heavy());
+        if self.doc.art.is_none() && self.doc.shapes.iter().any(heavy) {
+            const LABEL: &str = "Abrindo as camadas";
+            if self.work.doing(LABEL) {
+                return;
+            }
+            let (page, tab) = (self.doc.board_doc(self.doc.board()), self.tab_token.clone());
+            self.run(|a| {
+                a.work(LABEL, move || {
+                    let art = Arc::new(objects::lift(&page));
+                    Ok(Box::new(move |a: &mut App| {
+                        let now = a.doc.board_doc(a.doc.board());
+                        let same = Arc::ptr_eq(&tab, &a.tab_token) && now == page;
+                        a.show_studio(same.then_some(art));
+                        Ok(())
+                    }))
+                })
+            });
+            return;
+        }
+        self.show_studio(None);
+    }
+    fn show_studio(&mut self, art: Option<Arc<Art>>) {
         self.select_tool(crate::Tool::Select);
         self.close_studio();
+        let picked = self
+            .sel
+            .last()
+            .and_then(|&i| self.doc.shapes.get(i))
+            .cloned();
         self.sel.clear();
         self.gesture = None;
         self.desktop.home = false;
@@ -267,6 +300,21 @@ impl App {
             self.media.split = false;
         }
         self.arte.open = true;
+        self.arte.glow = None;
+        self.load_layers(art);
+        // Quem tinha uma peça escolhida continua nela.
+        if let Some(s) = picked
+            && let Some(art) = &mut self.doc.art
+        {
+            let art = Arc::make_mut(art);
+            let own = |l: &&Layer| {
+                l.object.as_ref().is_some_and(|o| o.contains(&s))
+                    || l.origin.shape().is_some_and(|o| o.raster == s.raster)
+            };
+            if let Some(id) = art.layers.iter().find(own).map(|l| l.id) {
+                art.active = id;
+            }
+        }
         self.arte.other = (self.zoom, self.pan);
         self.fit();
     }
@@ -276,8 +324,93 @@ impl App {
         }
         self.finish_turn(true);
         self.arte.gesture = None;
+        let last = self.doc.art.clone();
+        self.settle_layers();
+        self.arte.glow = last.map(|a| (self.doc.board_id(self.doc.board()), a, self.doc.clone()));
         (self.zoom, self.pan) = self.arte.other;
         self.glide.jump(self.pan, self.zoom);
+    }
+    /// Troca as peças da prancheta por camadas, sem que isso conte como alteração.
+    fn load_layers(&mut self, ready: Option<Arc<Art>>) {
+        if self.doc.art.is_some() && self.doc.shapes.is_empty() {
+            return;
+        }
+        let clean = self.doc == self.saved;
+        // Nos projetos da versão 0.7 havia arte e peças ao mesmo tempo.
+        if self.doc.art.is_some() {
+            self.doc = self.doc.settled().into_owned();
+        }
+        if self.doc.shapes.is_empty() {
+            return;
+        }
+        let art = ready.unwrap_or_else(|| Arc::new(objects::lift(&self.doc)));
+        self.doc.art = Some(art);
+        self.doc.shapes.clear();
+        if clean {
+            self.saved = self.doc.clone();
+        }
+    }
+    /// A volta: cada camada vira uma peça do Desenhar.
+    fn settle_layers(&mut self) {
+        let old = |d: &Doc| {
+            d.art.is_some()
+                || (d.boards.list.iter()).any(|b| b.sheet.as_ref().is_some_and(|s| s.art.is_some()))
+        };
+        if !old(&self.doc) {
+            return;
+        }
+        let clean = self.doc == self.saved;
+        if self.doc.art.is_some() {
+            let layer = self.layer;
+            let mut doc = self.doc.settled().into_owned();
+            // As imagens novas entram na camada de corte em uso.
+            for s in &mut doc.shapes {
+                if s.layer == 0 {
+                    s.layer = layer;
+                }
+            }
+            self.doc = doc;
+            self.sel.clear();
+        }
+        self.doc.settle_boards();
+        if clean {
+            self.saved = self.doc.clone();
+        }
+    }
+    /// Desfazer, abrir um projeto antigo ou trocar de prancheta pode deixar o documento no
+    /// jeito da outra aba. Aqui ele volta ao desta, uma vez por quadro.
+    pub(crate) fn sync_studio(&mut self) {
+        if self.arte.open {
+            self.load_layers(None);
+            if let Some(art) = &mut self.doc.art
+                && art
+                    .layers
+                    .iter()
+                    .any(|l| l.object.is_some() && l.pixels.is_empty())
+            {
+                Arc::make_mut(art).redraw_objects();
+            }
+        } else {
+            self.settle_layers();
+        }
+    }
+    /// Enquanto as imagens novas não chegam à tela, a aparência da aba continua ali.
+    pub(crate) fn afterglow(&mut self) -> Option<Arc<Art>> {
+        let (board, art, doc) = self.arte.glow.as_ref()?;
+        let wait = |s: &Shape| {
+            !s.hidden
+                && (s.mixes() && !self.arte.mixes.iter().any(|m| m.shown(s).is_some())
+                    || s.raster.as_ref().is_some_and(|r| self.images.is_loading(r)))
+        };
+        if *board == self.doc.board_id(self.doc.board())
+            && doc.shapes.len() == self.doc.shapes.len()
+            && self.doc.shapes.iter().any(wait)
+            && doc.shapes == self.doc.shapes
+        {
+            return Some(art.clone());
+        }
+        self.arte.glow = None;
+        None
     }
     /// Faz algo que mexe na vista do Desenhar e volta para cá.
     pub(crate) fn outside_studio(&mut self, f: impl FnOnce(&mut Self)) {
@@ -285,7 +418,7 @@ impl App {
         self.close_studio();
         f(self);
         if was {
-            self.enter_studio();
+            self.show_studio(None);
         }
     }
     // ---- Arte da prancheta ----
@@ -335,6 +468,15 @@ impl App {
             return Ok(l.id);
         }
         ensure!(!l.group, "Isto é um grupo. Escolha uma camada dentro dele");
+        ensure!(
+            !l.adjust,
+            "Isto é um ajuste. Pinte na máscara dele ou escolha outra camada"
+        );
+        ensure!(
+            l.object.is_none(),
+            "“{}” é uma peça do Desenhar. Escolha outra camada ou use “Transformar em pintura”",
+            l.name
+        );
         Ok(l.id)
     }
     /// Pontos em que as ferramentas mexem: a pintura ou a máscara da camada.
@@ -449,107 +591,82 @@ impl App {
         }
         false
     }
-    /// Cada imagem do Desenhar vira uma camada e sai de lá.
-    pub(super) fn bring_pictures(&mut self) -> Result<()> {
-        let pics: Vec<usize> = (self.doc.shapes.iter().enumerate())
-            .filter(|(_, s)| s.raster.is_some() && !s.hidden && !s.locked)
-            .map(|(i, _)| i)
-            .collect();
-        ensure!(!pics.is_empty(), "Não há imagens soltas no Desenhar");
-        let layers: Result<Vec<_>> = pics
-            .iter()
-            .map(|&i| {
-                let mut s = self.doc.shapes[i].clone();
-                s.no_print = false;
-                self.drawn_layer(vec![s])
-            })
-            .collect();
-        let layers = layers?;
-        self.checkpoint();
-        for i in pics.iter().rev() {
-            self.doc.shapes.remove(*i);
-        }
-        let n = layers.len();
-        for l in layers {
-            self.art_mut().insert(l);
-        }
-        self.message = format!("{n} imagem(ns) trazidas para as camadas");
-        Ok(())
+    /// Uma peça do Desenhar vira pontos, para pintar nela. Deixa de ser cortada.
+    pub(super) fn paint_object(&mut self) {
+        let ids = self.chosen_layers();
+        self.try_art(|a| {
+            let art = a.art_now();
+            let list: Vec<u32> = (ids.iter().flat_map(|&i| art.family(i)))
+                .filter(|&i| art.get(i).is_some_and(|l| l.object.is_some()))
+                .collect();
+            ensure!(!list.is_empty(), "Esta camada já é pintura");
+            ensure!(
+                !list.iter().any(|&i| art.is_locked(i)),
+                "A camada está travada"
+            );
+            a.edit_art(|x| {
+                for i in list {
+                    if let Some(l) = x.get_mut(i) {
+                        (l.object, l.link) = (None, 0);
+                    }
+                }
+            });
+            a.message = "A peça virou pintura".into();
+            Ok(())
+        });
     }
-    /// As peças desenhadas viram pontos em uma camada nova. Elas continuam no Desenhar.
-    pub(super) fn copy_pieces(&mut self) -> Result<()> {
-        let list: Vec<Shape> = self.doc.visible().cloned().collect();
-        ensure!(!list.is_empty(), "Não há peças no Desenhar");
-        let layer = self.drawn_layer(list)?;
-        self.add_layer(layer);
-        self.message =
-            "As peças continuam no Desenhar. Oculte-as para não imprimir em dobro.".into();
-        Ok(())
-    }
-    fn drawn_layer(&mut self, shapes: Vec<Shape>) -> Result<Layer> {
-        let art = self.art_now();
-        let name = if shapes.len() == 1 {
-            shapes[0].name.clone()
-        } else {
-            "Peças".into()
-        };
-        let area = bounds(&shapes).context("Peça sem tamanho")?;
-        let inside = Bounds::between([0.; 2], self.doc.size);
-        ensure!(
-            (0..2).all(|k| area.min[k] < inside.max[k] && area.max[k] > inside.min[k]),
-            "A peça “{name}” está fora da prancheta"
-        );
-        let page = Doc {
-            size: self.doc.size,
-            shapes,
-            ..Doc::default()
-        };
-        let png = output::encode(&page, "png", art.dpi)?;
-        let img = image::load_from_memory(&png)?.into_rgba8();
-        let mut l = Layer::new(0, name);
-        l.pixels = Pixels::from_image(&img, [0; 2]);
-        Ok(l)
-    }
-    /// A camada, ou o grupo, vira uma imagem comum no Desenhar.
-    pub(super) fn send_layer(&mut self) -> Result<()> {
+    /// Fecha a aba com a peça desta camada escolhida no Desenhar.
+    pub(super) fn show_object(&mut self) {
         let art = self.art_now();
         let id = art.active;
-        let canvas = art.canvas(self.doc.size);
+        self.close_studio();
+        // A mesma ordem dos dois lados: acha a peça pela posição.
         let mut one = (*art).clone();
-        for up in [id] {
-            if let Some(l) = one.get_mut(up) {
-                l.hidden = false;
-            }
-        }
-        let made = one.flatten(&[id], canvas).context("Camada vazia")?;
-        let l = one.get(made).context("Camada vazia")?;
-        let area = l.pixels.extent().context("A camada está vazia")?;
-        let img = l.pixels.image(area).context("A camada está vazia")?;
-        let mm = 25.4 / f64::from(art.dpi);
-        let [x0, y0, x1, y1] = [area.x0, area.y0, area.x1, area.y1].map(|v| f64::from(v) * mm);
-        let mut s = Shape::new(
-            &l.name,
-            vec![
-                Bounds {
-                    min: [x0, y0],
-                    max: [x1, y1],
-                }
-                .rect(),
-            ],
-            INK,
+        one.layers
+            .iter_mut()
+            .for_each(|l| l.locked = l.id != id && !l.group);
+        let page = Doc {
+            size: self.doc.size,
+            art: Some(Arc::new(one)),
+            ..Doc::default()
+        };
+        self.sel = (page
+            .settled()
+            .shapes
+            .iter()
+            .zip(&self.doc.shapes)
+            .enumerate())
+        .filter(|(_, (a, b))| !a.locked && !b.locked && !b.hidden)
+        .map(|(i, _)| i)
+        .collect();
+    }
+    /// Efeitos, máscara e mistura precisam de pintura.
+    pub(super) fn painted(&mut self, id: u32) -> Result<()> {
+        let art = self.art_now();
+        let l = art.get(id).context("Escolha uma camada")?;
+        ensure!(
+            l.object.is_none(),
+            "“{}” é uma peça do Desenhar. Use “Transformar em pintura” ou agrupe-a antes",
+            l.name
         );
-        s.action = Action::Print;
-        s.raster = Some(crate::images::encode_pixels(&img)?);
-        self.checkpoint();
-        self.art_mut().remove(id);
-        s.layer = self.layer;
-        self.doc.shapes.push(s);
-        self.message = "Camada levada para o Desenhar como imagem".into();
         Ok(())
+    }
+    /// Muda a resolução. As imagens que vieram de fora são refeitas a partir das originais.
+    pub(super) fn change_dpi(&mut self, dpi: u32) {
+        self.finish_turn(true);
+        self.checkpoint();
+        let mut page = self.doc.settled().into_owned();
+        page.art_dpi = Some(dpi);
+        let art = objects::lift(&page);
+        self.doc.art = Some(Arc::new(art));
+        self.doc.shapes.clear();
+        self.doc.art_dpi = Some(dpi);
+        self.arte.leave_board();
     }
     pub(super) fn add_mask(&mut self) {
         self.try_art(|a| {
             let art = a.art_now();
+            a.painted(art.active)?;
             let l = art.get(art.active).context("Escolha uma camada")?;
             ensure!(!art.is_locked(l.id), "A camada “{}” está travada", l.name);
             if l.mask.is_some() {
@@ -1006,8 +1123,7 @@ impl App {
             self.outside_studio(|a| a.go_board(i));
         }
         if let Some(d) = dpi.filter(|&d| d != art.dpi) {
-            self.edit_art(|a| a.resample(d));
-            self.arte.leave_board();
+            self.change_dpi(d);
         }
     }
     fn select_menu(&mut self, ui: &mut Ui) {
@@ -1103,8 +1219,12 @@ impl App {
             }
         }
         ui.separator();
-        if ui.button("Levar ao Desenhar como imagem").clicked() {
-            self.run(App::send_layer);
+        if ui.button("Transformar em pintura").clicked() {
+            self.paint_object();
+            ui.close_menu();
+        }
+        if ui.button("Ver no Desenhar").clicked() {
+            self.show_object();
             ui.close_menu();
         }
     }

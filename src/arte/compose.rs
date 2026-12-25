@@ -45,7 +45,7 @@ impl Buf {
     }
 }
 /// Os filhos de um grupo, cada um com as camadas presas a ele.
-fn rows(art: &Art, parent: u32) -> Vec<(&Layer, Vec<&Layer>)> {
+pub(super) fn rows(art: &Art, parent: u32) -> Vec<(&Layer, Vec<&Layer>)> {
     let mut out: Vec<(&Layer, Vec<&Layer>)> = vec![];
     for l in art.children(parent) {
         match out.last_mut() {
@@ -59,6 +59,10 @@ fn stack(art: &Art, parent: u32, out: &mut Buf) {
     for (l, clips) in rows(art, parent) {
         // Quem está preso some junto com a base.
         if l.hidden || l.opacity == 0 {
+            continue;
+        }
+        if l.adjust {
+            retouch(l, out);
             continue;
         }
         let through = l.group
@@ -101,20 +105,46 @@ fn content(art: &Art, l: &Layer, area: Area) -> Buf {
                 }
             });
     }
-    if let Some(m) = l.mask.as_ref().filter(|m| m.on) {
-        let mut cover = vec![0.; area.len()];
-        m.pixels
-            .rows(area.shift(l.offset.map(|v| -v)), |x, y, row| {
-                let i = area.index(x + l.offset[0], y + l.offset[1]);
-                for (d, p) in cover[i..].iter_mut().zip(row.as_chunks::<4>().0) {
-                    *d = f32::from(p[3]) / 255.;
-                }
-            });
-        for (p, k) in buf.px.iter_mut().zip(cover) {
+    if l.mask.as_ref().is_some_and(|m| m.on) {
+        for (p, k) in buf.px.iter_mut().zip(cover(l, area)) {
             *p = p.map(|v| v * k);
         }
     }
     buf
+}
+/// Quanto da camada aparece em cada ponto, segundo a máscara dela.
+pub(super) fn cover(l: &Layer, area: Area) -> Vec<f32> {
+    let Some(m) = l.mask.as_ref().filter(|m| m.on) else {
+        return vec![1.; area.len()];
+    };
+    let mut cover = vec![0.; area.len()];
+    m.pixels
+        .rows(area.shift(l.offset.map(|v| -v)), |x, y, row| {
+            let i = area.index(x + l.offset[0], y + l.offset[1]);
+            for (d, p) in cover[i..].iter_mut().zip(row.as_chunks::<4>().0) {
+                *d = f32::from(p[3]) / 255.;
+            }
+        });
+    cover
+}
+/// Camada de ajuste: muda a cor do que já está pronto embaixo dela.
+fn retouch(l: &Layer, buf: &mut Buf) {
+    let mut new = Buf {
+        area: buf.area,
+        px: buf.px.clone(),
+    };
+    effects::tint(&mut new, &l.effects);
+    if l.blend != Blend::Normal {
+        let mut both = buf.px.clone();
+        blend::over(l.blend, &mut both, &new.px, 1., true);
+        new.px = both;
+    }
+    let k = f32::from(l.opacity) / 100.;
+    for ((p, n), m) in buf.px.iter_mut().zip(new.px).zip(cover(l, new.area)) {
+        for i in 0..3 {
+            p[i] += (n[i] - p[i]) * k * m;
+        }
+    }
 }
 /// Uma camada com máscara, camadas presas e efeitos, sem a opacidade dela.
 fn node(art: &Art, l: &Layer, clips: &[&Layer], area: Area) -> Option<Buf> {
@@ -126,6 +156,10 @@ fn node(art: &Art, l: &Layer, clips: &[&Layer], area: Area) -> Option<Buf> {
     let big = area.grow(effects::margin(&l.effects));
     let mut buf = content(art, l, big);
     for c in clips.iter().filter(|c| !c.hidden) {
+        if c.adjust {
+            retouch(c, &mut buf);
+            continue;
+        }
         if let Some(top) = node(art, c, &[], big) {
             blend::over(
                 c.blend,

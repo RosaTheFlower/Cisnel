@@ -584,6 +584,11 @@ impl App {
                             divider(ui);
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            if let Some(doing) = self.work.notice() {
+                                ui.add(egui::Spinner::new().size(14.).color(t(ui).primaria));
+                                ui.label(RichText::new(doing).size(12.).color(t(ui).ativo));
+                                divider(ui);
+                            }
                             let text = RichText::new(&self.message).size(12.);
                             let back = ui.painter().add(egui::Shape::Noop);
                             let res = ui

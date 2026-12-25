@@ -833,7 +833,7 @@ impl App {
             None => {}
         }
         if let Some(file) = chosen {
-            self.run(|a| a.load_art(file, insert))
+            self.run(|a| a.load_later(file, insert))
         }
     }
 }
@@ -1446,7 +1446,6 @@ fn validate_library_name(name: &str) -> Result<()> {
     Ok(())
 }
 pub(super) fn thumbnail(ctx: &egui::Context, path: &std::path::Path) -> Result<TextureHandle> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
     ensure!(path.metadata()?.len() < 48_000_000, "Arquivo grande");
     let ext = path
         .extension()
@@ -1457,7 +1456,7 @@ pub(super) fn thumbnail(ctx: &egui::Context, path: &std::path::Path) -> Result<T
     let pixels = match ext.as_str() {
         "studio3" => {
             let s = images::studio_preview(&data, 100.)?;
-            image::load_from_memory(&STANDARD.decode(s.raster.unwrap().as_bytes())?)?
+            images::decode(s.raster.as_ref().unwrap())?.into()
         }
         ext if output::is_project(ext) => {
             let d: Doc = serde_json::from_slice(&data)?;

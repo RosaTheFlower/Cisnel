@@ -34,6 +34,7 @@ mod model;
 mod motion;
 mod object_ops;
 mod output;
+mod picture;
 mod plotter;
 mod portable_check;
 mod printing;
@@ -60,6 +61,7 @@ mod ui;
 mod vision;
 mod warp;
 mod window_icon;
+mod work;
 mod workspace;
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Vec2};
@@ -131,7 +133,67 @@ enum Gesture {
     /// Ponto anterior ao arrastar a sombra viva.
     Shadow(Pt),
 }
+/// O que havia em um arquivo aberto.
+enum Content {
+    Project(Box<Doc>),
+    /// STUDIO3 com o projeto auxiliar ao lado.
+    Companion(Box<Doc>),
+    Art(Box<Art>),
+}
+struct Art {
+    items: Vec<Shape>,
+    names: std::collections::BTreeMap<u32, String>,
+    page: Option<Pt>,
+    report: import::studio3::Report,
+}
+impl Content {
+    fn read(
+        path: &std::path::Path,
+        fonts: &resvg::usvg::Options,
+        width: f64,
+        color: Color,
+    ) -> Result<Self> {
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        if output::is_project(&ext) {
+            let doc: Doc = serde_json::from_slice(&fs::read(path)?)?;
+            doc.validate()?;
+            return Ok(Self::Project(Box::new(doc)));
+        }
+        let mut art = Art {
+            items: Vec::new(),
+            names: Default::default(),
+            page: None,
+            report: Default::default(),
+        };
+        if embroidery::supported(&ext) {
+            art.items = embroidery::load(path)?;
+        } else if ext == "studio3" {
+            ensure!(fs::metadata(path)?.len() < 256_000_000, "Limite de 256 MB");
+            let data = fs::read(path)?;
+            if let Some(doc) = import::load_companion(path, &data) {
+                return Ok(Self::Companion(Box::new(doc)));
+            }
+            art.page = import::studio_page(&data);
+            match import::studio3::studio_read(&data, &mut art.names) {
+                Ok((items, found)) => (art.items, art.report) = (items, found),
+                Err(_) => {
+                    let width = art.page.map_or(width, |p| p[0]) * 0.65;
+                    art.items = vec![images::studio_preview(&data, width)?];
+                }
+            }
+        } else {
+            (art.items, art.names) =
+                import::import_with_layers(path, fonts, 0., width * 0.65, color)?;
+        }
+        Ok(Self::Art(Box::new(art)))
+    }
+}
 struct App {
+    work: work::Work,
     /// Vista mostrada, que alcança `zoom` e `pan` aos poucos.
     glide: canvas::Glide,
     finder: finder::Finder,
@@ -219,9 +281,36 @@ struct App {
     /// Laços e ganchos na tela, com a assinatura do que os gerou.
     smart: (u64, Arc<(Vec<Path>, usize)>),
 }
+/// Grava o desenho, ou só as peças de `sel`. Devolve o aviso de pronto.
+fn export(
+    doc: &Doc,
+    sel: Option<&[usize]>,
+    ext: &str,
+    dpi: u32,
+    path: &std::path::Path,
+) -> Result<String> {
+    let bytes = match sel {
+        Some(sel) => output::encode_selection(doc, sel, ext, dpi)?,
+        None => output::encode(doc, ext, dpi)?,
+    };
+    write_atomic(path, &bytes)?;
+    if sel.is_some() {
+        return Ok(format!("Seleção salva em {}", path.display()));
+    }
+    if ext == "studio3" {
+        let aux = import::save_companion(path, &bytes, doc)
+            .context("STUDIO3 salvo, falha ao gravar projeto auxiliar")?;
+        return Ok(format!(
+            "Arquivo STUDIO3 e projeto auxiliar salvos em {}",
+            aux.display()
+        ));
+    }
+    Ok(format!("Salvo em {}", path.display()))
+}
 impl Default for App {
     fn default() -> Self {
         Self {
+            work: Default::default(),
             settings: settings::Settings::outline_defaults(),
             pen: Default::default(),
             text_style: Default::default(),
@@ -527,7 +616,18 @@ impl App {
                 .show()
                 == rfd::MessageDialogResult::Yes
     }
+    /// Abre agora, esperando a leitura.
     fn open(&mut self, path: PathBuf) -> Result<()> {
+        let content = self.reader(&path)()?;
+        self.take_file(path, content)
+    }
+    /// Leitura do arquivo, sem tocar no programa: pode correr fora da tela.
+    fn reader(&self, path: &std::path::Path) -> impl FnOnce() -> Result<Content> + Send + 'static {
+        let (path, fonts) = (path.to_owned(), self.fonts.clone());
+        let (width, color) = (self.doc.size[0], self.color);
+        move || Content::read(&path, &fonts, width, color)
+    }
+    fn take_file(&mut self, path: PathBuf, content: Content) -> Result<()> {
         // Só a arte que ocupa uma aba nova dá nome a ela.
         let names_tab = self.pristine() && self.redo.is_empty();
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string());
@@ -538,38 +638,29 @@ impl App {
             .unwrap_or_default()
             .to_string_lossy()
             .to_lowercase();
-        if output::is_project(&ext) {
-            let doc: Doc = serde_json::from_slice(&fs::read(&path)?)?;
-            doc.validate()?;
+        if let Content::Project(doc) = content {
             if let Some(index) = self.other_file(&path) {
                 self.activate(index)
             } else if self.file.as_ref().and_then(|p| p.canonicalize().ok())
                 != Some(path.canonicalize()?)
             {
                 if self.pristine() {
-                    self.reset(doc, Some(path.clone()))
+                    self.reset(*doc, Some(path.clone()))
                 } else {
-                    self.new_tab(doc, Some(path.clone()))
+                    self.new_tab(*doc, Some(path.clone()))
                 }
                 self.message = "Projeto aberto".into();
             }
         } else {
-            let mut page = None;
-            let mut names = std::collections::BTreeMap::new();
-            let mut report = import::studio3::Report::default();
-            let mut items = if embroidery::supported(&ext) {
-                embroidery::load(&path)?
-            } else if ext == "studio3" {
-                ensure!(fs::metadata(&path)?.len() < 256_000_000, "Limite de 256 MB");
-                let data = fs::read(&path)?;
-                if let Some(doc) = import::load_companion(&path, &data) {
+            let (mut items, names, page, report) = match content {
+                Content::Project(doc) | Content::Companion(doc) => {
                     if self.pristine() {
                         self.checkpoint();
-                        self.doc = doc;
+                        self.doc = *doc;
                         self.sel.clear();
                         self.fit();
                     } else {
-                        self.merge_document(doc)?;
+                        self.merge_document(*doc)?;
                     }
                     self.message = "STUDIO3 restaurado com projeto auxiliar".into();
                     if names_tab {
@@ -578,30 +669,9 @@ impl App {
                     self.remember_file(&path);
                     return Ok(());
                 }
-                if self.pristine() {
-                    page = import::studio_page(&data)
-                }
-                match import::studio3::studio_read(&data, &mut names) {
-                    Ok((items, found)) => {
-                        report = found;
-                        items
-                    }
-                    Err(_) => vec![images::studio_preview(
-                        &data,
-                        page.unwrap_or(self.doc.size)[0] * 0.65,
-                    )?],
-                }
-            } else {
-                let (art, layers) = import::import_with_layers(
-                    &path,
-                    &self.fonts,
-                    0.,
-                    self.doc.size[0] * 0.65,
-                    self.color,
-                )?;
-                names = layers;
-                art
+                Content::Art(art) => (art.items, art.names, art.page, art.report),
             };
+            let page = page.filter(|_| self.pristine());
             let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
             for item in &mut items {
                 if item.group > 0 {
@@ -668,22 +738,19 @@ impl App {
             .add_filter("Projetos e arte", import::ART)
             .pick_file()
         {
-            self.load_art(path, merge)?
+            self.load_later(path, merge)?
         }
         Ok(())
     }
     fn merge_document(&mut self, doc: Doc) -> Result<()> {
         doc.validate()?;
         // A prancheta ativa entra nesta página. As outras, e a que tem camadas, vêm inteiras.
-        let whole = |i: usize| i != doc.board() || doc.board_art(i).is_some();
+        let whole = |i: usize| i != doc.board();
         let rest: Vec<_> = (0..doc.board_count())
             .filter(|&i| whole(i))
             .map(|i| (doc.board_sheet(i), doc.board_name(i)))
             .collect();
-        let mut doc = doc;
-        if doc.art.is_some() {
-            doc.shapes.clear();
-        }
+        let doc = doc.settled().into_owned();
         let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
         let mut items = doc.shapes;
         for s in &mut items {
@@ -713,15 +780,34 @@ impl App {
         self.desktop.home = false;
         Ok(())
     }
+    #[cfg(test)]
     fn load_art(&mut self, path: PathBuf, merge: bool) -> Result<()> {
-        let project = path
-            .extension()
-            .is_some_and(|e| output::is_project(&e.to_string_lossy()));
-        if project && merge {
-            let doc: Doc = serde_json::from_slice(&fs::read(&path)?)?;
-            doc.validate()?;
-            return self.merge_document(doc);
+        let content = self.reader(&path)()?;
+        self.take_art(path, merge, content)
+    }
+    /// Abre sem parar a janela.
+    fn load_later(&mut self, path: PathBuf, merge: bool) -> Result<()> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let label = format!("Abrindo {name}");
+        if self.work.doing(&label) {
+            return Ok(());
         }
+        let (read, tab) = (self.reader(&path), self.tab_token.clone());
+        self.work(&label, move || {
+            let content = read()?;
+            Ok(Box::new(move |a: &mut App| {
+                // Quem mudou de aba nesse meio tempo recebe a arte em uma aba só dela.
+                let merge = merge && Arc::ptr_eq(&tab, &a.tab_token);
+                a.take_art(path, merge, content)
+            }))
+        })
+    }
+    fn take_art(&mut self, path: PathBuf, merge: bool, content: Content) -> Result<()> {
+        let project = matches!(content, Content::Project(_));
+        let content = match content {
+            Content::Project(doc) if merge => return self.merge_document(*doc),
+            other => other,
+        };
         let create = !project
             && !merge
             && (self.file.is_some()
@@ -733,7 +819,7 @@ impl App {
         if create {
             self.new_tab(Doc::default(), None);
         }
-        let result = self.open(path);
+        let result = self.take_file(path, content);
         if create && result.is_err() {
             self.close_tab();
             self.activate(previous);
@@ -771,11 +857,14 @@ impl App {
             self.file.clone()
         };
         match file {
+            // Projeto e ZIP são gravados na hora. O resto pode levar segundos.
+            Some(path) if !project && ext != "zip" => self.export_later(path, ext, only_selected),
             Some(path) => self.export_to(path, ext, only_selected),
             None => Ok(()),
         }
     }
-    fn export_to(&mut self, mut path: PathBuf, ext: &str, only_selected: bool) -> Result<()> {
+    /// Confere o nome escolhido e completa a extensão.
+    fn export_path(&self, mut path: PathBuf, ext: &str) -> Result<PathBuf> {
         let project = output::is_project(ext);
         if path.extension().is_none() {
             path.set_extension(ext);
@@ -789,27 +878,32 @@ impl App {
             self.other_file(&path).is_none(),
             "Este projeto está aberto em outra aba"
         );
-        let bytes = if only_selected {
-            output::encode_selection(&self.doc, &self.sel, ext, self.dpi)?
-        } else if ext == "zip" {
-            self.layout.archive(&self.doc, self.tile, self.overlap)?
-        } else {
-            output::encode(&self.doc, ext, self.dpi)?
-        };
-        write_atomic(&path, &bytes)?;
-        if only_selected {
-            self.message = format!("Seleção salva em {}", path.display());
-        } else if ext == "studio3" {
-            let aux = import::save_companion(&path, &bytes, &self.doc)
-                .context("STUDIO3 salvo, falha ao gravar projeto auxiliar")?;
-            self.message = format!(
-                "Arquivo STUDIO3 e projeto auxiliar salvos em {}",
-                aux.display()
-            );
-        } else {
+        Ok(path)
+    }
+    /// Exporta sem parar a janela.
+    fn export_later(&mut self, path: PathBuf, ext: &str, only_selected: bool) -> Result<()> {
+        let path = self.export_path(path, ext)?;
+        let (doc, dpi, ext) = (self.doc.clone(), self.dpi, ext.to_owned());
+        let sel = only_selected.then(|| self.sel.clone());
+        self.work(&format!("Exportando {}", ext.to_uppercase()), move || {
+            let message = export(&doc, sel.as_deref(), &ext, dpi, &path)?;
+            Ok(Box::new(move |a: &mut App| {
+                a.message = message;
+                Ok(())
+            }))
+        })
+    }
+    fn export_to(&mut self, path: PathBuf, ext: &str, only_selected: bool) -> Result<()> {
+        let path = self.export_path(path, ext)?;
+        if ext == "zip" && !only_selected {
+            let bytes = self.layout.archive(&self.doc, self.tile, self.overlap)?;
+            write_atomic(&path, &bytes)?;
             self.message = format!("Salvo em {}", path.display());
+            return Ok(());
         }
-        if project && !only_selected {
+        let sel = only_selected.then_some(&self.sel[..]);
+        self.message = export(&self.doc, sel, ext, self.dpi, &path)?;
+        if output::is_project(ext) && !only_selected {
             self.remember_file(&path);
             self.file = Some(path);
             self.saved = self.doc.clone()

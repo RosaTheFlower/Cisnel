@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::picture::Picture;
 use crate::ui::{heading, note, primary};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use egui::{TextureHandle, Ui};
 use std::{io::Cursor, sync::Arc};
 
 #[derive(Default)]
 pub struct Images {
-    textures: Vec<(Arc<String>, TextureHandle)>,
+    textures: Vec<(Arc<Picture>, TextureHandle)>,
+    /// Imagens grandes que ainda estão sendo abertas, fora da tela.
+    loading: Vec<(Arc<Picture>, std::thread::JoinHandle<egui::ColorImage>)>,
+    /// Resultados de misturas, que não são peças do projeto.
+    pub extra: Vec<Arc<Picture>>,
     pub calibration: Option<(usize, Vec<Pt>)>,
     crop_margins: [f64; 4],
     stipple: Stipple,
@@ -30,18 +34,16 @@ pub struct Images {
     pub camera_name: String,
 }
 pub fn bitmap(data: &[u8], width: f64, name: &str) -> Result<Shape> {
-    let img = image::load_from_memory(data)?;
-    ensure!(img.width() > 0 && img.height() > 0, "Imagem vazia");
+    let picture = Picture::read(data)?;
+    let img = picture.image()?;
     let ratio = img.height() as f64 / img.width() as f64;
-    let mut png = Cursor::new(Vec::new());
-    img.write_to(&mut png, image::ImageFormat::Png)?;
     let frame = Bounds {
         min: [10., 10.],
         max: [10. + width, 10. + width * ratio],
     };
     let mut shape = Shape::new(name, vec![frame.rect()], INK);
     shape.action = Action::Print;
-    shape.raster = Some(Arc::new(STANDARD.encode(png.into_inner())));
+    shape.raster = Some(Arc::new(picture));
     Ok(shape)
 }
 pub fn studio_preview(data: &[u8], width: f64) -> Result<Shape> {
@@ -63,11 +65,22 @@ pub fn studio_preview(data: &[u8], width: f64) -> Result<Shape> {
     ensure!(bytes.starts_with(b"\x89PNG"), "Arquivo sem prévia PNG");
     bitmap(bytes, width, "Prévia STUDIO3")
 }
-pub(crate) fn decode(data: &str) -> Result<image::RgbaImage> {
-    Ok(
-        image::load_from_memory_with_format(&STANDARD.decode(data)?, image::ImageFormat::Png)?
-            .into_rgba8(),
-    )
+pub(crate) fn decode(data: &Picture) -> Result<image::RgbaImage> {
+    Ok(Arc::unwrap_or_clone(data.image()?))
+}
+/// A imagem no tamanho que a placa de vídeo aceita. Se não abrir, um ponto vazio.
+fn to_screen(data: &Picture, max: u32) -> egui::ColorImage {
+    let Ok(img) = data.image() else {
+        return egui::ColorImage::new([1, 1], egui::Color32::TRANSPARENT);
+    };
+    let side = |img: &image::RgbaImage| [img.width() as usize, img.height() as usize];
+    let most = img.width().max(img.height());
+    if most > max {
+        let fit = |v: u32| (u64::from(v) * u64::from(max) / u64::from(most)).max(1) as u32;
+        let img = image::imageops::thumbnail(&*img, fit(img.width()), fit(img.height()));
+        return egui::ColorImage::from_rgba_unmultiplied(side(&img), img.as_raw());
+    }
+    egui::ColorImage::from_rgba_unmultiplied(side(&img), img.as_raw())
 }
 impl Images {
     pub fn sync(&mut self, ctx: &egui::Context, doc: &Doc) {
@@ -81,31 +94,42 @@ impl Images {
             .filter_map(|s| crate::shadow::stencil(s.raster.as_ref()?))
             .collect();
         let used = || seen().filter_map(|s| s.raster.as_ref()).chain(&shades);
+        let extra = self.extra.clone();
+        let used = || used().chain(&extra);
         self.textures
             .retain(|(data, _)| used().any(|r| Arc::ptr_eq(r, data)));
+        let load = |color| ctx.load_texture("imagem", color, egui::TextureOptions::LINEAR);
+        for i in (0..self.loading.len()).rev() {
+            if self.loading[i].1.is_finished() {
+                let (data, worker) = self.loading.swap_remove(i);
+                let color = worker.join().unwrap_or_default();
+                self.textures.push((data, load(color)));
+            }
+        }
+        let max = ctx.input(|i| i.max_texture_side).min(4096) as u32;
         for data in used() {
-            if self.texture(data).is_some() {
+            if self.texture(data).is_some() || self.is_loading(data) {
                 continue;
             }
-            if let Ok(img) = decode(data) {
-                let max = ctx.input(|i| i.max_texture_side).min(4096) as u32;
-                let img = if img.width().max(img.height()) > max {
-                    image::imageops::thumbnail(&img, max.min(img.width()), max.min(img.height()))
-                } else {
-                    img
-                };
-                let color = egui::ColorImage::from_rgba_unmultiplied(
-                    [img.width() as usize, img.height() as usize],
-                    img.as_raw(),
-                );
-                self.textures.push((
-                    data.clone(),
-                    ctx.load_texture("imagem", color, egui::TextureOptions::LINEAR),
-                ));
+            if !data.heavy() {
+                self.textures
+                    .push((data.clone(), load(to_screen(data, max))));
+            } else if self.loading.len() < 3 {
+                let (big, ctx) = (data.clone(), ctx.clone());
+                let worker = std::thread::spawn(move || {
+                    let color = to_screen(&big, max);
+                    ctx.request_repaint();
+                    big.settle();
+                    color
+                });
+                self.loading.push((data.clone(), worker));
             }
         }
     }
-    pub fn texture(&self, data: &Arc<String>) -> Option<egui::TextureId> {
+    pub fn is_loading(&self, data: &Arc<Picture>) -> bool {
+        self.loading.iter().any(|(key, _)| Arc::ptr_eq(key, data))
+    }
+    pub fn texture(&self, data: &Arc<Picture>) -> Option<egui::TextureId> {
         self.textures
             .iter()
             .find(|(key, _)| Arc::ptr_eq(key, data))
@@ -114,21 +138,18 @@ impl Images {
 }
 /// Troca os pixels de uma peça e conserva camada, vínculo e aparência.
 pub(crate) fn raster_shape(base: &Shape, img: &image::RgbaImage, frame: Bounds) -> Result<Shape> {
-    let mut png = Cursor::new(Vec::new());
-    img.write_to(&mut png, image::ImageFormat::Png)?;
     let mut s = base.clone();
     s.paths = vec![frame.rect()];
     s.curves.clear();
     s.text = None;
     s.angle = 0.;
     s.action = Action::Print;
-    s.raster = Some(Arc::new(STANDARD.encode(png.into_inner())));
+    s.raster = Some(encode_pixels(img)?);
     Ok(s)
 }
-pub(crate) fn encode_pixels(img: &image::RgbaImage) -> Result<Arc<String>> {
-    let mut png = Cursor::new(Vec::new());
-    img.write_to(&mut png, image::ImageFormat::Png)?;
-    Ok(Arc::new(STANDARD.encode(png.into_inner())))
+pub(crate) fn encode_pixels(img: &image::RgbaImage) -> Result<Arc<Picture>> {
+    ensure!(img.width() > 0 && img.height() > 0, "Imagem vazia");
+    Ok(Arc::new(Picture::from_pixels(img.clone())))
 }
 fn locate(rect: &Path, [u, v]: Pt) -> Pt {
     std::array::from_fn(|i| {
@@ -821,10 +842,8 @@ impl Images {
             }
         }
         let encode = |img: image::RgbaImage| -> Result<Shape> {
-            let mut png = Cursor::new(Vec::new());
-            img.write_to(&mut png, image::ImageFormat::Png)?;
             let mut shape = source.clone();
-            shape.raster = Some(Arc::new(STANDARD.encode(png.into_inner())));
+            shape.raster = Some(encode_pixels(&img)?);
             Ok(shape)
         };
         let mut detached = encode(piece)?;
@@ -1170,10 +1189,8 @@ impl App {
         let cropped =
             image::imageops::crop_imm(&img, left, top, w - left - right, h - top - bottom)
                 .to_image();
-        let mut png = Cursor::new(Vec::new());
-        cropped.write_to(&mut png, image::ImageFormat::Png)?;
         let mut shape = source.clone();
-        shape.raster = Some(Arc::new(STANDARD.encode(png.into_inner())));
+        shape.raster = Some(encode_pixels(&cropped)?);
         shape.curves.clear();
         shape.paths = vec![
             Bounds {
@@ -1222,7 +1239,7 @@ fn rotated_crop_and_undo() -> Result<()> {
 }
 
 impl Images {
-    fn eyedropper(&mut self, ui: &mut Ui, data: &Arc<String>) -> Result<()> {
+    fn eyedropper(&mut self, ui: &mut Ui, data: &Arc<Picture>) -> Result<()> {
         let Some((_, texture)) = self.textures.iter().find(|(key, _)| Arc::ptr_eq(key, data))
         else {
             return Ok(());

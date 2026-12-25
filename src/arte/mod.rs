@@ -10,6 +10,8 @@ mod color;
 pub mod compose;
 pub mod effects;
 pub mod fill;
+pub mod mixing;
+pub mod objects;
 pub mod pixels;
 #[cfg(test)]
 mod provas;
@@ -18,16 +20,13 @@ pub mod stage;
 mod tools;
 mod view;
 
-use crate::model::{Bounds, Doc, Pt, Shape};
+use crate::model::{Pt, Shape};
 use anyhow::{Result, ensure};
 use blend::Blend;
 use effects::Effect;
 use pixels::{Area, Pixels};
 use serde::{Deserialize, Serialize};
-use std::{
-    borrow::Cow,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 pub(crate) use tools::{Studio, shortcuts};
 
 /// Resolução de fábrica, em pontos por polegada.
@@ -47,6 +46,9 @@ fn no(v: &bool) -> bool {
 }
 fn full(v: &u8) -> bool {
     *v == 100
+}
+fn none(v: &u32) -> bool {
+    *v == 0
 }
 fn hundred() -> u8 {
     100
@@ -93,6 +95,17 @@ pub struct Layer {
     pub mask: Option<Mask>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
+    /// Sem pintura: os efeitos mudam a cor do que está embaixo.
+    #[serde(default, skip_serializing_if = "no")]
+    pub adjust: bool,
+    /// Peças do Desenhar mostradas por esta camada. Os pontos dela saem daqui.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object: Option<Arc<Vec<Shape>>>,
+    /// Número do grupo do Desenhar que esta camada representa.
+    #[serde(default, skip_serializing_if = "none")]
+    pub link: u32,
+    #[serde(skip)]
+    pub origin: objects::Origin,
 }
 impl Layer {
     pub fn new(id: u32, name: impl Into<String>) -> Self {
@@ -112,6 +125,10 @@ impl Layer {
             pixels: Pixels::default(),
             mask: None,
             effects: vec![],
+            adjust: false,
+            object: None,
+            link: 0,
+            origin: Default::default(),
         }
     }
     pub fn live_effects(&self) -> impl Iterator<Item = &Effect> {
@@ -250,6 +267,7 @@ impl Art {
             ids.insert(l.id, next);
             let mut c = l.clone();
             c.id = next;
+            c.link = 0;
             copies.push(c);
         }
         for c in &mut copies {
@@ -419,21 +437,6 @@ impl Art {
         };
         Some(own.grow(effects::margin(&l.effects)))
     }
-    /// Muda a resolução e redesenha as camadas no tamanho novo.
-    pub fn resample(&mut self, dpi: u32) {
-        let k = f64::from(dpi) / f64::from(self.dpi);
-        for l in &mut self.layers {
-            l.pixels = l.pixels.scaled(k);
-            l.offset = l.offset.map(|v| (f64::from(v) * k).round() as i32);
-            if let Some(m) = &mut l.mask {
-                m.pixels = m.pixels.scaled(k);
-            }
-            for e in &mut l.effects {
-                e.scale(k as f32);
-            }
-        }
-        self.dpi = dpi;
-    }
     pub fn validate(&self, size: Pt) -> Result<()> {
         ensure!(
             (20..=1200).contains(&self.dpi),
@@ -480,67 +483,11 @@ impl Art {
         }
         Ok(())
     }
-    /// Há algo que apareça?
-    pub fn blank(&self) -> bool {
-        (self.layers.iter()).all(|l| l.group || l.pixels.is_empty() || self.is_hidden(l.id))
-    }
 }
-/// Imagem pronta da arte, guardada enquanto ela não muda.
-fn flat(art: &Arc<Art>, size: Pt) -> Option<Arc<String>> {
-    type Kept = Vec<(Arc<Art>, [i32; 2], Arc<String>)>;
-    static MADE: Mutex<Kept> = Mutex::new(Vec::new());
-    let canvas = art.canvas(size);
-    let mut made = MADE.lock().ok()?;
-    if let Some((_, _, png)) = made
-        .iter()
-        .find(|(a, c, _)| Arc::ptr_eq(a, art) && *c == canvas)
-    {
-        return Some(png.clone());
-    }
-    made.retain(|(a, _, _)| Arc::strong_count(a) > 1);
-    let area = Area::new(0, 0, canvas[0], canvas[1]);
-    let img = image::RgbaImage::from_raw(
-        canvas[0] as u32,
-        canvas[1] as u32,
-        compose::render(art, area),
-    )?;
-    let png = crate::images::encode_pixels(&img).ok()?;
-    if made.len() > 3 {
-        made.remove(0);
-    }
-    made.push((art.clone(), canvas, png.clone()));
-    Some(png)
-}
-/// A arte em uma peça do tamanho da folha, só para imprimir.
-pub fn piece(art: &Arc<Art>, size: Pt) -> Option<Shape> {
-    if art.blank() {
-        return None;
-    }
-    let frame = Bounds {
-        min: [0.; 2],
-        max: size,
-    };
-    let mut s = Shape::new("Arte da prancheta", vec![frame.rect()], crate::model::INK);
-    s.action = crate::model::Action::Print;
-    s.raster = Some(flat(art, size)?);
-    Some(s)
-}
-impl Doc {
-    /// A prancheta com a arte embaixo das peças, para imprimir e exportar.
-    pub fn with_art(&self) -> Cow<'_, Doc> {
-        let Some(art) = &self.art else {
-            return Cow::Borrowed(self);
-        };
-        let mut page = self.clone();
-        page.art = None;
-        page.shapes.splice(0..0, piece(art, self.size));
-        Cow::Owned(page)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Doc;
 
     pub(super) fn square(art: &mut Art, name: &str, area: Area, color: [u8; 4]) -> u32 {
         let mut l = Layer::new(0, name);
@@ -600,7 +547,8 @@ mod tests {
         assert!(crate::output::svg(&doc).contains("data:image/png"));
         let back: Doc = serde_json::from_slice(&crate::output::encode(&doc, "cisnel", 96)?)?;
         back.validate()?;
-        assert_eq!(back, doc);
+        assert!(back.art.is_none());
+        assert_eq!(back, *doc.settled());
         Ok(())
     }
     #[test]
@@ -629,10 +577,5 @@ mod tests {
                 .iter()
                 .all(|&v| f64::from(v) <= MOST)
         );
-        let mut art = Art::new(100);
-        square(&mut art, "A", Area::new(10, 10, 60, 60), [9, 9, 9, 255]);
-        art.resample(200);
-        let e = art.extent(art.active).unwrap();
-        assert!((e.x0 - 20).abs() <= 1 && (e.x1 - 120).abs() <= 1, "{e:?}");
     }
 }

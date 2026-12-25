@@ -251,27 +251,79 @@ fn masks_merge_and_bake_keep_what_is_seen() {
 #[test]
 fn layers_go_to_the_drawing_and_come_back_in_place() -> Result<()> {
     let mut t = Table::new();
-    t.app
+    let id = t
+        .app
         .edit_art(|a| square(a, "Selo", Area::new(100, 80, 180, 140), [20, 90, 200, 255]));
-    t.app.send_layer()?;
-    let s = &t.app.doc.shapes[0];
-    assert!(s.raster.is_some() && s.name == "Selo");
-    let b = s.bbox();
-    assert!(
-        (b.min[0] - 25.4).abs() < 0.01 && (b.max[1] - 140. * 0.254).abs() < 0.01,
-        "{b:?}"
-    );
-    t.app.bring_pictures()?;
-    assert!(t.app.doc.shapes.is_empty());
+    t.app
+        .edit_art(|a| square(a, "Faixa", Area::new(0, 300, 400, 340), [9, 9, 9, 255]));
+    t.app
+        .look(id, |l| l.effects.push(Effect::new(Kind::Outline)));
+    t.app.close_studio();
+    // A camada em branco não vira peça. As outras ficam na mesma ordem.
+    let names: Vec<_> = t.app.doc.shapes.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Selo", "Faixa"]);
+    let b = t.app.doc.shapes[0].bbox();
+    assert!((b.min[0] - 92. * 0.254).abs() < 0.01, "{b:?}");
+    // No Desenhar a peça anda como qualquer outra.
+    t.app.checkpoint();
+    t.app.doc.shapes[0].translate([25.4, 0.]);
+    t.app.open_studio();
     let art = t.app.doc.art.clone().unwrap();
-    let e = art.extent(art.active).unwrap();
-    assert!((e.x0 - 100).abs() <= 1 && (e.y1 - 140).abs() <= 1, "{e:?}");
+    let l = art.layers.iter().find(|l| l.name == "Selo").unwrap();
+    assert_eq!(l.effects.len(), 1);
+    assert_eq!(art.extent(l.id), Some(Area::new(200, 80, 280, 140)));
+    // Desfazer lá do outro lado volta a peça, já em forma de camada.
+    t.app.history(true);
+    t.frame(vec![]);
+    let art = t.app.doc.art.clone().unwrap();
+    let l = art.layers.iter().find(|l| l.name == "Selo").unwrap();
+    assert_eq!(art.extent(l.id), Some(Area::new(100, 80, 180, 140)));
     // O que foi copiado e colado cai no mesmo lugar.
+    let id = art.layers.iter().find(|l| l.name == "Faixa").unwrap().id;
+    t.app.use_layer(id);
     t.app.copy_pixels(false).ok();
     t.app.studio_paste(Default::default())?;
     let art = t.app.doc.art.clone().unwrap();
-    assert_eq!(art.extent(art.active), Some(e));
+    assert_eq!(art.extent(art.active), Some(Area::new(0, 300, 400, 340)));
     Ok(())
+}
+#[test]
+fn a_drawing_is_a_layer_until_someone_paints_it() {
+    let mut t = Table::new();
+    t.app.close_studio();
+    let mut star = Shape::new(
+        "Estrela",
+        vec![crate::model::Bounds::between([25.4; 2], [50.8; 2]).rect()],
+        [200, 30, 40],
+    );
+    star.fill = true;
+    t.app.doc.shapes.push(star.clone());
+    t.app.saved = t.app.doc.clone();
+    t.app.sel = vec![0];
+    t.app.open_studio();
+    assert!(t.app.doc == t.app.saved);
+    let id = t.app.art_now().active;
+    assert_eq!(t.app.art_now().get(id).unwrap().name, "Estrela");
+    assert_eq!(t.dot(150, 150), [200, 30, 40, 255]);
+    let before = t.app.doc.clone();
+    t.drag(&[[100., 200.], [300., 200.]], NONE);
+    assert!(t.app.doc == before && t.app.message.contains("pintura"));
+    // Mover e girar mexem nos traços, não em uma foto deles.
+    t.key(Key::V, NONE);
+    t.drag(&[[150., 150.], [200., 170.], [250., 150.]], NONE);
+    t.app.quick_turn([1., 1.], 90.);
+    t.app.close_studio();
+    let s = &t.app.doc.shapes[0];
+    assert!(s.raster.is_none() && s.action == star.action);
+    assert!((s.bbox().min[0] - 50.8).abs() < 0.2, "{:?}", s.bbox());
+    assert!((s.bbox().size()[0] - 25.4).abs() < 0.01 && s.angle == 90.);
+    t.app.open_studio();
+    let id = t.app.art_now().layers[0].id;
+    t.app.use_layer(id);
+    t.app.paint_object();
+    t.app.pour([1, 2, 3, 255]);
+    t.app.close_studio();
+    assert!(t.app.doc.shapes[0].raster.is_some());
 }
 #[test]
 fn each_board_has_its_own_layers() {
@@ -284,12 +336,12 @@ fn each_board_has_its_own_layers() {
     let zoom = (t.app.zoom, t.app.pan);
     t.app.outside_studio(|a| a.go_board(1));
     assert!(t.app.arte.open && t.app.doc.art.is_none());
-    assert!(t.app.doc.board_art(0).is_some());
+    assert_eq!(t.app.doc.board_shapes(0).len(), 1);
     t.frame(vec![]);
     // Desfazer volta à prancheta em que o traço foi feito.
     t.key(Key::Z, CTRL);
     assert_eq!(t.app.doc.board(), 0);
-    assert!(t.app.arte.open && t.app.doc.art.as_ref().unwrap().blank());
+    assert!(t.app.arte.open && t.app.doc.settled().shapes.is_empty());
     t.app.close_studio();
     assert_eq!((t.app.zoom, t.app.pan), (zoom.0, zoom.1));
     // Com mais de uma, a aba pergunta em qual trabalhar.

@@ -174,7 +174,6 @@ impl App {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
-                self.pieces_row(ui);
                 self.layer_list(ui, &art);
                 if !l.effects.is_empty() {
                     self.effect_list(ui, &l);
@@ -188,37 +187,6 @@ impl App {
             if let Some(l) = a.get_mut(id) {
                 f(l);
             }
-        });
-    }
-    /// As peças do Desenhar ficam sempre em cima da arte.
-    fn pieces_row(&mut self, ui: &mut Ui) {
-        let count = self.doc.shapes.len();
-        if count == 0 {
-            return;
-        }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.;
-            let (icon, tip) = if self.arte.vectors {
-                (Icon::Eye, "Ocultar as peças só nesta tela")
-            } else {
-                (Icon::EyeOff, "Mostrar as peças")
-            };
-            if icon_tile(ui, icon, tip, true, false, KEY) {
-                self.arte.vectors = !self.arte.vectors;
-            }
-            ui.menu_button(format!("Peças do Desenhar ({count})"), |ui| {
-                ui.set_min_width(250.);
-                if ui.button("Trazer as imagens para camadas").clicked() {
-                    self.run(App::bring_pictures);
-                    ui.close_menu();
-                }
-                if ui.button("Copiar as peças para uma camada").clicked() {
-                    self.run(App::copy_pieces);
-                    ui.close_menu();
-                }
-            })
-            .response
-            .on_hover_text("Estas peças ficam em cima da arte. Clique para trazê-las.");
         });
     }
     fn layer_list(&mut self, ui: &mut Ui, art: &Art) {

@@ -6,7 +6,7 @@ use super::select::{Mode, Selection};
 use super::tools::{Tool, field};
 use super::{Art, compose, fill};
 use crate::App;
-use crate::canvas::{View, wheel_navigation};
+use crate::canvas::wheel_navigation;
 use crate::theme::{self, SELECAO, t, tag};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{
@@ -74,6 +74,7 @@ impl Turn {
     /// Redesenha as camadas a partir das originais.
     fn draw(&self) -> Art {
         let mut art = (*self.before).clone();
+        let dpi = art.dpi;
         for id in &self.ids {
             let Some(l) = art.get_mut(*id) else {
                 continue;
@@ -103,12 +104,26 @@ impl Turn {
                     to,
                 )
             };
-            l.pixels = redo(&l.pixels);
+            if let Some(list) = &mut l.object {
+                // A peça continua sendo um desenho: quem gira são os traços.
+                let mm = 25.4 / f64::from(dpi);
+                for s in Arc::make_mut(list) {
+                    s.transform(|q| {
+                        let q = [q[0] / mm + f64::from(ox), q[1] / mm + f64::from(oy)];
+                        self.place(q).map(|v| v * mm)
+                    });
+                    s.angle = crate::model::turn_angle(s.angle + self.angle);
+                }
+                l.pixels = Pixels::default();
+            } else {
+                l.pixels = redo(&l.pixels);
+            }
             if let Some(m) = &mut l.mask {
                 m.pixels = redo(&m.pixels);
             }
             l.offset = [0; 2];
         }
+        art.redraw_objects();
         art
     }
 }
@@ -300,11 +315,6 @@ impl App {
             .stage
             .sync(ui.ctx(), key, &art, self.doc.size, seen);
         self.arte.stage.paint(&p, key, |q| cam.screen(q));
-        if self.arte.vectors {
-            let unit = size.x * k / self.doc.size[0] as f32;
-            let view = View::flat(cam.origin, unit);
-            self.pieces_over(&p, &view);
-        }
         p.rect_stroke(
             page,
             0.,
