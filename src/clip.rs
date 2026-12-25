@@ -38,7 +38,7 @@ pub(crate) struct Outside {
     pub files: Vec<PathBuf>,
 }
 impl Outside {
-    fn read() -> Self {
+    pub(crate) fn read() -> Self {
         let Ok(mut system) = arboard::Clipboard::new() else {
             return Self::default();
         };
@@ -121,6 +121,10 @@ impl App {
         }
         let editing = !self.workspace.library && !self.desktop.home;
         for request in requests {
+            if self.arte.open && editing {
+                self.studio_clip(request);
+                continue;
+            }
             match request {
                 Edit::Paste => self.paste_any(),
                 Edit::Copy if editing => self.copy(false),

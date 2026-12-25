@@ -1419,7 +1419,7 @@ fn converter_error(name: &str, error: std::io::Error) -> anyhow::Error {
     }
 }
 
-fn postscript_pdf(file: &FilePath, dir: &FilePath) -> Result<()> {
+pub(crate) fn postscript_pdf(file: &FilePath, dir: &FilePath) -> Result<()> {
     let fallback = if cfg!(windows) { "gswin64c.exe" } else { "gs" };
     let output = converter_command("Ghostscript", "ghostscript/bin/gswin64c.exe", fallback)?
         .current_dir(dir)

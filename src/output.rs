@@ -19,7 +19,7 @@ fn path_data(p: &Path) -> String {
     d
 }
 pub fn svg(doc: &Doc) -> String {
-    artwork(&crate::shadow::cast(doc), false)
+    artwork(&crate::shadow::cast(&doc.with_art()), false)
 }
 fn svg_label(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -614,6 +614,11 @@ fn pdf_artwork(doc: &Doc, dpi: u32) -> Result<String> {
     }
     Ok(artwork(&view, true))
 }
+/// A página como sai na impressão, em SVG.
+pub fn print_svg(doc: &Doc) -> Result<String> {
+    doc.validate()?;
+    pdf_artwork(&crate::shadow::cast(&doc.with_art()), 300)
+}
 /// Extensão dos projetos novos. O conteúdo é o mesmo JSON dos antigos.
 pub const PROJECT_EXT: &str = "cisnel";
 /// Extensões usadas pelas versões anteriores. Continuam abrindo e salvando.
@@ -633,6 +638,12 @@ pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
             || matches!(ext, "dxf" | "plt" | "hpgl" | "studio3"),
         "As marcas de registro não cabem na página."
     );
+    let whole = match ext {
+        _ if is_project(ext) => std::borrow::Cow::Borrowed(doc),
+        "dxf" | "plt" | "hpgl" => std::borrow::Cow::Borrowed(doc),
+        _ => doc.with_art(),
+    };
+    let doc = &*whole;
     let shaded = match ext {
         _ if is_project(ext) => std::borrow::Cow::Borrowed(doc),
         "dxf" | "plt" | "hpgl" => crate::shadow::cut_around(std::borrow::Cow::Borrowed(doc)),

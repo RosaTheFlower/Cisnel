@@ -88,6 +88,19 @@ const GENERAL: &[General] = &[
         Run(App::open_background_remover),
     ),
     (
+        "Mapa de Pranchetas",
+        "",
+        Icon::Board,
+        Run(App::open_board_map),
+    ),
+    (
+        "Conversor de Arquivos",
+        "",
+        Icon::Convert,
+        Run(|a| a.converter.open = true),
+    ),
+    ("Avançado", "", Icon::Brush, Run(App::open_studio)),
+    (
         "Trocar tema",
         "",
         Icon::Theme,
@@ -672,6 +685,7 @@ impl App {
                     };
                     let common = COMMON.iter().map(|(n, k)| (*n, (*k).to_owned()));
                     table(ui, "Geral", common.collect());
+                    table(ui, "Avançado", crate::arte::shortcuts());
                     for (title, rows) in SHORTCUTS {
                         let rows = rows.iter().map(|(n, m, k, _)| (*n, chord(*m, *k)));
                         table(ui, title, rows.collect());

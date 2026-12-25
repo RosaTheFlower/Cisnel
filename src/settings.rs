@@ -62,6 +62,9 @@ pub struct Settings {
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
     pub(super) inspector_width: Option<f32>,
+    /// Camadas do Avançado em janela solta, e as do Desenhar sempre à vista.
+    pub(crate) layers_loose: bool,
+    pub(super) layers_pinned: bool,
     /// Movimento na interface. Vazio segue o ajuste do Windows.
     animations: Option<bool>,
     #[serde(skip)]
@@ -211,6 +214,10 @@ impl App {
         ctx.request_repaint_after(interval);
     }
     pub(super) fn remember_view(&mut self) {
+        // A vista da aba Avançado não é a do Desenhar.
+        if self.arte.open {
+            return;
+        }
         let Some(path) = self.file.as_ref() else {
             return;
         };
@@ -238,6 +245,7 @@ impl App {
             self.zoom = *zoom;
             self.pan = Vec2::new(*x, *y);
             self.desktop.view_turns = rotation % 4;
+            self.pages.show_all = false;
         }
     }
     fn capture_preferences(&mut self) {
@@ -774,11 +782,13 @@ fn old_settings_keep_every_field() -> Result<()> {
         "glass",
         "inspector_loose",
         "inspector_width",
+        "layers_loose",
+        "layers_pinned",
     ];
     assert_eq!(added, ours);
-    app.desktop.tema = Tema::Palco;
+    app.desktop.tema = Tema::Pluma;
     app.capture_preferences();
     let back: Settings = serde_json::from_value(serde_json::to_value(&app.settings)?)?;
-    assert_eq!(back.aparencia, Some(Tema::Palco));
+    assert_eq!(back.aparencia, Some(Tema::Pluma));
     Ok(())
 }

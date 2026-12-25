@@ -138,6 +138,8 @@ impl Tab {
 impl App {
     fn swap_tab(&mut self, tab: &mut Tab) {
         use std::mem::swap;
+        self.close_studio();
+        self.arte.leave_board();
         self.remember_view();
         swap(&mut self.tab_token, &mut tab.tab_token);
         swap(&mut self.doc, &mut tab.doc);

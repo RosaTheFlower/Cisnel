@@ -28,7 +28,7 @@ pub(crate) fn show(
     open
 }
 /// Título no meio e X à direita. Devolve se o X foi usado.
-fn header(ui: &mut Ui, title: &str) -> bool {
+pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), X), Sense::hover());
     let c = theme::of(ui.ctx());
     let font = theme::titulo(17.);
@@ -56,11 +56,16 @@ impl App {
         if self.error.take().is_some() {
             return true;
         }
+        if self.pages.asking.take().is_some() {
+            return true;
+        }
         [
+            &mut self.converter.open,
             &mut self.settings.show,
             &mut self.desktop.about,
             &mut self.desktop.help,
             &mut self.desktop.keys,
+            &mut self.pages.map,
         ]
         .into_iter()
         .any(std::mem::take)
@@ -129,6 +134,21 @@ fn tab_goes_around_every_screen() {
         ("sobre".into(), Box::new(|a| a.desktop.about = true)),
         ("atalhos".into(), Box::new(|a| a.desktop.keys = true)),
         ("enviar".into(), Box::new(|a| a.panel_to(crate::Panel::Cut))),
+        ("avançado".into(), Box::new(|a| a.open_studio())),
+        ("mapa".into(), Box::new(|a| a.open_board_map())),
+        ("conversor".into(), Box::new(|a| a.converter.open = true)),
+        (
+            "camadas fixas".into(),
+            Box::new(|a| a.settings.layers_pinned = true),
+        ),
+        (
+            "escolha de prancheta".into(),
+            Box::new(|a| {
+                let sheet = crate::boards::Sheet::blank([50.; 2]);
+                a.doc.add_board(sheet, "Verso".into()).unwrap();
+                a.panel_to(crate::Panel::Cut);
+            }),
+        ),
     ];
     for s in &crate::sections::SECTIONS {
         screens.push((

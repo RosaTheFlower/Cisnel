@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Aparência do programa: as cores dos três temas, medidas e letras.
+//! Aparência do programa: as cores dos dois temas, medidas e letras.
 //! Sobre o papel vale sempre [`CLARO`], porque a folha é branca em todos.
 use crate::motion;
 use eframe::egui::{
@@ -12,35 +12,28 @@ use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tema {
+    /// O tema vermelho das versões até a 0.6 abre como este.
     #[default]
+    #[serde(alias = "Palco")]
     Carbono,
     Pluma,
-    Palco,
 }
-pub const TEMAS: [(Tema, &str); 3] = [
-    (Tema::Carbono, "Carbono"),
-    (Tema::Pluma, "Pluma"),
-    (Tema::Palco, "Palco"),
-];
+pub const TEMAS: [(Tema, &str); 2] = [(Tema::Carbono, "Preto"), (Tema::Pluma, "Branco")];
 impl Tema {
     pub fn cores(self) -> &'static Cores {
         match self {
             Self::Carbono => &ESCURO,
             Self::Pluma => &CLARO,
-            Self::Palco => &PALCO,
         }
     }
     pub fn next(self) -> Self {
         match self {
             Self::Carbono => Self::Pluma,
-            Self::Pluma => Self::Palco,
-            Self::Palco => Self::Carbono,
+            Self::Pluma => Self::Carbono,
         }
     }
 }
 thread_local! {
-    /// O tema escuro em uso. O egui só distingue claro de escuro.
-    static NOITE: Cell<Tema> = const { Cell::new(Tema::Carbono) };
     static NOW: Cell<Tema> = const { Cell::new(Tema::Carbono) };
     static VIDRO: Cell<bool> = const { Cell::new(false) };
 }
@@ -98,23 +91,23 @@ const fn veu(rgb: u32, alpha: u8) -> Color32 {
         alpha,
     )
 }
-/// Pluma: claro, com o vermelho nos botões.
+/// Branco, com o vermelho só nos botões.
 pub static CLARO: Cores = Cores {
-    janela: cor(0xF4F0F2),
+    janela: cor(0xF3F3F4),
     painel: cor(0xFFFFFF),
-    elevado: cor(0xFAF8F9),
-    borda: cor(0xE2DBDE),
-    contorno: cor(0xD0C6CA),
-    borda_forte: cor(0x8C7F83),
-    tinta: cor(0x1C1314),
-    apoio: cor(0x66575A),
+    elevado: cor(0xF8F8F9),
+    borda: cor(0xDEDEE1),
+    contorno: cor(0xCBCBD0),
+    borda_forte: cor(0x84848B),
+    tinta: cor(0x161618),
+    apoio: cor(0x5A5A61),
     primaria: cor(0xA8120F),
     sobre_primaria: cor(0xFFFFFF),
     tinta_ativa: cor(0xF6E3E2),
     ativo: cor(0x980F0E),
-    area: cor(0xEFEBED),
-    base: cor(0xDAD3D6),
-    base_tinta: cor(0x54474A),
+    area: cor(0xECECEE),
+    base: cor(0xD6D6DA),
+    base_tinta: cor(0x4C4C52),
     suporte1: cor(0xC0260F),
     suporte2: cor(0x4338A0),
     giro: cor(0x2E7D32),
@@ -125,7 +118,7 @@ pub static CLARO: Cores = Cores {
     solta: veu(0xFFFFFF, 205),
     marca: [cor(0xE8794A), cor(0xA8120F), cor(0x7E0D10)],
 };
-/// Carbono: preto, vermelho e branco. É o tema de fábrica.
+/// Preto, com o vermelho só nos botões. É o tema de fábrica.
 pub static ESCURO: Cores = Cores {
     janela: cor(0x151517),
     painel: cor(0x1A1A1D),
@@ -152,33 +145,6 @@ pub static ESCURO: Cores = Cores {
     solta: veu(0x202023, 214),
     marca: [cor(0xE01B1F), cor(0xFFFFFF), cor(0xC6C6CC)],
 };
-/// Palco: vermelho profundo, com os botões brancos.
-pub static PALCO: Cores = Cores {
-    janela: cor(0x57090D),
-    painel: cor(0x5E0F13),
-    elevado: cor(0x6F1C21),
-    borda: cor(0x7C2A2E),
-    contorno: cor(0x8E4246),
-    borda_forte: cor(0xD19A96),
-    tinta: cor(0xFBF4F3),
-    apoio: cor(0xE0BDB8),
-    primaria: cor(0xF6F2F3),
-    sobre_primaria: cor(0x7E0D10),
-    tinta_ativa: cor(0x7F383C),
-    ativo: cor(0xFFFFFF),
-    area: cor(0x4A080D),
-    base: cor(0x6B1013),
-    base_tinta: cor(0xF0CFCB),
-    suporte1: cor(0xFFB3A8),
-    suporte2: cor(0xC9C4FF),
-    giro: cor(0xA6EBC0),
-    erro: cor(0xFFC2BB),
-    aviso: cor(0xFFD58A),
-    ok: cor(0xA6EBC0),
-    vidro: veu(0x600E12, 148),
-    solta: veu(0x621014, 222),
-    marca: [cor(0xE8794A), cor(0xFFFFFF), cor(0xD6C6C8)],
-};
 /// Amarelo das miniaturas de formato.
 pub const TRENA: Color32 = cor(0xE9A23B);
 /// Seleção e manipulação sobre a página, em todos os temas.
@@ -201,7 +167,7 @@ pub fn t(ui: &Ui) -> &'static Cores {
     pick(ui.visuals().dark_mode)
 }
 fn pick(dark: bool) -> &'static Cores {
-    if dark { NOITE.get().cores() } else { &CLARO }
+    if dark { &ESCURO } else { &CLARO }
 }
 /// Fundo das faixas e dos painéis presos à borda.
 pub fn faixa() -> Color32 {
@@ -348,7 +314,6 @@ fn dress(ctx: &egui::Context, tema: Tema, glass: bool) {
     let theme = if tema == Tema::Pluma {
         Theme::Light
     } else {
-        NOITE.set(tema);
         Theme::Dark
     };
     ctx.set_visuals_of(theme, visuals(tema));

@@ -505,12 +505,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.pressing = ctx.input(|i| i.pointer.primary_down());
         self.held &= self.pressing;
-        if self.fleet.setup.auto_mat {
-            let mat = plotter::auto_mat(&self.fleet.setup.model, self.doc.size);
-            if self.fleet.setup.mat != mat {
-                self.fleet.setup.mat = mat.into();
-            }
-        }
+        self.follow_mat();
         if ctx.cumulative_pass_nr() == 1 && self.settings.maximized.unwrap_or(true) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
         }
@@ -539,6 +534,15 @@ impl eframe::App for App {
     }
 }
 impl App {
+    /// A base automática acompanha o tamanho da folha.
+    pub(crate) fn follow_mat(&mut self) {
+        if self.fleet.setup.auto_mat {
+            let mat = plotter::auto_mat(&self.fleet.setup.model, self.doc.size);
+            if self.fleet.setup.mat != mat {
+                self.fleet.setup.mat = mat.into();
+            }
+        }
+    }
     pub fn render(&mut self, ctx: &egui::Context) {
         theme::apply(
             ctx,
@@ -554,8 +558,13 @@ impl App {
         if !self.background_open() && !self.finder.open {
             self.shortcuts(ctx);
         }
-        for f in self.background_drop(ctx) {
+        let dropped = self.background_drop(ctx);
+        let taken = !dropped.is_empty() && self.converter_drop(&dropped);
+        for f in dropped.into_iter().filter(|_| !taken) {
             if let Some(path) = f.path {
+                if self.studio_drop(&path) {
+                    continue;
+                }
                 if path
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("studio3"))
@@ -572,10 +581,14 @@ impl App {
             self.welcome(ctx)
         } else if self.workspace.library {
             self.library(ctx)
+        } else if self.arte.open {
+            self.studio(ctx)
         } else {
             self.editor(ctx)
         }
         self.guide_window(ctx);
+        self.board_windows(ctx);
+        self.converter_window(ctx);
         self.background_window(ctx);
         self.data_progress(ctx);
         self.display_error(ctx);

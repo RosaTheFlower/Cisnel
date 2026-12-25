@@ -167,6 +167,11 @@ fn padlock(ui: &mut Ui, locked: bool, open: &str, shut: &str) -> bool {
     };
     icon_tile(ui, icon, tip, true, locked, KEY)
 }
+/// Lugar em que uma peça arrastada pode cair na lista de camadas.
+enum Spot {
+    Layer(u32),
+    Pieces(Vec<usize>),
+}
 impl App {
     pub(crate) fn select_tool(&mut self, tool: Tool) {
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) && self.tool != tool {
@@ -263,6 +268,9 @@ impl App {
                 self.workspace.library = false
             }
             return;
+        }
+        if self.arte.open {
+            return self.studio_key(pressed, modifiers);
         }
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) && !self.pen.draft.nodes.is_empty() {
             if key(Key::Enter) || (ctrl && key(Key::S)) {
@@ -389,6 +397,19 @@ impl App {
     pub(crate) fn layers(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         self.embroidery_panel(ui);
+        ui.check(&mut self.settings.layers_pinned, "Sempre à vista")
+            .on_hover_text("Deixa as camadas ao lado do desenho, em janela larga.");
+        if let Some(art) = self.doc.art.clone() {
+            let label = format!("Imagem do Avançado • {} camada(s)", art.layers.len());
+            if bar(ui, &label, true)
+                .on_hover_text("Fica embaixo das peças. Clique para editar.")
+                .clicked()
+            {
+                self.open_studio();
+            }
+        }
+        // Onde cada linha ficou, para soltar as peças arrastadas.
+        let mut places: Vec<(egui::Rect, Spot)> = Vec::new();
         let mut layers = std::collections::BTreeMap::<u32, Vec<usize>>::new();
         for &id in self.doc.layer_names.keys() {
             layers.entry(id).or_default();
@@ -444,6 +465,7 @@ impl App {
                         .truncate(),
                     )
                     .on_hover_text(format!("{layer} • {name}"));
+                    places.push((response.rect, Spot::Layer(layer)));
                     if response.clicked() {
                         self.layer = layer;
                     }
@@ -534,14 +556,19 @@ impl App {
                             }
                             let selected = members.iter().any(|index| self.sel.contains(index));
                             let label = format!("Grupo {group} ({})", members.len());
-                            if name_row(
+                            let row = name_row(
                                 ui,
                                 (ui.available_width() - 60.).max(48.),
-                                option(ui, label, selected).truncate(),
+                                option(ui, label, selected)
+                                    .truncate()
+                                    .sense(Sense::click_and_drag()),
                             )
-                            .on_hover_text("Selecionar grupo • Shift para alternar")
-                            .clicked()
-                            {
+                            .on_hover_text("Selecionar grupo • Arraste para mudar a ordem");
+                            places.push((row.rect, Spot::Pieces(members.clone())));
+                            if row.drag_started() {
+                                self.pages.held = Some(members.clone());
+                            }
+                            if row.clicked() {
                                 self.choose_members(&members, ui.input(|i| i.modifiers.shift));
                             }
                             let hidden = members.iter().all(|&n| self.doc.shapes[n].hidden);
@@ -581,9 +608,16 @@ impl App {
                             (ui.available_width() - 60.).max(54.),
                             option(ui, label, self.sel.contains(&i))
                                 .frame(self.sel.contains(&i))
-                                .truncate(),
+                                .truncate()
+                                .sense(Sense::click_and_drag()),
                         )
                         .on_hover_text(&name);
+                        places.push((response.rect, Spot::Pieces(vec![i])));
+                        if response.drag_started() {
+                            // Uma peça escolhida leva as outras escolhidas junto.
+                            let all = self.sel.contains(&i);
+                            self.pages.held = Some(if all { self.sel.clone() } else { vec![i] });
+                        }
                         response.context_menu(|ui| {
                             ui.label("Nome da peça");
                             let key =
@@ -625,6 +659,91 @@ impl App {
                         }
                     });
                 });
+            }
+        }
+        self.drop_pieces(ui, &places);
+    }
+    /// Solta as peças arrastadas na lista: em uma camada, acima ou abaixo de outra peça.
+    fn drop_pieces(&mut self, ui: &Ui, places: &[(egui::Rect, Spot)]) {
+        let Some(held) = self.pages.held.clone() else {
+            return;
+        };
+        if held.iter().any(|&i| i >= self.doc.shapes.len()) {
+            self.pages.held = None;
+            return;
+        }
+        let (pointer, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_down()));
+        let hit = pointer.and_then(|p| {
+            let (r, spot) = places.iter().find(|(r, _)| r.y_range().contains(p.y))?;
+            Some((*r, spot, p.y < r.center().y))
+        });
+        if let Some((r, spot, above)) = &hit {
+            let line = Stroke::new(2.5_f32, t(ui).primaria);
+            match spot {
+                Spot::Layer(_) => {
+                    let inside = egui::StrokeKind::Outside;
+                    ui.painter()
+                        .rect_stroke(*r, crate::theme::RAIO, line, inside);
+                }
+                Spot::Pieces(_) => {
+                    let y = if *above {
+                        r.top() - 3.
+                    } else {
+                        r.bottom() + 3.
+                    };
+                    ui.painter().hline(r.x_range(), y, line);
+                }
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if down {
+            return;
+        }
+        self.pages.held = None;
+        if let Some((_, spot, above)) = hit {
+            self.reorder_pieces(&held, spot, above);
+        }
+    }
+    fn reorder_pieces(&mut self, held: &[usize], to: &Spot, above: bool) {
+        match to {
+            Spot::Layer(id) => {
+                self.checkpoint();
+                for &i in held {
+                    self.doc.shapes[i].layer = *id;
+                }
+                self.layer = *id;
+            }
+            Spot::Pieces(near) => {
+                if near.iter().any(|i| held.contains(i)) {
+                    return;
+                }
+                self.checkpoint();
+                // Na lista, quem está em cima vem depois no desenho.
+                let edge = if above {
+                    near.iter().max()
+                } else {
+                    near.iter().min()
+                };
+                let Some(&edge) = edge else {
+                    return;
+                };
+                let layer = self.doc.shapes[edge].layer;
+                let mut held = held.to_vec();
+                held.sort_unstable();
+                let before = held.iter().filter(|&&i| i < edge).count();
+                let mut moved = Vec::new();
+                for &i in held.iter().rev() {
+                    let mut s = self.doc.shapes.remove(i);
+                    s.layer = layer;
+                    moved.push(s);
+                }
+                moved.reverse();
+                let at = edge - before + usize::from(above);
+                let count = moved.len();
+                self.doc.shapes.splice(at..at, moved);
+                self.sel = (at..at + count)
+                    .filter(|&i| !self.doc.shapes[i].locked && !self.doc.shapes[i].hidden)
+                    .collect();
             }
         }
     }
@@ -715,6 +834,35 @@ impl App {
     }
 }
 
+#[test]
+fn pieces_change_order_by_dragging() {
+    let mut a = App::default();
+    let new = |name: &str, layer| {
+        let mut s = Shape::new(name, vec![Bounds::between([0.; 2], [5.; 2]).rect()], INK);
+        s.layer = layer;
+        s
+    };
+    a.doc.shapes = vec![new("a", 1), new("b", 1), new("c", 2), new("d", 2)];
+    let names = |a: &App| -> String {
+        (a.doc.shapes.iter())
+            .map(|s| format!("{}{}", s.name, s.layer))
+            .collect()
+    };
+    // Acima de "c" na lista é logo depois dela no desenho.
+    a.reorder_pieces(&[0], &Spot::Pieces(vec![2]), true);
+    assert_eq!(names(&a), "b1c2a2d2");
+    assert_eq!(a.sel, [2]);
+    a.reorder_pieces(&[3, 1], &Spot::Pieces(vec![0]), false);
+    assert_eq!(names(&a), "c1d1b1a2");
+    a.reorder_pieces(&[0], &Spot::Layer(3), true);
+    assert_eq!(names(&a), "c3d1b1a2");
+    a.reorder_pieces(&[1], &Spot::Pieces(vec![1, 2]), true);
+    assert_eq!(names(&a), "c3d1b1a2");
+    for _ in 0..3 {
+        a.history(true);
+    }
+    assert_eq!(names(&a), "a1b1c2d2");
+}
 #[test]
 fn named_layer_history() -> Result<()> {
     let mut a = App::default();

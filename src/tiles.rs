@@ -171,8 +171,11 @@ impl Layout {
             );
         }
         let clip = Polygon::new(LineString::from(frame.rect()), vec![]);
+        let whole = doc.with_art();
+        let doc = &*whole;
         let mut page = Doc {
             shapes: vec![],
+            boards: Default::default(),
             ..doc.clone()
         };
         if let Some(settings) = self.registration {

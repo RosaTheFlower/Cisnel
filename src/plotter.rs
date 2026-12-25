@@ -1435,6 +1435,8 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
         .cloned()
         .collect();
     std::borrow::Cow::Owned(Doc {
+        art: None,
+        boards: Default::default(),
         bleed: None,
         shapes,
         registration_settings: doc.registration_settings,
@@ -1486,7 +1488,13 @@ impl App {
                 .filter(|name| !name.trim().is_empty())
                 .cloned()
                 .unwrap_or_else(|| self.station.clone()),
-            doc: self.cut_document().into_owned(),
+            doc: {
+                // A fila leva só esta prancheta, e a arte não é cortada.
+                let page = self.cut_document();
+                let mut doc = page.board_doc(page.board());
+                doc.art = None;
+                doc
+            },
             setup: self.fleet.setup.clone(),
         }
     }

@@ -206,6 +206,13 @@ impl App {
                     ],
                 ),
                 (
+                    "Várias pranchetas e imagens",
+                    &[
+                        "Extensões → Mapa de Pranchetas cria e arruma páginas do mesmo projeto.",
+                        "A aba Avançado pinta e edita imagens em camadas, embaixo das peças.",
+                    ],
+                ),
+                (
                     "Preparar e guardar",
                     &[
                         "As seções à direita ajustam a página, a arte e a produção.",

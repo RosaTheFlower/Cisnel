@@ -180,6 +180,21 @@ pub(crate) enum Icon {
     Unplugged,
     Plugged,
     Simulated,
+    // Pranchetas, conversor e Avançado
+    Board,
+    Convert,
+    Bucket,
+    Stamp,
+    Smudge,
+    Blur,
+    Burn,
+    Marquee,
+    MarqueeOval,
+    Mask,
+    Clip,
+    Folder,
+    Effects,
+    MergeDown,
 }
 
 /// Os desenhos: uma linha por ícone, com o nome e os traços. `!` marca parte cheia.
@@ -328,6 +343,7 @@ mod tests {
         Icon::Gray, Icon::Hue, Icon::Light, Icon::Gamma, Icon::Invert, Icon::Sepia,
         Icon::Balance, Icon::Shadow, Icon::Puzzle, Icon::Relief, Icon::Code, Icon::Glyphs, Icon::TypeMaker, Icon::Person, Icon::Wand, Icon::Brush, Icon::CutLine, Icon::Eye, Icon::EyeOff, Icon::Tiles, Icon::List,
         Icon::AllLines, Icon::EdgeOnly, Icon::NoCut, Icon::Unplugged, Icon::Plugged, Icon::Simulated,
+        Icon::Board, Icon::Convert, Icon::Bucket, Icon::Stamp, Icon::Smudge, Icon::Blur, Icon::Burn, Icon::Marquee, Icon::MarqueeOval, Icon::Mask, Icon::Clip, Icon::Folder, Icon::Effects, Icon::MergeDown,
     ];
     fn shapes(size: egui::Vec2, draw: impl Fn(&Painter)) -> (egui::Context, egui::FullOutput) {
         let ctx = egui::Context::default();

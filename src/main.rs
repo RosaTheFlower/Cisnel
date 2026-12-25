@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod about;
+mod arte;
 mod background;
+mod board_map;
+mod boards;
 mod camera;
 mod canvas;
 mod clip;
 mod codes;
 mod commands;
 mod components;
+mod convert;
+mod convert_window;
 mod curves;
 mod data;
 mod data_dir;
@@ -142,6 +147,9 @@ struct App {
     workspace: workspace::Workspace,
     recovery: Option<workspace::recovery::Recovery>,
     doc: Doc,
+    pages: board_map::Pages,
+    arte: arte::Studio,
+    converter: convert_window::Converter,
     saved: Doc,
     file: Option<PathBuf>,
     /// Nome da arte importada; só vale enquanto não há projeto .cisnel.
@@ -225,6 +233,9 @@ impl Default for App {
             workspace: Default::default(),
             recovery: None,
             doc: Doc::default(),
+            pages: Default::default(),
+            arte: Default::default(),
+            converter: Default::default(),
             saved: Doc::default(),
             file: None,
             import_name: None,
@@ -312,11 +323,20 @@ impl App {
         } else {
             (&mut self.redo, &mut self.undo)
         };
+        let mut found = None;
         while let Some(next) = from.pop() {
             if *next != self.doc {
-                let previous = std::mem::replace(&mut self.doc, Arc::unwrap_or_clone(next));
-                to.push(Arc::new(previous));
+                to.push(Arc::new(self.doc.clone()));
+                found = Some(Arc::unwrap_or_clone(next));
                 break;
+            }
+        }
+        // O passo pode ter sido em outra prancheta. A vista vai junto, sem pular.
+        if let Some(doc) = found {
+            if doc.board_id(doc.board()) == self.doc.board_id(self.doc.board()) {
+                self.doc = doc;
+            } else {
+                self.outside_studio(|a| a.keep_view(|a| a.doc = doc));
             }
         }
         self.held = false;
@@ -477,6 +497,8 @@ impl App {
         self.glide.fit = true;
     }
     fn reset(&mut self, doc: Doc, path: Option<PathBuf>) {
+        self.close_studio();
+        self.arte.leave_board();
         self.tab_token = Arc::default();
         self.undo.clear();
         self.redo.clear();
@@ -490,6 +512,7 @@ impl App {
         self.doc = doc;
         self.file = path;
         self.import_name = None;
+        self.pages.show_all = self.doc.board_count() > 1;
         self.restore_view();
         self.layer = 1;
         self.tool = Tool::Select;
@@ -651,6 +674,16 @@ impl App {
     }
     fn merge_document(&mut self, doc: Doc) -> Result<()> {
         doc.validate()?;
+        // A prancheta ativa entra nesta página. As outras, e a que tem camadas, vêm inteiras.
+        let whole = |i: usize| i != doc.board() || doc.board_art(i).is_some();
+        let rest: Vec<_> = (0..doc.board_count())
+            .filter(|&i| whole(i))
+            .map(|i| (doc.board_sheet(i), doc.board_name(i)))
+            .collect();
+        let mut doc = doc;
+        if doc.art.is_some() {
+            doc.shapes.clear();
+        }
         let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
         let mut items = doc.shapes;
         for s in &mut items {
@@ -668,6 +701,12 @@ impl App {
             self.sel = (start..self.doc.shapes.len())
                 .filter(|&i| !self.doc.shapes[i].locked && !self.doc.shapes[i].hidden)
                 .collect();
+        }
+        if !rest.is_empty() {
+            self.checkpoint();
+            for (sheet, name) in rest {
+                self.doc.add_board(sheet, name)?;
+            }
         }
         self.panel = Panel::Page;
         self.workspace.library = false;

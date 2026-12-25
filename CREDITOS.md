@@ -32,6 +32,9 @@ cargo build --locked --release --no-default-features
 | [contour](https://github.com/mthh/contour-rs) | Matthieu Viry | 0.13.1 | MIT ou Apache-2.0 | Contornos do rastreio |
 | [resvg](https://github.com/linebender/resvg) | Linebender | 0.45.1 | Apache-2.0 ou MIT | Desenha SVG |
 | [svg2pdf](https://github.com/typst/svg2pdf) | Laurenz Stampfl e Martin Haug | 0.13.0 | MIT ou Apache-2.0 | Exporta PDF |
+| [pdf-writer](https://github.com/typst/pdf-writer) | Laurenz Mädje | 0.12.1 | MIT ou Apache-2.0 | Junta páginas em um PDF, no Conversor |
+| [hayro](https://github.com/LaurenzV/hayro) | Laurenz Stampfl | 0.10.0 | Apache-2.0 ou MIT | Desenha PDF em imagem, no Conversor |
+| [png](https://github.com/image-rs/image-png) | image-rs | 0.18.1 | MIT ou Apache-2.0 | Grava PNG com a resolução |
 | [ttf-parser](https://github.com/harfbuzz/ttf-parser) | Caleb Maclennan, Laurenz Stampfl e Yevhenii Reizner | 0.25.1 | MIT ou Apache-2.0 | Lê fontes |
 | [image](https://github.com/image-rs/image) | image-rs | 0.25.10 | MIT ou Apache-2.0 | Lê e grava imagens |
 | [qrcodegen](https://github.com/nayuki/QR-Code-generator) | Project Nayuki | 1.8.0 | [MIT](licencas/MIT-qrcodegen.txt) | QR Code |
@@ -46,6 +49,8 @@ cargo build --locked --release --no-default-features
 | [windows-sys](https://github.com/microsoft/windows-rs) | Microsoft | 0.61.2 | MIT ou Apache-2.0 | Chamadas do Windows |
 
 A lista completa, com as bibliotecas que estas usam, as fontes do egui e os textos que cada pacote publica, está em [`licencas/BIBLIOTECAS-RUST.txt`](licencas/BIBLIOTECAS-RUST.txt). Para refazer: `python licencas/gerar.py`.
+
+**Consultado, sem cópia.** A apresentação do [PhotoCraft](https://github.com/storytold/photocraft), da equipe ArtCraft (MIT ou Apache-2.0), ajudou a escolher o que a aba Avançado devia ter. O código e a tela daqui foram escritos para este projeto. As misturas seguem as fórmulas públicas do [W3C](https://www.w3.org/TR/compositing-1/).
 
 ## Letra da interface
 

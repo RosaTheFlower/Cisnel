@@ -220,7 +220,7 @@ pub(crate) struct Glide {
     moving: bool,
 }
 impl Glide {
-    fn step(
+    pub(crate) fn step(
         &mut self,
         ctx: &egui::Context,
         owner: usize,
@@ -256,6 +256,11 @@ impl Glide {
         self.moving = !near;
         ctx.request_repaint();
         at
+    }
+    /// Muda a vista sem deslizar, quando o desenho não deve se mexer na tela.
+    pub(crate) fn jump(&mut self, pan: Vec2, zoom: f32) {
+        self.at = Some((pan, zoom));
+        self.moving = false;
     }
 }
 impl App {
@@ -661,12 +666,38 @@ fn radial_texture(ctx: &egui::Context, s: &Shape, end: Color) -> egui::TextureId
     });
     id
 }
-struct View {
+/// Uma peça com a textura dela, quando é imagem.
+fn paint_shape(
+    p: &egui::Painter,
+    view: &View,
+    images: &crate::images::Images,
+    s: &Shape,
+    shade: bool,
+) {
+    let Some(data) = &s.raster else {
+        return view.draw(p, s);
+    };
+    if let Some(id) = images.texture(data)
+        && p.clip_rect().intersects(view.rect(s.bbox()).expand(2.))
+    {
+        let [r, g, b] = if shade { s.color } else { [255; 3] };
+        picture(p, view, s, id, Color32::from_rgb(r, g, b));
+    }
+}
+pub(crate) struct View {
     turns: u8,
     origin: Pos2,
     k: f32,
 }
 impl View {
+    /// Vista sem giro, com `k` pontos de tela por milímetro.
+    pub(crate) fn flat(origin: Pos2, k: f32) -> Self {
+        Self {
+            turns: 0,
+            origin,
+            k,
+        }
+    }
     fn screen(&self, [x, y]: Pt) -> Pos2 {
         self.origin + turn(vec2(x as f32, y as f32), self.turns) * self.k
     }
@@ -860,7 +891,8 @@ impl View {
         let c = theme::of(p.ctx());
         p.rect_filled(rect, 0., theme::area());
         let line = c.base_tinta;
-        if app.fleet.setup.mat != "no_mat" {
+        // Com várias pranchetas, a base cobriria as vizinhas. Ela aparece no Enviar.
+        if app.fleet.setup.mat != "no_mat" && (cut || app.doc.board_count() < 2) {
             let grid = Rect::from_two_pos(self.origin, self.screen(base));
             let mat = grid.expand2(turn(MAT_MARGIN, self.turns).abs() * self.k);
             let radius = 6. * self.k;
@@ -1651,6 +1683,62 @@ impl App {
             self.message = "Cor copiada. Selecione peças antes de usar o conta-gotas.".into();
         }
     }
+    /// Apertar em outra prancheta passa a trabalhar nela, no mesmo gesto.
+    fn press_board(&mut self, ui: &egui::Ui, rect: Rect, response: &egui::Response) {
+        let (pressed, pointer, space) = ui.input(|i| {
+            let down = i.pointer.primary_pressed() || i.pointer.secondary_pressed();
+            (down, i.pointer.interact_pos(), i.key_down(egui::Key::Space))
+        });
+        let looking = matches!(self.tool, Tool::Pan | Tool::ZoomBox | Tool::ZoomDrag) || space;
+        let (Some(pointer), true) = (pointer, pressed && response.hovered()) else {
+            return;
+        };
+        if self.doc.board_count() < 2
+            || self.panel == Panel::Cut
+            || looking
+            || self.inline.is_some()
+            || !self.pen.draft.nodes.is_empty()
+        {
+            return;
+        }
+        let ([w, h], fit) = self.page_fit(rect.size());
+        let k = fit * self.zoom;
+        let turns = self.desktop.view_turns;
+        let view = View {
+            origin: rect.center() + self.pan - turn(vec2(w as f32, h as f32), turns) * k / 2.,
+            turns,
+            k,
+        };
+        let at = view.world(pointer);
+        let tol = 7. / f64::from(k);
+        // Alças e peças que passam da borda continuam na mão da ativa.
+        let own = self.tool == Tool::Select
+            && (self.bbox().is_some_and(|b| {
+                let knob = view.world(view.rect(b).center_top() - vec2(0., 24.));
+                b.pad(tol).contains(at) || distance(at, knob) < tol * 1.5
+            }) || (self.doc.shapes.iter())
+                .any(|s| !s.hidden && !s.locked && s.hit(at, tol * 0.7)));
+        if let Some(i) = self.doc.board_under(at)
+            && i != self.doc.board()
+            && !own
+        {
+            self.go_board(i);
+        }
+    }
+    /// Peças soltas em cima de outra prancheta passam a ser dela.
+    fn drop_on_board(&mut self) {
+        let Some(to) = crate::boards::middle(&self.doc.shapes, &self.sel)
+            .and_then(|c| self.doc.board_under(c))
+            .filter(|&i| i != self.doc.board())
+        else {
+            return;
+        };
+        let picks = std::mem::take(&mut self.sel);
+        let mut now = vec![];
+        self.keep_view(|a| now = a.doc.send_to_board(&picks, to));
+        self.sel = now;
+        self.message = format!("Peças levadas para {}", self.doc.board_name(to));
+    }
     fn snap_targets(&self) -> Vec<Bounds> {
         if !self.desktop.smart {
             return Vec::new();
@@ -1666,6 +1754,243 @@ impl App {
             .chain([Bounds::between([0.; 2], self.doc.size)])
             .collect()
     }
+    /// Área que a vista enquadra e quantos pontos de tela vale um milímetro nela.
+    fn page_fit(&self, area: Vec2) -> (Pt, f32) {
+        let base = mat_size(&self.fleet.setup.mat, self.doc.size);
+        let [w, h] = [base[0].max(self.doc.size[0]), base[1].max(self.doc.size[1])];
+        let fit = canvas_fit(
+            area,
+            vec2(w as f32, h as f32),
+            self.desktop.view_turns,
+            self.fleet.setup.mat != "no_mat",
+        ) * if self.panel == Panel::Cut {
+            0.894 / 0.908
+        } else {
+            1.
+        };
+        ([w, h], fit)
+    }
+    #[cfg(test)]
+    pub(crate) fn page_fit_for_tests(&self) -> (Pt, f32) {
+        self.page_fit(self.pages.area)
+    }
+    /// Troca de prancheta sem que nada saia do lugar na tela.
+    pub(crate) fn go_board(&mut self, index: usize) {
+        if index == self.doc.board() || index >= self.doc.board_count() {
+            return;
+        }
+        if self.inline.is_some() {
+            self.finish_inline(false);
+        }
+        if matches!(self.tool, Tool::Bezier | Tool::Polyline) {
+            self.finish_pen(false);
+        }
+        self.keep_view(|a| a.doc.use_board(index));
+    }
+    /// Faz uma mudança que pode trocar a prancheta ativa e corrige a vista.
+    pub(crate) fn keep_view(&mut self, change: impl FnOnce(&mut Self)) {
+        let area = self.pages.area;
+        let mark = |a: &Self| {
+            let ([w, h], fit) = a.page_fit(area);
+            let [x, y] = a.doc.board_at(a.doc.board());
+            (a.doc.board_id(a.doc.board()), [x + w / 2., y + h / 2.], fit)
+        };
+        let (id, center, fit) = mark(self);
+        change(self);
+        if self.doc.board_id(self.doc.board()) == id {
+            return;
+        }
+        self.sel.clear();
+        self.gesture = None;
+        self.pen = Default::default();
+        self.images.calibration = None;
+        self.util.magnet = None;
+        self.layer = 1;
+        self.arte.leave_board();
+        if area == Vec2::ZERO {
+            return;
+        }
+        self.follow_mat();
+        let (_, now, next) = mark(self);
+        let k = fit * self.zoom;
+        self.zoom = (k / next).clamp(0.15, 24.);
+        let d = vec2((now[0] - center[0]) as f32, (now[1] - center[1]) as f32);
+        self.pan += turn(d, self.desktop.view_turns) * k;
+        self.glide.jump(self.pan, self.zoom);
+    }
+    /// Enquadra todas as pranchetas.
+    pub(crate) fn fit_boards(&mut self) {
+        let area = self.pages.area;
+        if self.doc.board_count() < 2 {
+            return self.fit();
+        }
+        self.pages.show_all = area == Vec2::ZERO;
+        if self.pages.show_all {
+            return;
+        }
+        let turns = self.desktop.view_turns;
+        let all = self.doc.all_boards().pad(12.);
+        let size = turn(vec2(all.size()[0] as f32, all.size()[1] as f32), turns).abs();
+        let k = ((area.x - 40.) / size.x).min((area.y - 60.) / size.y);
+        let ([w, h], fit) = self.page_fit(area);
+        self.zoom = (k / fit).clamp(0.15, 24.);
+        let c = all.center();
+        let off = vec2((w / 2. - c[0]) as f32, (h / 2. - c[1]) as f32);
+        self.pan = turn(off, turns) * fit * self.zoom;
+        self.glide.fit = true;
+    }
+    /// As peças da prancheta ativa, por cima da arte na aba Avançado.
+    pub(crate) fn pieces_over(&mut self, p: &egui::Painter, view: &View) {
+        self.images.sync(p.ctx(), &self.doc);
+        self.paint_pieces(p, view, self.doc.board());
+    }
+    fn paint_pieces(&self, p: &egui::Painter, view: &View, index: usize) {
+        for s in self.doc.board_shapes(index).iter().filter(|s| !s.hidden) {
+            if let Some(shade) = s.shadow_view() {
+                paint_shape(p, view, &self.images, &shade, true);
+            }
+            paint_shape(p, view, &self.images, s, false);
+        }
+    }
+    /// Papel, arte e peças de uma prancheta.
+    fn paint_board(&mut self, p: &egui::Painter, view: &View, index: usize) {
+        let page = view.rect(Bounds::between([0.; 2], self.doc.board_size(index)));
+        let [r, g, b] = self.desktop.paper;
+        p.rect_filled(page, 0., Color32::from_rgb(r, g, b));
+        let edge = Stroke::new(1_f32, theme::of(p.ctx()).borda);
+        p.rect_stroke(page, 0., edge, egui::StrokeKind::Outside);
+        self.paint_art(p, view, index);
+        self.paint_pieces(p, view, index);
+    }
+    /// A arte da aba Avançado, embaixo das peças.
+    fn paint_art(&mut self, p: &egui::Painter, view: &View, index: usize) {
+        let Some(art) = self.doc.board_art(index).cloned() else {
+            return;
+        };
+        let size = self.doc.board_size(index);
+        let canvas = art.canvas(size);
+        let unit: Pt = std::array::from_fn(|i| size[i] / f64::from(canvas[i]));
+        let clip = p.clip_rect();
+        let (a, b) = (view.world(clip.min), view.world(clip.max));
+        let px = |v: f64, axis: usize| (v / unit[axis]).clamp(-1e6, 1e6) as i32;
+        let seen = crate::arte::pixels::Area::new(
+            px(a[0].min(b[0]), 0) - 1,
+            px(a[1].min(b[1]), 1) - 1,
+            px(a[0].max(b[0]), 0) + 2,
+            px(a[1].max(b[1]), 1) + 2,
+        );
+        let key = (
+            std::sync::Arc::as_ptr(&self.tab_token) as usize,
+            self.doc.board_id(index),
+        );
+        self.arte.stage.sync(p.ctx(), key, &art, size, seen);
+        self.arte.stage.paint(p, key, |[x, y]| {
+            view.screen([f64::from(x) * unit[0], f64::from(y) * unit[1]])
+        });
+    }
+    /// Miniatura de uma prancheta dentro de `area`. Devolve onde a folha ficou.
+    pub(crate) fn board_picture(&mut self, p: &egui::Painter, area: Rect, index: usize) -> Rect {
+        self.images.sync(p.ctx(), &self.doc);
+        let [w, h] = self.doc.board_size(index);
+        let k = (area.width() / w as f32).min(area.height() / h as f32);
+        let page = Rect::from_center_size(area.center(), vec2(w as f32, h as f32) * k);
+        let view = View {
+            turns: 0,
+            origin: page.min,
+            k,
+        };
+        let p = p.with_clip_rect(p.clip_rect().intersect(page.expand(1.)));
+        self.paint_board(&p, &view, index);
+        page
+    }
+    /// Pranchetas em volta da ativa e o nome de cada uma, que serve de alça.
+    fn board_labels(&mut self, ui: &mut egui::Ui, rect: Rect, view: &View) {
+        let count = self.doc.board_count();
+        if count < 2 {
+            return;
+        }
+        let p = ui.painter_at(rect);
+        let c = theme::of(ui.ctx());
+        let mut go = None;
+        let mut moved = None;
+        for i in 0..count {
+            let [x, y] = self.doc.board_offset(i);
+            let [w, h] = self.doc.board_size(i);
+            let page = view.rect(Bounds::between([x, y], [x + w, y + h]));
+            if !rect.expand(30.).intersects(page) {
+                continue;
+            }
+            let on = i == self.doc.board();
+            let font = if on {
+                theme::titulo(12.)
+            } else {
+                FontId::proportional(12.)
+            };
+            let ink = if on { c.sobre_primaria } else { c.tinta };
+            let mut job =
+                egui::text::LayoutJob::simple_singleline(self.doc.board_name(i), font, ink);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(page.width().max(60.) - 16.);
+            let text = p.layout_job(job);
+            let size = text.size() + vec2(16., 6.);
+            let r = Rect::from_min_size(page.left_top() - vec2(0., size.y + 6.), size);
+            let id = ui.id().with(("nome da prancheta", self.doc.board_id(i)));
+            let res = ui.interact(r.intersect(rect), id, Sense::click_and_drag());
+            res.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Button,
+                    true,
+                    on,
+                    self.doc.board_name(i),
+                )
+            });
+            let hot = crate::motion::fade(ui.ctx(), id, res.hovered() || res.dragged());
+            let fill = if on {
+                c.primaria
+            } else {
+                c.painel.lerp_to_gamma(c.tinta_ativa, hot)
+            };
+            let edge = Stroke::new(1_f32, if on { c.primaria } else { c.contorno });
+            p.rect(r, theme::RAIO - 3, fill, edge, egui::StrokeKind::Inside);
+            p.galley(r.min + vec2(8., 3.), text, ink);
+            if on {
+                p.rect_stroke(
+                    page,
+                    0.,
+                    Stroke::new(1.5_f32, c.primaria),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if res.dragged() {
+                moved = Some((i, res.drag_delta(), res.drag_started()));
+            }
+            if res.clicked() {
+                go = Some(i);
+            }
+            let res = res.on_hover_cursor(egui::CursorIcon::Grab);
+            if !res.dragged() {
+                res.on_hover_text("Clique para usar • Arraste para mudar de lugar");
+            }
+        }
+        if let Some((i, by, start)) = moved.filter(|m| m.1 != Vec2::ZERO || m.2) {
+            if start {
+                self.checkpoint();
+            }
+            let d = unturn(
+                [f64::from(by.x / view.k), f64::from(by.y / view.k)],
+                view.turns,
+            );
+            let at = self.doc.board_at(i);
+            self.doc.place_board(i, [at[0] + d[0], at[1] + d[1]]);
+            if i == self.doc.board() {
+                // A vista gira em torno da ativa, então ela anda com a mão.
+                self.pan += by;
+                self.glide.jump(self.pan, self.zoom);
+            }
+        }
+        if let Some(i) = go {
+            self.go_board(i);
+        }
+    }
     pub fn canvas(&mut self, ui: &mut egui::Ui) {
         let (id, full) = ui.allocate_space(ui.available_size());
         let rect = Rect::from_min_size(
@@ -1675,17 +2000,14 @@ impl App {
         let response = ui.interact(rect, id, Sense::click_and_drag());
         crate::ui::marca(ui, "área", rect);
         let p = ui.painter_at(rect);
+        self.pages.area = rect.size();
+        if self.pages.show_all && self.panel != Panel::Cut {
+            self.fit_boards();
+        }
+        self.press_board(ui, rect, &response);
         let base = mat_size(&self.fleet.setup.mat, self.doc.size);
-        let [w, h] = [base[0].max(self.doc.size[0]), base[1].max(self.doc.size[1])];
         let turns = self.desktop.view_turns;
-        let page = vec2(w as f32, h as f32);
-        let has_mat = self.fleet.setup.mat != "no_mat";
-        let fit = canvas_fit(rect.size(), page, turns, has_mat)
-            * if self.panel == Panel::Cut {
-                0.894 / 0.908
-            } else {
-                1.
-            };
+        let ([w, h], fit) = self.page_fit(rect.size());
         let pointer = ui
             .input(|i| i.pointer.interact_pos())
             .unwrap_or(rect.center());
@@ -1763,6 +2085,26 @@ impl App {
             None
         };
         view.grid(&p, rect, self, base);
+        if self.panel != Panel::Cut {
+            self.images.sync(ui.ctx(), &self.doc);
+            for i in 0..self.doc.board_count() {
+                if i == self.doc.board() {
+                    continue;
+                }
+                let [x, y] = self.doc.board_offset(i);
+                let near = View {
+                    turns,
+                    origin: view.screen([x, y]),
+                    k,
+                };
+                let [w, h] = self.doc.board_size(i);
+                let page = near.rect(Bounds::between([0.; 2], [w, h]));
+                if rect.intersects(page) {
+                    self.paint_board(&p, &near, i);
+                }
+            }
+            self.paint_art(&p, &view, self.doc.board());
+        }
         crate::ui::marca(
             ui,
             "papel",
@@ -1976,7 +2318,6 @@ impl App {
                 p.circle_filled(point, 4., CLARO.tinta);
             }
         } else {
-            self.images.sync(ui.ctx(), &self.doc);
             if self.panel == Panel::Marks && self.gesture.is_none() {
                 for s in self.bleed_preview() {
                     view.draw(&p, s);
@@ -2115,7 +2456,11 @@ impl App {
                     }
                 }
             }
+            let moving = matches!(self.gesture, Some(Gesture::Move(..)));
             self.drag(snap, at, delta, released, &view, &p);
+            if moving && self.gesture.is_none() {
+                self.drop_on_board();
+            }
             for s in self.ghost() {
                 let trace = self.ghost_is_trace();
                 let mut s = Shape {
@@ -2311,6 +2656,9 @@ impl App {
             view.draw(&p, &s)
         }
         self.inline_widget(ui, &view, rect);
+        if self.panel != Panel::Cut {
+            self.board_labels(ui, rect, &view);
+        }
         if response.hovered() {
             tag(
                 &p,

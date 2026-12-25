@@ -190,6 +190,13 @@ impl Options {
         Ok(())
     }
     fn layout(&self, doc: &Doc, sel: &[usize]) -> Result<Doc> {
+        // A arte da prancheta entra como mais uma imagem, embaixo das peças.
+        let whole = doc.with_art();
+        let shift: Vec<_> = sel
+            .iter()
+            .map(|i| i + whole.shapes.len() - doc.shapes.len())
+            .collect();
+        let (doc, sel) = (&*whole, &shift[..]);
         let source = self.source(doc, sel);
         let b = bounds(source.iter().copied()).context("Inclua pelo menos uma peça visível.")?;
         let copies = self.cols * self.rows;
@@ -206,6 +213,7 @@ impl Options {
             size: self.size,
             shapes: vec![],
             marks: false,
+            boards: Default::default(),
             ..doc.clone()
         };
         let mut id = 0;

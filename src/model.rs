@@ -199,8 +199,14 @@ impl Default for Registration {
         }
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Doc {
+    /// Camadas de imagem da aba Avançado, embaixo das peças.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<std::sync::Arc<crate::arte::Art>>,
+    /// As outras pranchetas do projeto. Veja `boards.rs`.
+    #[serde(default, skip_serializing_if = "crate::boards::Boards::single")]
+    pub boards: crate::boards::Boards,
     #[serde(default)]
     pub registration_settings: Registration,
     #[serde(default)]
@@ -220,7 +226,7 @@ pub struct Doc {
     pub passes: u8,
     pub blade: u8,
 }
-fn load_project_shapes<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn load_project_shapes<'de, D: serde::Deserializer<'de>>(
     reader: D,
 ) -> Result<Vec<Shape>, D::Error> {
     let mut shapes = Vec::<Shape>::deserialize(reader)?;
@@ -239,6 +245,8 @@ fn load_project_shapes<'de, D: serde::Deserializer<'de>>(
 impl Default for Doc {
     fn default() -> Self {
         Self {
+            art: None,
+            boards: Default::default(),
             bleed: None,
             layer_names: Default::default(),
             guides: Default::default(),
@@ -565,6 +573,10 @@ impl Doc {
             self.size.iter().all(|x| (1.0..=10000.).contains(x)),
             "Página inválida"
         );
+        self.check_boards()?;
+        if let Some(art) = &self.art {
+            art.validate(self.size)?;
+        }
         for s in &self.shapes {
             if let Some(field) = &s.image_field {
                 ensure!(

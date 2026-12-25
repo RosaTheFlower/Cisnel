@@ -1,0 +1,1274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Aba Avançado: estado, ferramentas, teclado e ações sobre a prancheta.
+use super::brush::Brush;
+use super::pixels::{Area, Pixels};
+use super::select::{Mode, Selection};
+use super::stage::Stage;
+use super::view::{Gesture, Turn};
+use super::{Art, DPI, Layer, Mask, compose, fill};
+use crate::clip::{Edit, Outside};
+use crate::icons::Icon;
+use crate::model::{Action, Bounds, Doc, INK, Pt, Shape, bounds};
+use crate::rails::{self, Grid};
+use crate::shell::command_bar::{command_icon, divider, row, strip};
+use crate::theme::{self, t};
+use crate::ui::Check;
+use crate::{App, board_map, import, output};
+use anyhow::{Context, Result, ensure};
+use eframe::egui::{self, Frame, Key, Rect, Sense, Stroke, Ui, Vec2, vec2};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tool {
+    Move,
+    Rect,
+    Oval,
+    Lasso,
+    Wand,
+    Brush,
+    Eraser,
+    Bucket,
+    Gradient,
+    Dropper,
+    Shape,
+    Stamp,
+    Smudge,
+    Blur,
+    Dodge,
+    Burn,
+}
+/// Ferramenta, desenho, nome e tecla, na ordem da barra.
+pub(super) const TOOLS: [(Tool, Icon, &str, Key); 16] = [
+    (Tool::Move, Icon::Move, "Mover camada", Key::V),
+    (Tool::Rect, Icon::Marquee, "Seleção retangular", Key::M),
+    (Tool::Oval, Icon::MarqueeOval, "Seleção oval", Key::O),
+    (Tool::Lasso, Icon::Lasso, "Laço", Key::L),
+    (Tool::Wand, Icon::Wand, "Varinha mágica", Key::W),
+    (Tool::Dropper, Icon::Dropper, "Conta-gotas", Key::I),
+    (Tool::Brush, Icon::Brush, "Pincel", Key::B),
+    (Tool::Eraser, Icon::Eraser, "Borracha", Key::E),
+    (Tool::Bucket, Icon::Bucket, "Balde de tinta", Key::G),
+    (Tool::Gradient, Icon::Gradient, "Degradê", Key::D),
+    (Tool::Shape, Icon::Combine, "Formas", Key::U),
+    (Tool::Stamp, Icon::Stamp, "Carimbo", Key::S),
+    (Tool::Smudge, Icon::Smudge, "Borrar com o dedo", Key::R),
+    (Tool::Blur, Icon::Blur, "Desfocar", Key::F),
+    (Tool::Dodge, Icon::Light, "Clarear", Key::C),
+    (Tool::Burn, Icon::Burn, "Escurecer", Key::K),
+];
+/// Teclas da aba, para a janela de atalhos.
+pub(crate) fn shortcuts() -> Vec<(&'static str, String)> {
+    let mut out: Vec<_> = TOOLS.iter().map(|t| (t.2, t.3.name().to_owned())).collect();
+    out.extend(
+        [
+            ("Diminuir ou aumentar o pincel", "[ e ]"),
+            ("Mudar a dureza", "Shift+[ e Shift+]"),
+            ("Trocar as duas cores", "X"),
+            ("Pegar cor com o pincel", "Alt+clique"),
+            ("Marcar a origem do carimbo", "Alt+clique"),
+            ("Somar ou tirar da seleção", "Shift ou Alt"),
+            ("Limpar a seleção", "Ctrl+D"),
+            ("Inverter a seleção", "Ctrl+Shift+I"),
+            ("Transformar a camada", "Ctrl+T"),
+            ("Camada nova", "Ctrl+Shift+N"),
+            ("Duplicar camada ou seleção", "Ctrl+J"),
+            ("Juntar camadas", "Ctrl+E"),
+            ("Agrupar e separar", "Ctrl+G e Ctrl+Shift+G"),
+        ]
+        .map(|(n, k)| (n, k.to_owned())),
+    );
+    out
+}
+impl Tool {
+    /// Posição da ponta desta ferramenta em `Studio::tips`.
+    fn tip(self) -> Option<usize> {
+        use Tool::*;
+        [Brush, Eraser, Stamp, Smudge, Blur, Dodge, Burn]
+            .iter()
+            .position(|t| *t == self)
+    }
+    pub(super) fn selects(self) -> bool {
+        matches!(self, Tool::Rect | Tool::Oval | Tool::Lasso | Tool::Wand)
+    }
+}
+pub(crate) struct Studio {
+    /// A aba Avançado está em uso.
+    pub open: bool,
+    pub stage: Stage,
+    pub(super) tool: Tool,
+    tips: [Brush; 7],
+    /// Cor da frente e a de trás, em RGBA.
+    pub(super) ink: [u8; 4],
+    pub(super) back: [u8; 4],
+    pub(super) recent: Vec<[u8; 4]>,
+    /// Matiz, saturação e brilho da cor da frente, para o matiz não sumir no cinza.
+    pub(super) hsv: ([u8; 4], [f32; 3]),
+    pub(super) sel: Option<Arc<Selection>>,
+    pub(super) border: Arc<Vec<[[i32; 2]; 2]>>,
+    pub(super) mode: Mode,
+    pub(super) tolerance: u8,
+    pub(super) near: bool,
+    /// Varinha e balde olham todas as camadas.
+    pub(super) all_layers: bool,
+    pub(super) round: bool,
+    pub(super) fade: bool,
+    /// 0 retângulo, 1 oval, 2 linha.
+    pub(super) form: usize,
+    pub(super) line: f32,
+    pub(super) pick_layer: bool,
+    pub(super) gesture: Option<Gesture>,
+    pub(super) turn: Option<Turn>,
+    pub(super) source: Option<[f32; 2]>,
+    /// Camadas marcadas na lista, além da ativa.
+    pub(super) picks: Vec<u32>,
+    pub(super) on_mask: bool,
+    pub(super) folded: std::collections::HashSet<u32>,
+    pub(super) rename: Option<(u32, String)>,
+    pub(super) drag: Option<u32>,
+    pub(super) vectors: bool,
+    pub(super) papers: bool,
+    pub(super) grow: f32,
+    /// Em janela baixa, cor e camadas dividem o painel.
+    pub(super) shown: usize,
+    pub(super) thumbs: std::collections::HashMap<u32, (u64, egui::TextureHandle)>,
+    blank: Option<(Pt, Arc<Art>)>,
+    /// Vista que não está em uso: a do Desenhar com a aba aberta, a daqui com ela fechada.
+    other: (f32, Vec2),
+    clip: Option<(image::RgbaImage, [i32; 2])>,
+    #[cfg(not(windows))]
+    system: Option<arboard::Clipboard>,
+}
+impl Default for Studio {
+    fn default() -> Self {
+        let soft = Brush {
+            hard: 0.2,
+            opacity: 0.5,
+            size: 60.,
+            ..Brush::default()
+        };
+        Self {
+            open: false,
+            stage: Stage::default(),
+            tool: Tool::Brush,
+            tips: [
+                Brush::default(),
+                Brush {
+                    size: 50.,
+                    ..Brush::default()
+                },
+                Brush {
+                    hard: 0.5,
+                    size: 60.,
+                    ..Brush::default()
+                },
+                Brush {
+                    opacity: 0.7,
+                    spacing: 0.05,
+                    smooth: 0.,
+                    ..soft
+                },
+                Brush {
+                    spacing: 0.25,
+                    smooth: 0.,
+                    ..soft
+                },
+                soft,
+                soft,
+            ],
+            ink: [20, 20, 24, 255],
+            back: [255; 4],
+            recent: vec![],
+            hsv: ([0; 4], [0.; 3]),
+            sel: None,
+            border: Arc::default(),
+            mode: Mode::New,
+            tolerance: 32,
+            near: true,
+            all_layers: true,
+            round: false,
+            fade: false,
+            form: 0,
+            line: 6.,
+            pick_layer: false,
+            gesture: None,
+            turn: None,
+            source: None,
+            picks: vec![],
+            on_mask: false,
+            folded: Default::default(),
+            rename: None,
+            drag: None,
+            vectors: true,
+            papers: false,
+            grow: 4.,
+            shown: 1,
+            thumbs: Default::default(),
+            blank: None,
+            other: (1., Vec2::ZERO),
+            clip: None,
+            #[cfg(not(windows))]
+            system: None,
+        }
+    }
+}
+impl Studio {
+    /// Esquece o que só vale para a prancheta em uso.
+    pub(crate) fn leave_board(&mut self) {
+        self.gesture = None;
+        self.turn = None;
+        self.source = None;
+        self.picks.clear();
+        self.on_mask = false;
+        self.rename = None;
+        self.drag = None;
+        self.thumbs.clear();
+        self.set_selection(None);
+    }
+    pub(super) fn set_selection(&mut self, sel: Option<Selection>) {
+        let sel = sel.filter(|s| !s.is_empty());
+        self.border = Arc::new(sel.as_ref().map(Selection::border).unwrap_or_default());
+        self.sel = sel.map(Arc::new);
+    }
+    pub(super) fn tip(&mut self) -> Option<&mut Brush> {
+        self.tool.tip().map(|i| &mut self.tips[i])
+    }
+    pub(super) fn keep_color(&mut self) {
+        let c = self.ink;
+        self.recent.retain(|r| *r != c);
+        self.recent.insert(0, c);
+        self.recent.truncate(16);
+    }
+}
+impl App {
+    // ---- Abrir e fechar ----
+    pub(crate) fn open_studio(&mut self) {
+        if self.arte.open {
+            self.desktop.home = false;
+            self.workspace.library = false;
+            return;
+        }
+        if self.ask_board(board_map::Ask::Paint) {
+            return;
+        }
+        self.enter_studio();
+    }
+    fn enter_studio(&mut self) {
+        if self.inline.is_some() {
+            self.finish_inline(false);
+        }
+        self.select_tool(crate::Tool::Select);
+        self.close_studio();
+        self.sel.clear();
+        self.gesture = None;
+        self.desktop.home = false;
+        self.workspace.library = false;
+        if matches!(self.panel, crate::Panel::Cut | crate::Panel::Media) {
+            self.panel = crate::Panel::Page;
+            self.media.split = false;
+        }
+        self.arte.open = true;
+        self.arte.other = (self.zoom, self.pan);
+        self.fit();
+    }
+    pub(crate) fn close_studio(&mut self) {
+        if !std::mem::take(&mut self.arte.open) {
+            return;
+        }
+        self.finish_turn(true);
+        self.arte.gesture = None;
+        (self.zoom, self.pan) = self.arte.other;
+        self.glide.jump(self.pan, self.zoom);
+    }
+    /// Faz algo que mexe na vista do Desenhar e volta para cá.
+    pub(crate) fn outside_studio(&mut self, f: impl FnOnce(&mut Self)) {
+        let was = self.arte.open;
+        self.close_studio();
+        f(self);
+        if was {
+            self.enter_studio();
+        }
+    }
+    // ---- Arte da prancheta ----
+    /// A arte, ou uma em branco que só entra no projeto quando for usada.
+    pub(super) fn art_now(&mut self) -> Arc<Art> {
+        if let Some(a) = &self.doc.art {
+            return a.clone();
+        }
+        let size = self.doc.size;
+        match &self.arte.blank {
+            Some((s, a)) if *s == size => a.clone(),
+            _ => {
+                let a = Arc::new(Art::new(Art::fitting(size, DPI)));
+                self.arte.blank = Some((size, a.clone()));
+                a
+            }
+        }
+    }
+    pub(super) fn canvas_size(&mut self) -> [i32; 2] {
+        let size = self.doc.size;
+        self.art_now().canvas(size)
+    }
+    /// Muda a arte sem criar um passo no histórico.
+    pub(super) fn art_mut(&mut self) -> &mut Art {
+        if self.doc.art.is_none() {
+            self.doc.art = Some(self.art_now());
+        }
+        Arc::make_mut(self.doc.art.get_or_insert_with(|| Arc::new(Art::new(DPI))))
+    }
+    pub(super) fn edit_art<R>(&mut self, f: impl FnOnce(&mut Art) -> R) -> R {
+        self.checkpoint();
+        f(self.art_mut())
+    }
+    pub(super) fn use_layer(&mut self, id: u32) {
+        if self.art_now().active != id {
+            self.arte.on_mask = false;
+            self.art_mut().active = id;
+        }
+    }
+    /// Camada em que dá para pintar agora, ou o motivo de não dar.
+    pub(super) fn paintable(&mut self) -> Result<u32> {
+        let art = self.art_now();
+        let l = art.get(art.active).context("Escolha uma camada")?;
+        ensure!(!art.is_locked(l.id), "A camada “{}” está travada", l.name);
+        ensure!(!art.is_hidden(l.id), "A camada “{}” está oculta", l.name);
+        if self.arte.on_mask && l.mask.is_some() {
+            return Ok(l.id);
+        }
+        ensure!(!l.group, "Isto é um grupo. Escolha uma camada dentro dele");
+        Ok(l.id)
+    }
+    /// Pontos em que as ferramentas mexem: a pintura ou a máscara da camada.
+    pub(super) fn target(&mut self, id: u32) -> Option<&mut Pixels> {
+        let on_mask = self.arte.on_mask;
+        let l = self.art_mut().get_mut(id)?;
+        match &mut l.mask {
+            Some(m) if on_mask => Some(&mut m.pixels),
+            _ => Some(&mut l.pixels),
+        }
+    }
+    /// Avisa na faixa de baixo em vez de abrir uma janela no meio do traço.
+    pub(super) fn try_art(&mut self, f: impl FnOnce(&mut Self) -> Result<()>) {
+        if let Err(e) = f(self) {
+            self.message = format!("{e:#}");
+        }
+    }
+    pub(super) fn chosen_layers(&mut self) -> Vec<u32> {
+        let art = self.art_now();
+        let mut out: Vec<_> = self
+            .arte
+            .picks
+            .iter()
+            .copied()
+            .filter(|&id| art.get(id).is_some())
+            .collect();
+        if !out.contains(&art.active) {
+            out = vec![art.active];
+        }
+        out
+    }
+    // ---- Ações ----
+    pub(super) fn add_layer(&mut self, layer: Layer) -> u32 {
+        self.arte.picks.clear();
+        self.arte.on_mask = false;
+        self.edit_art(|a| a.insert(layer))
+    }
+    pub(super) fn new_layer(&mut self) {
+        let n = self.art_now().layers.iter().filter(|l| !l.group).count() + 1;
+        self.add_layer(Layer::new(0, format!("Camada {n}")));
+    }
+    pub(super) fn remove_layers(&mut self) {
+        let ids = self.chosen_layers();
+        self.try_art(|a| {
+            let art = a.art_now();
+            ensure!(
+                !ids.iter().any(|&i| art.is_locked(i)),
+                "Destrave a camada para excluir"
+            );
+            a.edit_art(|x| {
+                ids.iter().for_each(|&i| x.remove(i));
+                if x.layers.is_empty() {
+                    x.layers.push(Layer::new(1, "Camada 1"));
+                    x.active = 1;
+                }
+            });
+            a.arte.picks.clear();
+            a.arte.on_mask = false;
+            Ok(())
+        });
+    }
+    /// Uma imagem vira camada, no centro, reduzida se passar da prancheta.
+    pub(crate) fn picture_layer(
+        &mut self,
+        img: &image::RgbaImage,
+        name: &str,
+        at: Option<[i32; 2]>,
+    ) {
+        let [w, h] = self.canvas_size();
+        let (iw, ih) = (img.width() as i32, img.height() as i32);
+        let k = (f64::from(w) / f64::from(iw)).min(f64::from(h) / f64::from(ih));
+        let small;
+        let img = if k < 1. {
+            let to = |v: i32| (f64::from(v) * k).round().max(1.) as u32;
+            let filter = image::imageops::FilterType::CatmullRom;
+            small = image::imageops::resize(img, to(iw), to(ih), filter);
+            &small
+        } else {
+            img
+        };
+        let (iw, ih) = (img.width() as i32, img.height() as i32);
+        let mut l = Layer::new(0, name);
+        l.pixels = Pixels::from_image(img, [0; 2]);
+        l.offset = at
+            .filter(|_| k >= 1.)
+            .unwrap_or([(w - iw) / 2, (h - ih) / 2]);
+        self.add_layer(l);
+        self.arte.tool = Tool::Move;
+    }
+    pub(crate) fn picture_file(&mut self, path: &std::path::Path) -> Result<()> {
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let img = image::ImageReader::open(path)?
+            .with_guessed_format()?
+            .decode()
+            .with_context(|| format!("{} não abriu como imagem", path.display()))?;
+        self.picture_layer(&img.into_rgba8(), &name, None);
+        Ok(())
+    }
+    /// Arquivos soltos aqui: imagens viram camadas. Os outros seguem o caminho de sempre.
+    pub(crate) fn studio_drop(&mut self, path: &std::path::Path) -> bool {
+        let photo = path.extension().is_some_and(|e| {
+            let e = e.to_string_lossy().to_lowercase();
+            ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"].contains(&e.as_str())
+        });
+        if self.arte.open && !self.desktop.home && !self.workspace.library && photo {
+            self.run(|a| a.picture_file(path));
+            return true;
+        }
+        false
+    }
+    /// Cada imagem do Desenhar vira uma camada e sai de lá.
+    pub(super) fn bring_pictures(&mut self) -> Result<()> {
+        let pics: Vec<usize> = (self.doc.shapes.iter().enumerate())
+            .filter(|(_, s)| s.raster.is_some() && !s.hidden && !s.locked)
+            .map(|(i, _)| i)
+            .collect();
+        ensure!(!pics.is_empty(), "Não há imagens soltas no Desenhar");
+        let layers: Result<Vec<_>> = pics
+            .iter()
+            .map(|&i| {
+                let mut s = self.doc.shapes[i].clone();
+                s.no_print = false;
+                self.drawn_layer(vec![s])
+            })
+            .collect();
+        let layers = layers?;
+        self.checkpoint();
+        for i in pics.iter().rev() {
+            self.doc.shapes.remove(*i);
+        }
+        let n = layers.len();
+        for l in layers {
+            self.art_mut().insert(l);
+        }
+        self.message = format!("{n} imagem(ns) trazidas para as camadas");
+        Ok(())
+    }
+    /// As peças desenhadas viram pontos em uma camada nova. Elas continuam no Desenhar.
+    pub(super) fn copy_pieces(&mut self) -> Result<()> {
+        let list: Vec<Shape> = self.doc.visible().cloned().collect();
+        ensure!(!list.is_empty(), "Não há peças no Desenhar");
+        let layer = self.drawn_layer(list)?;
+        self.add_layer(layer);
+        self.message =
+            "As peças continuam no Desenhar. Oculte-as para não imprimir em dobro.".into();
+        Ok(())
+    }
+    fn drawn_layer(&mut self, shapes: Vec<Shape>) -> Result<Layer> {
+        let art = self.art_now();
+        let name = if shapes.len() == 1 {
+            shapes[0].name.clone()
+        } else {
+            "Peças".into()
+        };
+        let area = bounds(&shapes).context("Peça sem tamanho")?;
+        let inside = Bounds::between([0.; 2], self.doc.size);
+        ensure!(
+            (0..2).all(|k| area.min[k] < inside.max[k] && area.max[k] > inside.min[k]),
+            "A peça “{name}” está fora da prancheta"
+        );
+        let page = Doc {
+            size: self.doc.size,
+            shapes,
+            ..Doc::default()
+        };
+        let png = output::encode(&page, "png", art.dpi)?;
+        let img = image::load_from_memory(&png)?.into_rgba8();
+        let mut l = Layer::new(0, name);
+        l.pixels = Pixels::from_image(&img, [0; 2]);
+        Ok(l)
+    }
+    /// A camada, ou o grupo, vira uma imagem comum no Desenhar.
+    pub(super) fn send_layer(&mut self) -> Result<()> {
+        let art = self.art_now();
+        let id = art.active;
+        let canvas = art.canvas(self.doc.size);
+        let mut one = (*art).clone();
+        for up in [id] {
+            if let Some(l) = one.get_mut(up) {
+                l.hidden = false;
+            }
+        }
+        let made = one.flatten(&[id], canvas).context("Camada vazia")?;
+        let l = one.get(made).context("Camada vazia")?;
+        let area = l.pixels.extent().context("A camada está vazia")?;
+        let img = l.pixels.image(area).context("A camada está vazia")?;
+        let mm = 25.4 / f64::from(art.dpi);
+        let [x0, y0, x1, y1] = [area.x0, area.y0, area.x1, area.y1].map(|v| f64::from(v) * mm);
+        let mut s = Shape::new(
+            &l.name,
+            vec![
+                Bounds {
+                    min: [x0, y0],
+                    max: [x1, y1],
+                }
+                .rect(),
+            ],
+            INK,
+        );
+        s.action = Action::Print;
+        s.raster = Some(crate::images::encode_pixels(&img)?);
+        self.checkpoint();
+        self.art_mut().remove(id);
+        s.layer = self.layer;
+        self.doc.shapes.push(s);
+        self.message = "Camada levada para o Desenhar como imagem".into();
+        Ok(())
+    }
+    pub(super) fn add_mask(&mut self) {
+        self.try_art(|a| {
+            let art = a.art_now();
+            let l = art.get(art.active).context("Escolha uma camada")?;
+            ensure!(!art.is_locked(l.id), "A camada “{}” está travada", l.name);
+            if l.mask.is_some() {
+                a.edit_art(|x| {
+                    if let Some(l) = x.get_mut(art.active) {
+                        l.mask = None;
+                    }
+                });
+                a.arte.on_mask = false;
+                return Ok(());
+            }
+            let canvas = art.canvas(a.doc.size);
+            let whole = Area::new(0, 0, canvas[0], canvas[1]);
+            let sel = a.arte.sel.clone();
+            let offset = l.offset;
+            let mut pixels = Pixels::default();
+            if sel.is_some() {
+                fill::cover(
+                    &mut pixels,
+                    offset,
+                    canvas,
+                    sel.as_deref(),
+                    false,
+                    |_, _| [0, 0, 0, 255],
+                );
+            } else {
+                // Cobre também o que a pintura tem fora da prancheta.
+                let all = art.extent(l.id).map_or(whole, |e| e.union(whole));
+                pixels.fill(all.shift(offset.map(|v| -v)), [0, 0, 0, 255]);
+            }
+            a.edit_art(|x| {
+                if let Some(l) = x.get_mut(art.active) {
+                    l.mask = Some(Mask { pixels, on: true });
+                }
+            });
+            a.arte.set_selection(None);
+            a.arte.on_mask = true;
+            a.message = "Máscara: o Pincel mostra e a Borracha esconde".into();
+            Ok(())
+        });
+    }
+    pub(super) fn merge_layers(&mut self) {
+        let ids = self.chosen_layers();
+        self.try_art(|a| {
+            let art = a.art_now();
+            let canvas = art.canvas(a.doc.size);
+            let mut ids = ids;
+            if let [one] = ids[..]
+                && let Some(l) = art.get(one).filter(|l| !l.group)
+            {
+                let below = art.children(l.parent).take_while(|s| s.id != one).last();
+                ids.push(below.context("Não há camada embaixo para juntar")?.id);
+            }
+            ensure!(
+                !ids.iter().any(|&i| art.is_locked(i)),
+                "Há uma camada travada"
+            );
+            a.edit_art(|x| x.flatten(&ids, canvas));
+            a.arte.picks.clear();
+            Ok(())
+        });
+    }
+    /// Fixa os efeitos na pintura, sem mudar a aparência.
+    pub(super) fn bake(&mut self) {
+        self.try_art(|a| {
+            let art = a.art_now();
+            let l = art.get(art.active).context("Escolha uma camada")?;
+            ensure!(!l.group, "Para um grupo, use Juntar");
+            let (id, area) = (l.id, art.reach(l.id).context("A camada está vazia")?);
+            let mut one = (*art).clone();
+            one.layers.retain(|x| x.id == id);
+            let x = &mut one.layers[0];
+            (x.parent, x.opacity, x.hidden, x.clip) = (0, 100, false, false);
+            x.blend = Default::default();
+            let pixels = Pixels::from_rgba(&compose::render(&one, area), area);
+            a.edit_art(|x| {
+                if let Some(l) = x.get_mut(id) {
+                    (l.pixels, l.offset, l.mask, l.fill) = (pixels, [0; 2], None, 100);
+                    l.effects.clear();
+                }
+            });
+            a.arte.on_mask = false;
+            Ok(())
+        });
+    }
+    pub(super) fn clear_picked(&mut self) {
+        let Some(sel) = self.arte.sel.clone() else {
+            return self.remove_layers();
+        };
+        self.try_art(|a| {
+            let id = a.paintable()?;
+            a.checkpoint();
+            let offset = a.art_now().get(id).map_or([0; 2], |l| l.offset);
+            if let Some(px) = a.target(id) {
+                fill::clear(px, offset, &sel);
+            }
+            Ok(())
+        });
+    }
+    pub(super) fn pour(&mut self, color: [u8; 4]) {
+        let sel = self.arte.sel.clone();
+        self.cover_with(sel.as_deref(), |_, _| color);
+    }
+    pub(super) fn cover_with(&mut self, sel: Option<&Selection>, at: impl Fn(i32, i32) -> [u8; 4]) {
+        self.try_art(|a| {
+            let id = a.paintable()?;
+            let canvas = a.canvas_size();
+            let art = a.art_now();
+            let l = art.get(id).context("Escolha uma camada")?;
+            let (offset, keep) = (l.offset, l.keep_alpha && !a.arte.on_mask);
+            a.checkpoint();
+            if let Some(px) = a.target(id) {
+                fill::cover(px, offset, canvas, sel, keep, at);
+            }
+            Ok(())
+        });
+    }
+    fn select_change(&mut self, f: impl FnOnce(&mut Selection)) {
+        if let Some(s) = &self.arte.sel {
+            let mut s = (**s).clone();
+            f(&mut s);
+            self.arte.set_selection(Some(s));
+        }
+    }
+    // ---- Área de transferência ----
+    pub(super) fn copy_pixels(&mut self, cut: bool) -> Result<()> {
+        let art = self.art_now();
+        let l = art.get(art.active).context("Escolha uma camada")?;
+        let mut one = (*art).clone();
+        let family = art.family(l.id);
+        one.layers.retain(|x| family.contains(&x.id));
+        if let Some(x) = one.get_mut(l.id) {
+            (x.parent, x.hidden, x.clip) = (0, false, false);
+        }
+        let area = art.reach(l.id).context("A camada está vazia")?;
+        let mut px = Pixels::from_rgba(&compose::render(&one, area), area);
+        if let Some(sel) = &self.arte.sel {
+            px = fill::lift(&px, [0; 2], sel);
+        }
+        let area = px.extent().context("Não há pintura na seleção")?;
+        let img = px.image(area).context("Não há pintura na seleção")?;
+        self.send_picture(&img);
+        self.arte.clip = Some((img, [area.x0, area.y0]));
+        if cut {
+            self.clear_picked();
+        }
+        self.message = if cut { "Recortado" } else { "Copiado" }.into();
+        Ok(())
+    }
+    fn send_picture(&mut self, img: &image::RgbaImage) {
+        let data = arboard::ImageData {
+            width: img.width() as usize,
+            height: img.height() as usize,
+            bytes: img.as_raw().into(),
+        };
+        // Sem área de transferência no sistema, a cópia continua valendo aqui dentro.
+        if let Ok(mut c) = arboard::Clipboard::new() {
+            let _ = c.set_image(data);
+            // Fora do Windows, a cópia some junto com quem a fez.
+            #[cfg(not(windows))]
+            {
+                self.arte.system = Some(c);
+            }
+        }
+    }
+    pub(crate) fn studio_paste(&mut self, outside: Outside) -> Result<()> {
+        if let Some(p) = outside.files.iter().find(|p| p.is_file()) {
+            let ext = p
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
+            ensure!(
+                import::supported(&ext),
+                "O arquivo copiado não é uma imagem"
+            );
+            return self.picture_file(&p.clone());
+        }
+        let own = self.arte.clip.clone();
+        let Some(img) = outside.image else {
+            let (img, at) = own.context("Nada para colar. Copie uma imagem.")?;
+            self.picture_layer(&img, "Colada", Some(at));
+            return Ok(());
+        };
+        // A cópia feita aqui volta para o mesmo lugar.
+        let at = own
+            .filter(|(o, _)| o.dimensions() == img.dimensions())
+            .map(|(_, at)| at);
+        self.picture_layer(&img, "Colada", at);
+        Ok(())
+    }
+    pub(crate) fn studio_clip(&mut self, request: Edit) {
+        self.finish_turn(true);
+        match request {
+            Edit::Paste => self.try_art(|a| a.studio_paste(Outside::read())),
+            Edit::Copy => self.try_art(|a| a.copy_pixels(false)),
+            Edit::Cut => self.try_art(|a| a.copy_pixels(true)),
+        }
+    }
+    /// Os comandos do menu Editar, quando esta aba está aberta.
+    pub(crate) fn studio_command(&mut self, cmd: usize) -> bool {
+        match cmd {
+            0 | 1 if self.arte.turn.is_some() => self.finish_turn(false),
+            2 => self.studio_clip(Edit::Cut),
+            3 => self.studio_clip(Edit::Copy),
+            4 | 15 => self.studio_clip(Edit::Paste),
+            5 => {
+                let size = self.canvas_size();
+                self.arte.set_selection(Some(Selection::all(size)));
+            }
+            6 => self.clear_picked(),
+            7 => self.copy_layer(),
+            8 => {
+                let ids = self.chosen_layers();
+                self.edit_art(|a| a.group(&ids));
+                self.arte.picks.clear();
+            }
+            9 => {
+                self.edit_art(|a| a.ungroup(a.active));
+            }
+            16 => self.arte.set_selection(None),
+            17 => self.arte.tool = Tool::Lasso,
+            18 => self.arte.tool = Tool::Dropper,
+            _ => return false,
+        }
+        true
+    }
+    pub(super) fn copy_layer(&mut self) {
+        // Com seleção, só o pedaço escolhido vai para a camada nova.
+        if let Some(sel) = self.arte.sel.clone() {
+            self.try_art(|a| {
+                let art = a.art_now();
+                let l = art
+                    .get(art.active)
+                    .filter(|l| !l.group)
+                    .context("Escolha uma camada")?;
+                let mut new = Layer::new(0, format!("{} (parte)", l.name));
+                new.offset = l.offset;
+                new.pixels = fill::lift(&l.pixels, l.offset, &sel);
+                ensure!(!new.pixels.is_empty(), "Não há pintura na seleção");
+                a.add_layer(new);
+                a.arte.set_selection(None);
+                Ok(())
+            });
+            return;
+        }
+        self.edit_art(|a| a.duplicate(a.active));
+        self.arte.picks.clear();
+    }
+    // ---- Teclado ----
+    pub(crate) fn studio_key(&mut self, key: Key, m: egui::Modifiers) {
+        let ctrl = m.ctrl || m.command;
+        if self.arte.turn.is_some() {
+            match key {
+                Key::Enter => return self.finish_turn(true),
+                Key::Escape => return self.finish_turn(false),
+                Key::Z if ctrl => return self.finish_turn(false),
+                _ => {}
+            }
+        }
+        if ctrl {
+            match (key, m.shift) {
+                (Key::Z, back) => self.history(!back),
+                (Key::Y, _) => self.history(false),
+                (Key::A, false) => _ = self.studio_command(5),
+                (Key::A, true) | (Key::D, false) => self.arte.set_selection(None),
+                (Key::I, true) => self.select_change(Selection::invert),
+                (Key::J, _) => self.copy_layer(),
+                (Key::G, false) => _ = self.studio_command(8),
+                (Key::G, true) => _ = self.studio_command(9),
+                (Key::E, _) => self.merge_layers(),
+                (Key::T, _) => self.start_turn(),
+                (Key::N, true) => self.new_layer(),
+                (Key::N, false) => self.new_design(),
+                (Key::W, _) => self.close_tab(),
+                (Key::S, ask) => self.run(|a| a.save(output::PROJECT_EXT, ask)),
+                (Key::O, ask) => self.run(|a| a.pick(ask)),
+                (Key::P, _) => self.run(App::print_sheet),
+                _ => _ = self.extra_shortcut(key, m),
+            }
+            return;
+        }
+        match key {
+            Key::Escape => {
+                if self.arte.gesture.take().is_none() {
+                    self.arte.set_selection(None);
+                }
+            }
+            Key::Delete | Key::Backspace => self.clear_picked(),
+            Key::X => {
+                let a = &mut self.arte;
+                std::mem::swap(&mut a.ink, &mut a.back);
+            }
+            Key::Num0 => self.fit(),
+            Key::OpenBracket | Key::CloseBracket => {
+                let up = key == Key::CloseBracket;
+                if let Some(b) = self.arte.tip() {
+                    if m.shift {
+                        b.hard = (b.hard + if up { 0.1 } else { -0.1 }).clamp(0., 1.);
+                    } else {
+                        let step = (b.size * 0.15).max(1.);
+                        b.size = (b.size + if up { step } else { -step }).clamp(1., 1000.);
+                    }
+                }
+            }
+            Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
+                let d = if m.shift { 10 } else { 1 };
+                let by = match key {
+                    Key::ArrowLeft => [-d, 0],
+                    Key::ArrowRight => [d, 0],
+                    Key::ArrowUp => [0, -d],
+                    _ => [0, d],
+                };
+                self.nudge_layers(by);
+            }
+            _ if !m.alt => {
+                if let Some(t) = TOOLS.iter().find(|t| t.3 == key) {
+                    self.finish_turn(true);
+                    self.arte.tool = t.0;
+                }
+            }
+            _ => {}
+        }
+    }
+    fn nudge_layers(&mut self, by: [i32; 2]) {
+        let ids = self.chosen_layers();
+        self.try_art(|a| {
+            let art = a.art_now();
+            ensure!(
+                !ids.iter().any(|&i| art.is_locked(i)),
+                "A camada está travada"
+            );
+            a.edit_art(|x| ids.iter().for_each(|&i| x.shift(i, by)));
+            Ok(())
+        });
+    }
+    // ---- Tela ----
+    pub(crate) fn studio(&mut self, ctx: &egui::Context) {
+        let pass = ctx.cumulative_pass_nr();
+        self.arte.stage.sweep(pass);
+        self.studio_bars(ctx);
+        self.studio_tools(ctx);
+        self.studio_side(ctx);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(theme::area()))
+            .show(ctx, |ui| self.studio_canvas(ui));
+        self.layers_window(ctx);
+    }
+    fn studio_tools(&mut self, ctx: &egui::Context) {
+        let height = ctx.available_rect().height() - 60.;
+        let grid = Grid::fit(TOOLS.len(), None, 46., height, rails::limit(ctx), None);
+        egui::SidePanel::left("arte.ferramentas")
+            .exact_width(grid.width)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(Frame::new().fill(theme::faixa()).inner_margin(0))
+            .show(ctx, |ui| {
+                rails::marker(ui, true);
+                let bar = ui.max_rect();
+                for (i, &(tool, icon, name, key)) in TOOLS.iter().enumerate() {
+                    let r = grid.rect(bar.min, i);
+                    crate::ui::marca(ui, name, r);
+                    let on = self.arte.tool == tool && self.arte.turn.is_none();
+                    let res = ui.interact(r, ui.id().with(name), Sense::click());
+                    res.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
+                    });
+                    let ink = rails::face(ui, r, true, on, res.hovered());
+                    let size = 22_f32.min(r.height() - 8.);
+                    crate::icons::paint(ui.painter(), r.center(), size, icon, ink);
+                    if res
+                        .on_hover_text(format!("{name} • {}", key.name()))
+                        .clicked()
+                    {
+                        self.finish_turn(true);
+                        self.arte.tool = tool;
+                    }
+                }
+                self.color_chips(ui, egui::pos2(bar.center().x, bar.bottom() - 30.));
+            });
+    }
+    /// Comandos gerais e, ao lado ou embaixo, as opções da ferramenta.
+    fn studio_bars(&mut self, ctx: &egui::Context) {
+        let [_, _, first, second, _] = crate::shell::command_bar::heights(ctx);
+        let together = ctx.screen_rect().width() >= 1240.;
+        strip("comandos do avançado", first).show(ctx, |ui| {
+            row(ui, |ui| {
+                for (cmd, icon, tip, on) in [
+                    (0, Icon::Undo, "Desfazer • Ctrl+Z", !self.undo.is_empty()),
+                    (1, Icon::Redo, "Refazer • Ctrl+Y", !self.redo.is_empty()),
+                ] {
+                    if command_icon(ui, icon, tip, false, on).clicked() {
+                        self.command(cmd);
+                    }
+                }
+                if command_icon(ui, Icon::Save, "Salvar • Ctrl+S", false, true).clicked() {
+                    self.run(|a| a.save(output::PROJECT_EXT, false));
+                }
+                divider(ui);
+                self.board_menu(ui);
+                self.select_menu(ui);
+                if !together {
+                    self.image_menu(ui);
+                }
+                if together {
+                    divider(ui);
+                    self.tool_options(ui);
+                }
+            });
+        });
+        if !together {
+            strip("opções do avançado", second).show(ctx, |ui| row(ui, |ui| self.tool_options(ui)));
+        }
+    }
+    fn board_menu(&mut self, ui: &mut Ui) {
+        let art = self.art_now();
+        let [w, h] = art.canvas(self.doc.size);
+        let name = self.doc.board_name(self.doc.board());
+        let mut go = None;
+        let mut dpi = None;
+        ui.menu_button(name, |ui| {
+            ui.set_min_width(230.);
+            crate::ui::note(ui, &format!("{w} × {h} pontos • {} dpi", art.dpi));
+            for i in 0..self.doc.board_count() {
+                let on = i == self.doc.board();
+                if ui.selectable_label(on, self.doc.board_name(i)).clicked() {
+                    go = Some(i);
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            if ui.button("Mapa de Pranchetas…").clicked() {
+                self.pages.map = true;
+                ui.close_menu();
+            }
+            ui.menu_button("Resolução", |ui| {
+                for d in [72, 100, 150, 200, 300, 600] {
+                    let ok = Art::fitting(self.doc.size, d) == d;
+                    let label = egui::SelectableLabel::new(art.dpi == d, format!("{d} dpi"));
+                    let res = ui.add_enabled(ok, label);
+                    if res
+                        .on_disabled_hover_text("Grande demais para esta folha")
+                        .clicked()
+                    {
+                        dpi = Some(d);
+                        ui.close_menu();
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text("Prancheta em uso e resolução");
+        if let Some(i) = go.filter(|&i| i != self.doc.board()) {
+            self.outside_studio(|a| a.go_board(i));
+        }
+        if let Some(d) = dpi.filter(|&d| d != art.dpi) {
+            self.edit_art(|a| a.resample(d));
+            self.arte.leave_board();
+        }
+    }
+    fn select_menu(&mut self, ui: &mut Ui) {
+        let some = self.arte.sel.is_some();
+        ui.menu_button("Seleção", |ui| {
+            ui.set_min_width(240.);
+            let line = |ui: &mut Ui, name: &str, keys: &str, on: bool| {
+                let hit = ui
+                    .add_enabled(on, egui::Button::new(name).shortcut_text(keys))
+                    .clicked();
+                if hit {
+                    ui.close_menu();
+                }
+                hit
+            };
+            if line(ui, "Tudo", "Ctrl+A", true) {
+                self.studio_command(5);
+            }
+            if line(ui, "Nada", "Ctrl+D", some) {
+                self.arte.set_selection(None);
+            }
+            if line(ui, "Inverter", "Ctrl+Shift+I", some) {
+                self.select_change(Selection::invert);
+            }
+            if line(ui, "Pela pintura da camada", "", true) {
+                self.select_layer_pixels();
+            }
+            ui.separator();
+            ui.add(
+                egui::DragValue::new(&mut self.arte.grow)
+                    .range(1. ..=200.)
+                    .prefix("Medida: ")
+                    .suffix(" px"),
+            );
+            let by = self.arte.grow;
+            if line(ui, "Aumentar", "", some) {
+                self.select_change(|s| s.grow(by));
+            }
+            if line(ui, "Diminuir", "", some) {
+                self.select_change(|s| s.grow(-by));
+            }
+            if line(ui, "Amaciar a borda", "", some) {
+                self.select_change(|s| s.feather(by));
+            }
+            ui.separator();
+            if line(ui, "Preencher com a cor da frente", "", true) {
+                self.pour(self.arte.ink);
+            }
+            if line(ui, "Apagar o que está dentro", "Del", some) {
+                self.clear_picked();
+            }
+            if line(ui, "Copiar para uma camada nova", "Ctrl+J", some) {
+                self.copy_layer();
+            }
+        });
+    }
+    fn select_layer_pixels(&mut self) {
+        let size = self.canvas_size();
+        let art = self.art_now();
+        if let Some(l) = art.get(art.active).filter(|l| !l.group) {
+            let mut s = Selection::empty(size);
+            let area = s.canvas();
+            l.pixels
+                .rows(area.shift(l.offset.map(|v| -v)), |x, y, row| {
+                    let i = area.index(x + l.offset[0], y + l.offset[1]);
+                    for (o, p) in s.px[i..].iter_mut().zip(row.chunks_exact(4)) {
+                        *o = p[3];
+                    }
+                });
+            self.arte.set_selection(Some(s));
+        }
+    }
+    /// Girar, virar e transformar.
+    fn image_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button("Camada", |ui| self.turn_rows(ui));
+    }
+    pub(super) fn turn_rows(&mut self, ui: &mut Ui) {
+        ui.set_min_width(230.);
+        let free = egui::Button::new("Transformar…").shortcut_text("Ctrl+T");
+        if ui.add(free).clicked() {
+            self.start_turn();
+            ui.close_menu();
+        }
+        for (name, scale, angle) in [
+            ("Virar na horizontal", [-1., 1.], 0.),
+            ("Virar na vertical", [1., -1.], 0.),
+            ("Girar 90° à direita", [1., 1.], 90.),
+            ("Girar 90° à esquerda", [1., 1.], -90.),
+        ] {
+            if ui.button(name).clicked() {
+                self.quick_turn(scale, angle);
+                ui.close_menu();
+            }
+        }
+        ui.separator();
+        if ui.button("Levar ao Desenhar como imagem").clicked() {
+            self.run(App::send_layer);
+            ui.close_menu();
+        }
+    }
+    fn tool_options(&mut self, ui: &mut Ui) {
+        egui::ScrollArea::horizontal()
+            .id_salt("opções da ferramenta")
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .show(ui, |ui| {
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.;
+                    if self.arte.turn.is_some() {
+                        self.turn_options(ui);
+                        return;
+                    }
+                    self.own_options(ui);
+                    theme::follow_focus(ui);
+                });
+            });
+    }
+    fn own_options(&mut self, ui: &mut Ui) {
+        let on_mask = self.arte.on_mask;
+        let a = &mut self.arte;
+        let tool = a.tool;
+        if on_mask {
+            ui.colored_label(t(ui).aviso, "Na máscara")
+                .on_hover_text("O Pincel mostra e a Borracha esconde");
+        }
+        if let Some(b) = a.tip() {
+            field(ui, "Tamanho", &mut b.size, 1. ..=1000., "px", 1.);
+            let pct = |ui: &mut Ui, name, v: &mut f32, low: f32| {
+                let mut now = *v * 100.;
+                if field(ui, name, &mut now, low..=100., "%", 0.5) {
+                    *v = now / 100.;
+                }
+            };
+            pct(ui, "Dureza", &mut b.hard, 0.);
+            let force = matches!(tool, Tool::Brush | Tool::Eraser | Tool::Stamp);
+            pct(
+                ui,
+                if force { "Opacidade" } else { "Força" },
+                &mut b.opacity,
+                1.,
+            );
+            if force {
+                pct(ui, "Tinta", &mut b.flow, 1.);
+                pct(ui, "Firmar a mão", &mut b.smooth, 0.);
+            }
+            if tool == Tool::Stamp {
+                let tip = if a.source.is_some() {
+                    "Origem marcada"
+                } else {
+                    "Alt+clique marca a origem"
+                };
+                ui.label(tip);
+            }
+            return;
+        }
+        if tool.selects() {
+            for (mode, icon, tip) in [
+                (Mode::New, Icon::Marquee, "Seleção nova"),
+                (Mode::Add, Icon::Union, "Somar • Shift"),
+                (Mode::Subtract, Icon::Subtract, "Tirar • Alt"),
+                (
+                    Mode::Cross,
+                    Icon::Intersect,
+                    "Só onde se cruzam • Shift+Alt",
+                ),
+            ] {
+                if command_icon(ui, icon, tip, a.mode == mode, true).clicked() {
+                    a.mode = mode;
+                }
+            }
+        }
+        if matches!(tool, Tool::Wand | Tool::Bucket) {
+            let mut v = f32::from(a.tolerance);
+            if field(ui, "Tolerância", &mut v, 0. ..=255., "", 0.5) {
+                a.tolerance = v as u8;
+            }
+            ui.check(&mut a.near, "Só vizinhos");
+            ui.check(&mut a.all_layers, "Todas as camadas");
+        }
+        match tool {
+            Tool::Gradient => {
+                for (round, name) in [(false, "Reto"), (true, "Circular")] {
+                    if ui.selectable_label(a.round == round, name).clicked() {
+                        a.round = round;
+                    }
+                }
+                ui.check(&mut a.fade, "Até transparente");
+            }
+            Tool::Shape => {
+                for (i, name) in ["Retângulo", "Oval", "Linha"].into_iter().enumerate() {
+                    if ui.selectable_label(a.form == i, name).clicked() {
+                        a.form = i;
+                    }
+                }
+                if a.form == 2 {
+                    field(ui, "Largura", &mut a.line, 1. ..=300., "px", 0.5);
+                }
+            }
+            Tool::Move => {
+                ui.check(&mut a.pick_layer, "Escolher a camada pelo clique")
+                    .on_hover_text("Segure Ctrl para o contrário");
+                if ui.button("Transformar…").on_hover_text("Ctrl+T").clicked() {
+                    self.start_turn();
+                }
+            }
+            Tool::Dropper => {
+                ui.label("Clique para pegar a cor. Com o Pincel, segure Alt.");
+            }
+            _ => {}
+        }
+    }
+    /// Cor da frente e a de trás, no pé da barra.
+    fn color_chips(&mut self, ui: &mut Ui, at: egui::Pos2) {
+        let c = t(ui);
+        let size = Vec2::splat(20.);
+        let chip = |ui: &mut Ui, center, color: [u8; 4], tip: &str| {
+            let r = Rect::from_center_size(center, size);
+            let res = ui.interact(r, ui.id().with(tip), Sense::click());
+            res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+            super::color::swatch(ui.painter(), r, color);
+            let edge = Stroke::new(1.5_f32, c.painel);
+            ui.painter()
+                .rect_stroke(r, 4., edge, egui::StrokeKind::Outside);
+            let edge = Stroke::new(1_f32, c.borda_forte);
+            ui.painter()
+                .rect_stroke(r.expand(1.5), 5., edge, egui::StrokeKind::Outside);
+            res.on_hover_text(tip).clicked()
+        };
+        let (ink, back) = (self.arte.ink, self.arte.back);
+        let swap = "Cor de trás • X troca as duas";
+        let turned = chip(ui, at + vec2(6., 8.), back, swap);
+        let front = chip(ui, at - vec2(6., 4.), ink, "Cor da frente");
+        if turned {
+            std::mem::swap(&mut self.arte.ink, &mut self.arte.back);
+        }
+        if front {
+            self.arte.shown = 0;
+        }
+    }
+}
+/// Nome e valor na mesma linha. Arrastar muda, clicar digita.
+pub(super) fn field(
+    ui: &mut Ui,
+    name: &str,
+    v: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    unit: &str,
+    speed: f64,
+) -> bool {
+    ui.spacing_mut().item_spacing.x = 4.;
+    ui.label(name);
+    let suffix = if unit.is_empty() {
+        String::new()
+    } else {
+        format!(" {unit}")
+    };
+    let drag = egui::DragValue::new(v)
+        .range(range)
+        .speed(speed)
+        .max_decimals(0)
+        .suffix(suffix);
+    let changed = ui.add(drag).changed();
+    ui.add_space(6.);
+    changed
+}

@@ -19,7 +19,7 @@ O programa abre na tela inicial. Escolha um formato pronto, um projeto recente o
 - As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. As seções que não estão no índice ficam no menu **Painéis**.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
-- O programa abre no tema **Carbono** (preto, com vermelho e branco). **Exibir → Tema** troca para **Pluma** (claro) ou **Palco** (vermelho). **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras, animações e o vidro fosco das janelas e menus, que pode ser desligado. Sem escolha sua, as animações seguem o ajuste do Windows.
+- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras, animações e o vidro fosco das janelas e menus, que pode ser desligado. Sem escolha sua, as animações seguem o ajuste do Windows.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
 - Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
 
@@ -35,7 +35,19 @@ O programa abre na tela inicial. Escolha um formato pronto, um projeto recente o
 - **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
 - **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
 - **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, formas prontas, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
-- **Camadas** organiza, oculta, trava e renomeia peças e grupos.
+- **Camadas** organiza, oculta, trava e renomeia peças e grupos. Arraste uma linha para mudar a ordem. **Sempre à vista** deixa o painel ao lado do desenho.
+- **Pranchetas:** um projeto pode ter várias páginas na mesma tela. Clique em uma para trabalhar nela, arraste o nome para mudá-la de lugar e solte uma peça em outra prancheta para passá-la adiante. Ao enviar ou imprimir com mais de uma, o programa pergunta qual.
+
+## Avançado
+
+A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. A arte fica embaixo das peças do Desenhar, sai na impressão e nunca é cortada.
+
+- **Pintar:** pincel, borracha, balde, degradê, formas, carimbo, borrar, desfocar, clarear e escurecer, com tamanho, dureza, opacidade e quantidade de tinta. A cor é RGBA, com quadro, números e código.
+- **Selecionar:** retângulo, oval, laço e varinha mágica. Dá para somar, tirar, inverter, aumentar, diminuir e amaciar a borda.
+- **Camadas:** grupos, máscaras, 18 misturas, opacidade, trava e camada presa à de baixo. Arraste para mudar a ordem. O painel fica preso ao lado ou em janela solta.
+- **Efeitos** ficam ligados à camada ou ao grupo e não mudam a pintura: sombras, brilhos, contorno, relevo, cor, degradê, desfoque, nitidez, níveis, matiz, granulado e outros. São 17.
+- **Transformar** (Ctrl+T) muda tamanho, giro e posição. Imagens do Desenhar viram camadas, e uma camada pode voltar para lá como imagem.
+- A resolução de fábrica é 150 dpi e muda no menu com o nome da prancheta. Não há camada de texto: escreva no Desenhar e use **Copiar as peças para uma camada**.
 
 ## Imprimir e cortar
 
@@ -57,6 +69,10 @@ O programa abre na tela inicial. Escolha um formato pronto, um projeto recente o
 ## Extensões
 
 **Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. O resultado troca a imagem, entra como cópia ou vira PNG transparente, e também pode criar o contorno de corte. Tudo roda no computador, sem internet.
+
+**Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez.
+
+**Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem sem programa de fora. Para tirar contornos de um PDF, ou converter EPS e CDR, valem o Inkscape e o Ghostscript.
 
 ## Biblioteca
 

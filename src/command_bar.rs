@@ -55,7 +55,7 @@ pub(crate) fn command_button(
     paint(ui.painter(), r.center(), ink);
     response.on_hover_text(tip)
 }
-fn strip(id: &'static str, height: f32) -> egui::TopBottomPanel {
+pub(crate) fn strip(id: &'static str, height: f32) -> egui::TopBottomPanel {
     egui::TopBottomPanel::top(id).exact_height(height).frame(
         Frame::new()
             .fill(theme::faixa())
@@ -63,7 +63,7 @@ fn strip(id: &'static str, height: f32) -> egui::TopBottomPanel {
     )
 }
 /// Uma linha centralizada na altura da faixa.
-fn row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.spacing_mut().item_spacing = vec2(2., 0.);
     ui.spacing_mut().interact_size.y = 24.;
     ui.spacing_mut().button_padding = vec2(6., 2.);
@@ -74,16 +74,23 @@ impl App {
     pub(super) fn open_by_color(&mut self) {
         self.show_panel(Panel::Paint, Some(sections::POR_COR));
     }
-    /// 0 desenhar, 1 biblioteca, 2 enviar.
+    /// 0 desenhar, 1 avançado, 2 biblioteca, 3 enviar.
     fn navigate(&mut self, n: usize) {
+        if n == 1 {
+            return self.open_studio();
+        }
+        if n == 0 {
+            self.close_studio();
+        }
         self.desktop.home = false;
-        self.workspace.library = n == 1;
+        self.workspace.library = n == 2;
         self.gesture = None;
         self.pen = Default::default();
-        if n == 2 {
+        if n == 3 {
             self.panel_to(Panel::Cut)
         } else if n == 0 && matches!(self.panel, Panel::Cut | Panel::Media) {
             self.panel_to(Panel::Page);
+            self.pages.show_all = self.doc.board_count() > 1;
             self.desktop.inspector = false;
         }
     }
@@ -99,7 +106,7 @@ impl App {
                     self.workspace.library = false;
                 }
                 ui.add_space(6.);
-                self.places(ui, if width < 900. { 72. } else { 84. });
+                self.places(ui, if width < 900. { 70. } else { 82. });
                 ui.add_space(8.);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if command_icon(ui, Icon::Settings, "Preferências • Ctrl+K", false, true)
@@ -108,7 +115,11 @@ impl App {
                         self.settings.show = true;
                     }
                     let next = self.desktop.tema.next();
-                    let tip = format!("Trocar para o tema {next:?}");
+                    let name = theme::TEMAS
+                        .iter()
+                        .find(|t| t.0 == next)
+                        .map_or("", |t| t.1);
+                    let tip = format!("Trocar para o tema {}", name.to_lowercase());
                     if command_icon(ui, Icon::Theme, &tip, false, true).clicked() {
                         self.desktop.tema = next;
                     }
@@ -135,22 +146,25 @@ impl App {
         let open = if self.desktop.home {
             None
         } else if self.workspace.library {
+            Some(2)
+        } else if self.arte.open {
             Some(1)
         } else if self.panel == Panel::Cut {
-            Some(2)
+            Some(3)
         } else {
             Some(0)
         };
-        let (all, _) = ui.allocate_exact_size(vec2(width * 3., 28.), Sense::hover());
+        let (all, _) = ui.allocate_exact_size(vec2(width * 4., 28.), Sense::hover());
         let edge = Stroke::new(1_f32, c.borda);
         ui.painter()
             .rect(all, theme::RAIO, c.elevado, edge, egui::StrokeKind::Inside);
         let inside = all.shrink(2.);
-        let size = vec2(inside.width() / 3., inside.height());
+        let size = vec2(inside.width() / 4., inside.height());
         let cell = |n: usize| Rect::from_min_size(inside.min + vec2(size.x * n as f32, 0.), size);
         let thumb = open.map(|n| theme::thumb(ui, ui.id().with("lugar"), all, cell(n)));
         for (n, (name, mark)) in [
             ("Desenhar", "nav.desenhar"),
+            ("Avançado", "nav.avancado"),
             ("Biblioteca", "nav.biblioteca"),
             ("Enviar", "nav.enviar"),
         ]

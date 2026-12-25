@@ -84,6 +84,9 @@ pub fn print_page(doc: &Doc, dpi: u32, saved: Option<&PrintSetup>, check: bool) 
 
 impl App {
     pub(crate) fn print_sheet(&mut self) -> Result<()> {
+        if self.ask_board(board_map::Ask::Print) {
+            return Ok(());
+        }
         let saved = self.settings.print_setup.as_ref();
         let printed = print_page(&self.doc, self.dpi, saved, false)?;
         self.message = if printed {

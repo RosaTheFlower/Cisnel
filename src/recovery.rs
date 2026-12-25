@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::arte::{Art, pixels::Tile};
 use serde::{Deserialize, Serialize};
 use std::{
     thread::JoinHandle,
@@ -29,14 +30,21 @@ struct Snapshot {
     queue: Vec<plotter::Batch>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     images: Vec<Arc<String>>,
+    /// Ladrilhos das camadas, cada um uma vez só.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tiles: Vec<Arc<Tile>>,
 }
 
+fn others(doc: &Doc) -> impl Iterator<Item = &Arc<crate::boards::Sheet>> {
+    doc.boards.list.iter().filter_map(|b| b.sheet.as_ref())
+}
 impl Snapshot {
     fn capture(app: &App) -> Self {
         Self {
             drafts: Draft::capture(app),
             queue: app.fleet.batches.clone(),
             images: Vec::new(),
+            tiles: Vec::new(),
         }
     }
 
@@ -49,6 +57,7 @@ impl Snapshot {
                 drafts: serde_json::from_reader(input)?,
                 queue: Vec::new(),
                 images: Vec::new(),
+                tiles: Vec::new(),
             });
         }
         let mut snapshot: Self = serde_json::from_reader(input)?;
@@ -65,6 +74,8 @@ impl Snapshot {
                     .context("Imagem ausente na recuperação")
             })?;
         }
+        let tiles = std::mem::take(&mut snapshot.tiles);
+        snapshot.map_tiles(|t| t.follow(&tiles))?;
         Ok(snapshot)
     }
 
@@ -81,16 +92,63 @@ impl Snapshot {
         &mut self,
         mut map: impl FnMut(&Arc<String>) -> Result<Arc<String>>,
     ) -> Result<()> {
-        let mut visit = |doc: &mut Doc| -> Result<()> {
-            for image in doc.shapes.iter_mut().filter_map(|s| s.raster.as_mut()) {
-                *image = map(image)?;
-            }
-            Ok(())
-        };
+        let has = |list: &[Shape]| list.iter().any(|s| s.raster.is_some());
+        self.docs(
+            |doc| has(&doc.shapes) || others(doc).any(|s| has(&s.shapes)),
+            |doc| {
+                let mut visit = |list: &mut Vec<Shape>| -> Result<()> {
+                    for image in list.iter_mut().filter_map(|s| s.raster.as_mut()) {
+                        *image = map(image)?;
+                    }
+                    Ok(())
+                };
+                visit(&mut doc.shapes)?;
+                for sheet in doc.boards.list.iter_mut().filter_map(|b| b.sheet.as_mut()) {
+                    if has(&sheet.shapes) {
+                        visit(&mut Arc::make_mut(sheet).shapes)?;
+                    }
+                }
+                Ok(())
+            },
+        )
+    }
+    fn map_tiles(&mut self, mut map: impl FnMut(&Arc<Tile>) -> Result<Arc<Tile>>) -> Result<()> {
+        self.docs(
+            |doc| doc.art.is_some() || others(doc).any(|s| s.art.is_some()),
+            |doc| {
+                let mut visit = |art: &mut Arc<Art>| -> Result<()> {
+                    for l in &mut Arc::make_mut(art).layers {
+                        l.pixels.map_tiles(&mut map)?;
+                        if let Some(m) = &mut l.mask {
+                            m.pixels.map_tiles(&mut map)?;
+                        }
+                    }
+                    Ok(())
+                };
+                if let Some(art) = &mut doc.art {
+                    visit(art)?;
+                }
+                for sheet in doc.boards.list.iter_mut().filter_map(|b| b.sheet.as_mut()) {
+                    if sheet.art.is_some()
+                        && let Some(art) = &mut Arc::make_mut(sheet).art
+                    {
+                        visit(art)?;
+                    }
+                }
+                Ok(())
+            },
+        )
+    }
+    /// Passa por todo documento guardado, também os do histórico, que interessa.
+    fn docs(
+        &mut self,
+        wanted: impl Fn(&Doc) -> bool,
+        mut visit: impl FnMut(&mut Doc) -> Result<()>,
+    ) -> Result<()> {
         for draft in &mut self.drafts {
             visit(&mut draft.doc)?;
             for doc in draft.undo.iter_mut().chain(&mut draft.redo) {
-                if doc.shapes.iter().any(|s| s.raster.is_some()) {
+                if wanted(doc) {
                     visit(Arc::make_mut(doc))?;
                 }
             }
@@ -121,6 +179,16 @@ impl Snapshot {
             Ok(id.clone())
         })?;
         self.images = images;
+        let mut ids = std::collections::HashMap::new();
+        let mut tiles = Vec::new();
+        self.map_tiles(|t| {
+            let id = ids.entry(Arc::as_ptr(t)).or_insert_with(|| {
+                tiles.push(t.clone());
+                Tile::pointer(tiles.len() - 1)
+            });
+            Ok(id.clone())
+        })?;
+        self.tiles = tiles;
         let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("Pasta inválida")?)?;
         {
             let mut writer = BufWriter::new(&mut tmp);

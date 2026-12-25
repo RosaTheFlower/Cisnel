@@ -118,6 +118,17 @@ impl App {
         self.desktop.section = section;
     }
     pub(crate) fn panel_to(&mut self, p: Panel) {
+        // Ao montar folhas, a prancheta já foi escolhida lá.
+        let mounting = self.panel == Panel::Media && self.media.split;
+        if p == Panel::Cut
+            && (self.panel != Panel::Cut || self.arte.open)
+            && !mounting
+            && self.ask_board(board_map::Ask::Send)
+        {
+            return;
+        }
+        self.close_studio();
+        let entering = self.panel != p;
         if p == Panel::Cut
             && self.panel == Panel::Media
             && self.media.split
@@ -136,6 +147,10 @@ impl App {
         self.panel = p;
         if p == Panel::Cut {
             self.tool = Tool::Select;
+            // No envio só há uma prancheta, então a vista é a dela.
+            if entering && self.doc.board_count() > 1 {
+                self.fit();
+            }
         }
         self.desktop.inspector = true;
     }
@@ -285,9 +300,9 @@ impl App {
         }
     }
     fn edit_menu(&mut self, ui: &mut Ui) {
-        let some = !self.sel.is_empty();
-        let any = !self.doc.shapes.is_empty();
-        let paste = !self.clipboard.is_empty();
+        let some = !self.sel.is_empty() || self.arte.open;
+        let any = !self.doc.shapes.is_empty() || self.arte.open;
+        let paste = !self.clipboard.is_empty() || self.arte.open;
         for (cmd, label, keys, enabled) in [
             (0, "Desfazer", "Ctrl+Z", !self.undo.is_empty()),
             (1, "Refazer", "Ctrl+Y", !self.redo.is_empty()),
@@ -322,6 +337,9 @@ impl App {
             self.workspace.library = false;
             self.panel_to(Panel::Page);
             self.desktop.inspector = false;
+        }
+        if item(ui, "Avançado", "", true) {
+            self.open_studio();
         }
         if item(ui, "Biblioteca", "Ctrl+Alt+L", true) {
             self.desktop.home = false;
@@ -370,6 +388,7 @@ impl App {
             ui.check(&mut self.desktop.crosshair, "Linhas do cursor");
             ui.check(&mut self.desktop.border, "Limite de corte");
             ui.check(&mut self.desktop.print_border, "Limite da impressora");
+            ui.check(&mut self.settings.layers_pinned, "Camadas sempre à vista");
         });
         ui.separator();
         for (label, keys, panel) in [
@@ -459,6 +478,27 @@ impl App {
             self.select_tool(Tool::Select);
             self.open_background_remover();
         }
+        if ui
+            .button("Mapa de Pranchetas…")
+            .on_hover_text("Cria, move e arruma as páginas deste projeto.")
+            .clicked()
+        {
+            ui.close_menu();
+            self.open_board_map();
+        }
+        if ui
+            .button("Conversor de Arquivos…")
+            .on_hover_text("Troca o formato de um ou vários arquivos, como PDF para PNG.")
+            .clicked()
+        {
+            ui.close_menu();
+            self.converter.open = true;
+        }
+    }
+    pub(crate) fn open_board_map(&mut self) {
+        self.desktop.home = false;
+        self.workspace.library = false;
+        self.pages.map = true;
     }
     fn help_menu(&mut self, ui: &mut Ui) {
         if item(ui, "Primeiros passos", "", true) {
@@ -472,6 +512,9 @@ impl App {
         }
     }
     pub fn command(&mut self, cmd: usize) {
+        if self.arte.open && self.studio_command(cmd) {
+            return;
+        }
         match cmd {
             0 => self.history(true),
             1 => self.history(false),
@@ -510,7 +553,7 @@ impl App {
             });
         self.navigation(ctx);
         self.state_bar(ctx);
-        if !self.workspace.library && !self.desktop.home {
+        if !self.workspace.library && !self.desktop.home && !self.arte.open {
             self.commands(ctx);
         }
     }
@@ -534,6 +577,7 @@ impl App {
             self.media_workspace(ctx);
             return;
         }
+        self.pinned_layers(ctx);
         let shown = self.inspector_open(ctx);
         let open = shown > 0. && self.panel != Panel::Cut;
         let beside = open && self.inspector_beside(ctx, shown);
@@ -547,6 +591,39 @@ impl App {
         if open && !beside {
             self.inspector(ctx, panel_bounds, shown);
         }
+    }
+    /// Camadas sempre à vista, ao lado do desenho.
+    fn pinned_layers(&mut self, ctx: &egui::Context) {
+        let wide = ctx.screen_rect().width() >= 1000.;
+        let twice = self.desktop.inspector && self.panel == Panel::Layers;
+        if !self.settings.layers_pinned || !wide || twice || self.panel == Panel::Cut {
+            return;
+        }
+        egui::SidePanel::right("camadas fixas")
+            .default_width(260.)
+            .width_range(220. ..=420.)
+            .resizable(true)
+            .frame(Frame::new().fill(theme::faixa()).inner_margin(10))
+            .show(ctx, |ui| {
+                chrome(ui);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Camadas").font(theme::titulo(14.)));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let tip = "Guardar o painel";
+                        let size = vec2(26., 26.);
+                        if edit_sections::icon_tile(ui, Icon::Close, tip, true, false, size) {
+                            self.settings.layers_pinned = false;
+                        }
+                    });
+                });
+                egui::ScrollArea::vertical()
+                    .id_salt("camadas fixas")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.push_id("fixas", |ui| self.layers(ui));
+                        theme::follow_focus(ui);
+                    });
+            });
     }
     fn page_setup(&mut self, ui: &mut Ui) {
         if self.panel == Panel::Grid {

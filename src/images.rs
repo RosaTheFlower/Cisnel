@@ -71,16 +71,16 @@ pub(crate) fn decode(data: &str) -> Result<image::RgbaImage> {
 }
 impl Images {
     pub fn sync(&mut self, ctx: &egui::Context, doc: &Doc) {
-        let shades: Vec<_> = doc
-            .visible()
+        let seen = || {
+            let others = doc.boards.list.iter().filter_map(|b| b.sheet.as_ref());
+            doc.visible()
+                .chain(others.flat_map(|s| s.shapes.iter().filter(|s| !s.hidden)))
+        };
+        let shades: Vec<_> = seen()
             .filter(|s| s.appearance.shadow.is_some())
             .filter_map(|s| crate::shadow::stencil(s.raster.as_ref()?))
             .collect();
-        let used = || {
-            doc.visible()
-                .filter_map(|s| s.raster.as_ref())
-                .chain(&shades)
-        };
+        let used = || seen().filter_map(|s| s.raster.as_ref()).chain(&shades);
         self.textures
             .retain(|(data, _)| used().any(|r| Arc::ptr_eq(r, data)));
         for data in used() {
