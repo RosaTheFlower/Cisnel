@@ -246,6 +246,9 @@ impl App {
         let key = |k| pressed == k;
         let ctrl = modifiers.command || modifiers.ctrl;
         let shift = modifiers.shift;
+        if key(Key::Escape) && self.dismiss_dialog() {
+            return;
+        }
         if self.workspace.library || self.desktop.home {
             // Let egui dismiss the active menu before leaving the workspace.
             if key(Key::Escape)
@@ -304,15 +307,7 @@ impl App {
             if key(Key::D) {
                 self.duplicate()
             }
-            if key(Key::C) || key(Key::X) {
-                self.clipboard = self.chosen();
-                if key(Key::X) {
-                    self.delete()
-                }
-            }
-            if key(Key::V) {
-                self.paste(self.clipboard.clone())
-            }
+            // Ctrl+C, X e V chegam como eventos próprios. Veja clip.rs.
         } else {
             if key(Key::Escape) {
                 self.sel.clear();

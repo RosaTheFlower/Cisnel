@@ -118,31 +118,23 @@ fn programa(ui: &mut Ui) {
 impl App {
     pub(crate) fn about_windows(&mut self, ctx: &egui::Context) {
         self.first_steps(ctx);
-        let mut open = self.desktop.about;
-        if !open {
+        if !self.desktop.about {
             return;
         }
         let screen = ctx.screen_rect();
-        egui::Window::new("Sobre o Cisnel")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(screen.center())
-            .show(ctx, |ui| {
-                ui.set_width(640.);
-                let id = ui.make_persistent_id("aba do sobre");
-                let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-                let names = [(0, "Programa"), (1, "Créditos"), (2, "Licenças")];
-                choice(ui, &mut tab, &names);
-                ui.data_mut(|d| d.insert_temp(id, tab));
-                ui.separator();
-                let height = (screen.height() - 150.).clamp(200., 380.);
-                ui.allocate_ui(vec2(640., height), |ui| {
-                    ui.set_min_height(height);
-                    self.about_tab(ui, tab);
-                });
+        let open = crate::dialog::show(ctx, "Sobre o Cisnel", 640., |ui| {
+            let id = ui.make_persistent_id("aba do sobre");
+            let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+            let names = [(0, "Programa"), (1, "Créditos"), (2, "Licenças")];
+            choice(ui, &mut tab, &names);
+            ui.data_mut(|d| d.insert_temp(id, tab));
+            ui.separator();
+            let height = (screen.height() - 150.).clamp(200., 380.);
+            ui.allocate_ui(vec2(640., height), |ui| {
+                ui.set_min_height(height);
+                self.about_tab(ui, tab);
             });
+        });
         self.desktop.about = open;
     }
     fn about_tab(&mut self, ui: &mut Ui, tab: usize) {
@@ -193,33 +185,39 @@ impl App {
         } else {
             "Roda para mover na vertical, Ctrl + roda para zoom no cursor."
         };
-        egui::Window::new("Primeiros passos")
-            .open(&mut self.desktop.help)
-            .collapsible(false)
-            .default_width(460.)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.screen_rect().center())
-            .show(ctx, |ui| {
-                for (head, lines) in [
-                    ("Selecionar", &[
+        if !self.desktop.help {
+            return;
+        }
+        self.desktop.help = crate::dialog::show(ctx, "Primeiros passos", 460., |ui| {
+            for (head, lines) in [
+                (
+                    "Selecionar",
+                    &[
                         "V seleciona e A edita os pontos. O botão direito mostra os comandos da peça.",
                         "Os quadrados da seleção ajustam o tamanho. Arraste o ponto redondo para girar.",
-                    ][..]),
-                    ("Andar pela tela", &[
+                    ][..],
+                ),
+                (
+                    "Andar pela tela",
+                    &[
                         wheel,
                         "Arraste com o botão do meio para mover a tela. Shift + roda move na horizontal. Pressione 0 para enquadrar.",
-                    ]),
-                    ("Preparar e guardar", &[
+                    ],
+                ),
+                (
+                    "Preparar e guardar",
+                    &[
                         "As seções à direita ajustam a página, a arte e a produção.",
                         "Salve em .cisnel. Confira o desenho importado antes de enviar.",
-                    ]),
-                ] {
-                    title(ui, head);
-                    for line in lines {
-                        ui.label(*line);
-                    }
+                    ],
+                ),
+            ] {
+                title(ui, head);
+                for line in lines {
+                    ui.label(*line);
                 }
-            });
+            }
+        });
     }
 }
 fn save_notices(app: &mut App) -> Result<()> {

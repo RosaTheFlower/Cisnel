@@ -513,6 +513,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "cisnel"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64",
+ "contour",
+ "csv",
+ "eframe",
+ "geo",
+ "image",
+ "kurbo 0.11.3",
+ "qrcodegen",
+ "resvg",
+ "rfd",
+ "rten",
+ "rten-tensor",
+ "serde",
+ "serde_json",
+ "spellbook",
+ "svg2pdf",
+ "tempfile",
+ "ttf-parser",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "clipboard-win"
 version = "5.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2948,33 +2976,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
 dependencies = [
  "semver",
-]
-
-[[package]]
-name = "cisnel"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "base64",
- "contour",
- "csv",
- "eframe",
- "geo",
- "image",
- "kurbo 0.11.3",
- "qrcodegen",
- "resvg",
- "rfd",
- "rten",
- "rten-tensor",
- "serde",
- "serde_json",
- "spellbook",
- "svg2pdf",
- "tempfile",
- "ttf-parser",
- "windows-sys 0.61.2",
- "zip",
 ]
 
 [[package]]

@@ -282,6 +282,14 @@ impl Session {
             Ok(fs::read(&path)?)
         });
     }
+    fn load_pixels(&mut self, ctx: &egui::Context, image: &image::RgbaImage) -> Result<()> {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png)?;
+        let old = std::mem::replace(self, Self::new("Imagem colada".into()));
+        old.stop();
+        self.start_loading(Some(ctx), move || Ok(png.into_inner()));
+        Ok(())
+    }
     fn size(&self) -> [usize; 2] {
         self.photo
             .as_ref()
@@ -537,6 +545,17 @@ impl App {
     }
     pub fn background_open(&self) -> bool {
         self.background.session.is_some()
+    }
+    /// Imagem copiada em outro programa, com a ferramenta aberta.
+    pub(crate) fn background_paste(
+        &mut self,
+        ctx: &egui::Context,
+        image: &image::RgbaImage,
+    ) -> Result<()> {
+        match &mut self.background.session {
+            Some(session) if session.finish.is_none() => session.load_pixels(ctx, image),
+            _ => Ok(()),
+        }
     }
     /// Arquivos soltos na janela. Com a ferramenta aberta, a imagem vai para ela.
     pub fn background_drop(&mut self, ctx: &egui::Context) -> Vec<egui::DroppedFile> {

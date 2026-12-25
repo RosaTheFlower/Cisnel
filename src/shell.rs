@@ -293,7 +293,7 @@ impl App {
             (1, "Refazer", "Ctrl+Y", !self.redo.is_empty()),
             (2, "Recortar", "Ctrl+X", some),
             (3, "Copiar", "Ctrl+C", some),
-            (4, "Colar", "Ctrl+V", paste),
+            (4, "Colar", "Ctrl+V", true),
             (15, "Colar no mesmo lugar", "Ctrl+F", paste),
             (6, "Excluir", "Del", some),
             (7, "Duplicar", "Ctrl+D", some),
@@ -475,13 +475,8 @@ impl App {
         match cmd {
             0 => self.history(true),
             1 => self.history(false),
-            2 | 3 => {
-                self.clipboard = self.chosen();
-                if cmd == 2 {
-                    self.delete()
-                }
-            }
-            4 => self.paste(self.clipboard.clone()),
+            2 | 3 => self.copy(cmd == 2),
+            4 => self.paste_any(),
             5 => self.all(),
             6 => self.delete(),
             7 => self.duplicate(),

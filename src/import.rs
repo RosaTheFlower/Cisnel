@@ -314,7 +314,11 @@ fn svg_nodes(
 pub fn svg(data: &[u8], opts: &usvg::Options) -> Result<Vec<Shape>> {
     svg_layers(data, opts, &mut LayerNames::new())
 }
-fn svg_layers(data: &[u8], opts: &usvg::Options, names: &mut LayerNames) -> Result<Vec<Shape>> {
+pub(crate) fn svg_layers(
+    data: &[u8],
+    opts: &usvg::Options,
+    names: &mut LayerNames,
+) -> Result<Vec<Shape>> {
     let decoded;
     let data = if data.starts_with(&[31, 139]) {
         decoded = usvg::decompress_svgz(data)?;
@@ -1346,6 +1350,15 @@ pub fn trace_values(
     shape.transform(|p| p.map(|x| x * width / w as f64 + 10.));
     shape.simplify(0.08);
     Ok(shape)
+}
+/// Formatos de arte que o programa abre.
+pub(crate) const ART: &[&str] = &[
+    "cisnel", "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg", "jpeg", "gif",
+    "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt", "hpgl", "pes", "dst", "exp",
+    "jef", "xxx",
+];
+pub(crate) fn supported(ext: &str) -> bool {
+    ART.iter().any(|known| known.eq_ignore_ascii_case(ext))
 }
 #[cfg(test)]
 pub fn import(

@@ -449,30 +449,23 @@ impl App {
                 });
             }
         }
-        let mut open = self.settings.show;
-        if !open {
+        if !self.settings.show {
             return;
         }
-        egui::Window::new("Preferências")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.screen_rect().center())
-            .show(ctx, |ui| {
-                let id = ui.make_persistent_id("aba das preferências");
-                let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-                ui.set_width(430.);
-                ui.spacing_mut().item_spacing = egui::vec2(6., 8.);
-                let names = ["Geral", "Padrões", "Exibição", "Ferramentas", "Avançado"];
-                let names: Vec<_> = names.into_iter().enumerate().collect();
-                choice(ui, &mut tab, &names);
-                ui.data_mut(|d| d.insert_temp(id, tab));
-                ui.separator();
-                // Mesma altura em todas as abas, para o botão de salvar não pular.
-                // Em tela baixa o conteúdo rola.
-                let room = (ctx.screen_rect().height() - 190.).min(330.);
-                egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).show(ui, |ui| {
+        let mut saved = false;
+        let open = crate::dialog::show(ctx, "Preferências", 430., |ui| {
+            let id = ui.make_persistent_id("aba das preferências");
+            let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+            ui.spacing_mut().item_spacing = egui::vec2(6., 8.);
+            let names = ["Geral", "Padrões", "Exibição", "Ferramentas", "Avançado"];
+            let names: Vec<_> = names.into_iter().enumerate().collect();
+            choice(ui, &mut tab, &names);
+            ui.data_mut(|d| d.insert_temp(id, tab));
+            ui.separator();
+            // Mesma altura em todas as abas, para o botão de salvar não pular.
+            // Em tela baixa o conteúdo rola.
+            let room = (ctx.screen_rect().height() - 190.).min(330.);
+            egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).show(ui, |ui| {
                 match tab {
                     0 => {
                         title(ui, "Unidade das medidas");
@@ -592,13 +585,18 @@ impl App {
                     }
                 }
                 });
-                ui.separator();
-                if primary(ui, "Salvar preferências") {
-                    self.settings.enabled = true;
-                    self.run(App::save_preferences)
+            ui.separator();
+            if primary(ui, "Salvar preferências") {
+                self.settings.enabled = true;
+                self.run(App::save_preferences);
+                // A janela fecha e a barra de baixo confirma.
+                saved = self.error.is_none();
+                if saved {
+                    self.message = "Preferências salvas".into();
                 }
-            });
-        self.settings.show = open;
+            }
+        });
+        self.settings.show = open && !saved;
     }
 }
 

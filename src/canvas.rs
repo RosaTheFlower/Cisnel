@@ -696,86 +696,96 @@ impl View {
         let Some((bounds, fill_visible)) = self.visible_bounds(p.clip_rect(), s) else {
             return;
         };
+        if s.appearance.behind {
+            self.outline(p, s);
+        }
+        if s.fill && fill_visible {
+            self.fill(p, s, bounds);
+        }
+        if !s.appearance.behind {
+            self.outline(p, s);
+        }
+    }
+    fn fill(&self, p: &egui::Painter, s: &Shape, bounds: Bounds) {
         let alpha = s.appearance.paint_alpha(true) as f32 / 100.;
         let color = rgb(s.color).gamma_multiply(alpha);
-        if s.fill && fill_visible {
-            let [a, b] = s.appearance.gradient_axis(bounds);
-            let d = [b[0] - a[0], b[1] - a[1]];
-            let norm = (d[0] * d[0] + d[1] * d[1]).max(1e-12);
-            let radial = s.appearance.gradient.zip(s.appearance.radial_gradient);
-            let mut mesh = radial.map_or_else(Mesh::default, |(end, _)| {
-                Mesh::with_texture(radial_texture(p.ctx(), s, end))
-            });
-            for poly in s.polygons() {
-                let t = poly.earcut_triangles_raw();
-                if let Some((_, params)) = radial {
-                    let offset = mesh.vertices.len() as u32;
-                    let size = bounds.size();
-                    for &v in t.vertices.as_chunks::<2>().0 {
-                        let uv: [f32; 2] = std::array::from_fn(|i| {
-                            let local = (v[i] - bounds.min[i]) / size[i].max(1e-12);
-                            (0.5 + (local - params[i]) * 128. / (257. * params[i + 2])) as f32
-                        });
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos: self.screen(v),
-                            uv: uv.into(),
-                            color: Color32::WHITE.gamma_multiply(alpha),
-                        });
-                    }
-                    mesh.indices
-                        .extend(t.triangle_indices.iter().map(|&i| offset + i as u32));
-                    continue;
-                }
-                if let Some(end) = s.appearance.gradient
-                    && (!s.appearance.gradient_stops.is_empty()
-                        || !s.appearance.gradient_alpha.is_empty())
-                {
-                    let stops = std::iter::once((0., s.color))
-                        .chain(s.appearance.gradient_stops.iter().copied())
-                        .chain([(1., end)])
-                        .collect::<Vec<_>>();
-                    let vertices = t
-                        .vertices
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|&v| {
-                            let value = (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm)
-                                .clamp(0., 1.);
-                            (self.screen(v), value as f32)
-                        })
-                        .collect::<Vec<_>>();
-                    gradient_mesh(
-                        &mut mesh,
-                        &vertices,
-                        &t.triangle_indices,
-                        &stops,
-                        &s.appearance.gradient_alpha,
-                        alpha,
-                    );
-                    continue;
-                }
+        let [a, b] = s.appearance.gradient_axis(bounds);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let norm = (d[0] * d[0] + d[1] * d[1]).max(1e-12);
+        let radial = s.appearance.gradient.zip(s.appearance.radial_gradient);
+        let mut mesh = radial.map_or_else(Mesh::default, |(end, _)| {
+            Mesh::with_texture(radial_texture(p.ctx(), s, end))
+        });
+        for poly in s.polygons() {
+            let t = poly.earcut_triangles_raw();
+            if let Some((_, params)) = radial {
                 let offset = mesh.vertices.len() as u32;
-                for v in t.vertices.as_chunks::<2>().0 {
-                    let vertex_color = if let Some(end) = s.appearance.gradient {
-                        let t =
-                            (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm).clamp(0., 1.);
-                        rgb(std::array::from_fn(|i| {
-                            (s.color[i] as f64 * (1. - t) + end[i] as f64 * t).round() as u8
-                        }))
-                        .gamma_multiply(alpha)
-                    } else {
-                        color
-                    };
-                    mesh.colored_vertex(self.screen([v[0], v[1]]), vertex_color)
+                let size = bounds.size();
+                for &v in t.vertices.as_chunks::<2>().0 {
+                    let uv: [f32; 2] = std::array::from_fn(|i| {
+                        let local = (v[i] - bounds.min[i]) / size[i].max(1e-12);
+                        (0.5 + (local - params[i]) * 128. / (257. * params[i + 2])) as f32
+                    });
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: self.screen(v),
+                        uv: uv.into(),
+                        color: Color32::WHITE.gamma_multiply(alpha),
+                    });
                 }
                 mesh.indices
                     .extend(t.triangle_indices.iter().map(|&i| offset + i as u32));
+                continue;
             }
-            if !mesh.indices.is_empty() {
-                p.add(egui::Shape::mesh(mesh));
+            if let Some(end) = s.appearance.gradient
+                && (!s.appearance.gradient_stops.is_empty()
+                    || !s.appearance.gradient_alpha.is_empty())
+            {
+                let stops = std::iter::once((0., s.color))
+                    .chain(s.appearance.gradient_stops.iter().copied())
+                    .chain([(1., end)])
+                    .collect::<Vec<_>>();
+                let vertices = t
+                    .vertices
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&v| {
+                        let value =
+                            (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm).clamp(0., 1.);
+                        (self.screen(v), value as f32)
+                    })
+                    .collect::<Vec<_>>();
+                gradient_mesh(
+                    &mut mesh,
+                    &vertices,
+                    &t.triangle_indices,
+                    &stops,
+                    &s.appearance.gradient_alpha,
+                    alpha,
+                );
+                continue;
             }
+            let offset = mesh.vertices.len() as u32;
+            for v in t.vertices.as_chunks::<2>().0 {
+                let vertex_color = if let Some(end) = s.appearance.gradient {
+                    let t = (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1]) / norm).clamp(0., 1.);
+                    rgb(std::array::from_fn(|i| {
+                        (s.color[i] as f64 * (1. - t) + end[i] as f64 * t).round() as u8
+                    }))
+                    .gamma_multiply(alpha)
+                } else {
+                    color
+                };
+                mesh.colored_vertex(self.screen([v[0], v[1]]), vertex_color)
+            }
+            mesh.indices
+                .extend(t.triangle_indices.iter().map(|&i| offset + i as u32));
         }
+        if !mesh.indices.is_empty() {
+            p.add(egui::Shape::mesh(mesh));
+        }
+    }
+    fn outline(&self, p: &egui::Painter, s: &Shape) {
         if s.fill && s.appearance.edge.is_none() {
             return;
         }
@@ -789,10 +799,35 @@ impl View {
             .gamma_multiply(s.appearance.paint_alpha(false) as f32 / 100.),
         );
         let pattern = s.appearance.dashed.then(|| s.appearance.dash_pattern());
+        // Traço grosso mostra as quinas e as pontas. No fino elas não aparecem.
+        let many = pattern.as_ref().is_some_and(|pattern| {
+            let long: f64 = s
+                .paths
+                .iter()
+                .flat_map(|p| p.windows(2))
+                .map(|e| distance(e[0], e[1]))
+                .sum();
+            let turns = long / f64::from(pattern.iter().sum::<f32>()).max(1e-6);
+            turns * pattern.len() as f64 > 4000.
+        });
+        if stroke.width >= 2. && !many && crate::stroke_mesh::shaped(s) {
+            let area = crate::stroke_mesh::area(p.ctx(), s, f64::from(s.appearance.width));
+            p.add(egui::Shape::mesh(
+                area.mesh(|pt| self.screen(pt), stroke.color),
+            ));
+            return;
+        }
         for path in &s.paths {
             let points: Vec<_> = path.iter().map(|&pt| self.screen(pt)).collect();
             if let Some(pattern) = &pattern {
                 p.extend(dash_preview(&points, stroke, pattern, self.k));
+            } else if closed(path) && points.len() > 3 {
+                // Começa no meio de um lado, para a emenda não cair numa quina.
+                let mid = points[0].lerp(points[1], 0.5);
+                let mut turn = vec![mid];
+                turn.extend(&points[1..]);
+                turn.push(mid);
+                p.add(egui::Shape::line(turn, stroke));
             } else {
                 p.add(egui::Shape::line(points, stroke));
             }

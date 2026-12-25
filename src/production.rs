@@ -550,6 +550,7 @@ impl App {
             self.message = line.clone();
             self.jobs_log.push(line);
         }
+        self.clip_requests(ctx);
         if !self.background_open() && !self.finder.open {
             self.shortcuts(ctx);
         }
@@ -581,6 +582,7 @@ impl App {
         self.finder_window(ctx);
         drop_hint(ctx);
         theme::focus_ring(ctx);
+        self.publish_copy(ctx);
         crate::glass::behind_windows(ctx);
     }
     fn display_error(&mut self, ctx: &egui::Context) {

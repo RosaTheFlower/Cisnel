@@ -3,7 +3,7 @@
 //! Sobre o papel vale sempre [`CLARO`], porque a folha é branca em todos.
 use crate::motion;
 use eframe::egui::{
-    self, Color32, FontFamily, FontId, Stroke, Theme, Ui, Visuals, pos2,
+    self, Color32, FontFamily, FontId, Stroke, Theme, Ui, Visuals,
     style::{HandleShape, WidgetVisuals},
     vec2,
 };
@@ -76,11 +76,10 @@ pub struct Cores {
     pub erro: Color32,
     pub aviso: Color32,
     pub ok: Color32,
-    /// Faixas e painéis sobre as luzes do fundo.
+    /// Faixas e painéis sobre o fundo.
     pub vidro: Color32,
     /// Janelas e menus, por cima do desenho desfocado.
     pub solta: Color32,
-    pub luzes: [Color32; 3],
     /// Bico, luz e sombra da marca.
     pub marca: [Color32; 3],
 }
@@ -124,10 +123,9 @@ pub static CLARO: Cores = Cores {
     ok: cor(0x1E6B3A),
     vidro: veu(0xFFFFFF, 150),
     solta: veu(0xFFFFFF, 205),
-    luzes: [veu(0xC42212, 50), veu(0xE8794A, 64), veu(0xA8120F, 20)],
     marca: [cor(0xE8794A), cor(0xA8120F), cor(0x7E0D10)],
 };
-/// Carbono: preto com luzes suaves, vermelho e branco. É o tema de fábrica.
+/// Carbono: preto, vermelho e branco. É o tema de fábrica.
 pub static ESCURO: Cores = Cores {
     janela: cor(0x151517),
     painel: cor(0x1A1A1D),
@@ -152,7 +150,6 @@ pub static ESCURO: Cores = Cores {
     ok: cor(0x7FD79B),
     vidro: veu(0x1C1C1F, 134),
     solta: veu(0x202023, 214),
-    luzes: [veu(0xFFFFFF, 36), veu(0xFFFFFF, 30), veu(0xFFFFFF, 22)],
     marca: [cor(0xE01B1F), cor(0xFFFFFF), cor(0xC6C6CC)],
 };
 /// Palco: vermelho profundo, com os botões brancos.
@@ -180,7 +177,6 @@ pub static PALCO: Cores = Cores {
     ok: cor(0xA6EBC0),
     vidro: veu(0x600E12, 148),
     solta: veu(0x621014, 222),
-    luzes: [veu(0xC42812, 150), veu(0xAA2810, 130), veu(0x140305, 80)],
     marca: [cor(0xE8794A), cor(0xFFFFFF), cor(0xD6C6C8)],
 };
 /// Amarelo das miniaturas de formato.
@@ -217,7 +213,7 @@ pub fn solta() -> Color32 {
     let c = NOW.get().cores();
     if VIDRO.get() { c.solta } else { c.painel }
 }
-/// Fundo da área de desenho, que com o vidro deixa ver as luzes.
+/// Fundo da área de desenho, que com o vidro é o próprio fundo da janela.
 pub fn area() -> Color32 {
     if VIDRO.get() {
         Color32::TRANSPARENT
@@ -228,54 +224,10 @@ pub fn area() -> Color32 {
 pub fn vidro() -> bool {
     VIDRO.get()
 }
-/// Centro, em partes da janela, tamanho e luz de cada ponto claro do fundo.
-const LUZES: [([f32; 2], [f32; 2], usize); 5] = [
-    ([0.07, 0.], [0.72, 0.89], 0),
-    ([0.97, 0.88], [0.69, 0.96], 1),
-    ([0.88, -0.04], [0.63, 0.84], 2),
-    ([0.38, 0.93], [0.5, 0.62], 2),
-    ([0.57, 0.37], [0.36, 0.47], 2),
-];
-/// O fundo da janela inteira: a cor do tema com pontos de luz.
+/// O fundo da janela inteira, liso.
 pub fn backdrop(ctx: &egui::Context) {
-    let c = of(ctx);
     let p = ctx.layer_painter(egui::LayerId::background());
-    let all = ctx.screen_rect();
-    p.rect_filled(all, 0., c.area);
-    if !VIDRO.get() {
-        return;
-    }
-    // Do centro para a borda, a luz cai como uma lâmpada atrás de um vidro.
-    const FALL: [(f32, f32); 6] = [
-        (0., 1.),
-        (0.2, 0.86),
-        (0.4, 0.55),
-        (0.6, 0.26),
-        (0.8, 0.07),
-        (1., 0.),
-    ];
-    const SIDES: u32 = 40;
-    for ([x, y], [w, h], light) in LUZES {
-        let center = all.min + vec2(x * all.width(), y * all.height());
-        let half = vec2(w * all.width(), h * all.height()) / 2.;
-        let mut mesh = egui::Mesh::default();
-        for (far, part) in FALL {
-            let ink = c.luzes[light].gamma_multiply(part);
-            for i in 0..SIDES {
-                let (s, k) = (i as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
-                let at = center + vec2(k * half.x, s * half.y) * far;
-                mesh.colored_vertex(pos2(at.x, at.y), ink);
-            }
-        }
-        for ring in 0..FALL.len() as u32 - 1 {
-            for i in 0..SIDES {
-                let (a, b) = (ring * SIDES + i, ring * SIDES + (i + 1) % SIDES);
-                mesh.add_triangle(a, b, a + SIDES);
-                mesh.add_triangle(b, b + SIDES, a + SIDES);
-            }
-        }
-        p.add(mesh);
-    }
+    p.rect_filled(ctx.screen_rect(), 0., of(ctx).area);
 }
 const REGULAR: &[u8] = include_bytes!("../fontes/InstrumentSans-Regular.ttf");
 const SEMIBOLD: &[u8] = include_bytes!("../fontes/InstrumentSans-SemiBold.ttf");
@@ -337,6 +289,11 @@ fn visuals(tema: Tema) -> Visuals {
 }
 /// Letras, medidas e cores. O tema em uso é escolhido com [`apply`].
 pub fn style(ctx: &egui::Context) {
+    // Clique devagar, ou com a mão tremendo um pouco, continua sendo clique.
+    ctx.options_mut(|o| {
+        o.input_options.max_click_duration = 10.;
+        o.input_options.max_click_dist = 8.;
+    });
     let mut fonts = egui::FontDefinitions::default();
     let mut load = |name: &str, data: Option<egui::FontData>| {
         data.map(|data| fonts.font_data.insert(name.into(), data.into()))

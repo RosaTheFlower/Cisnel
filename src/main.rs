@@ -4,12 +4,14 @@ mod about;
 mod background;
 mod camera;
 mod canvas;
+mod clip;
 mod codes;
 mod commands;
 mod components;
 mod curves;
 mod data;
 mod data_dir;
+mod dialog;
 mod editing;
 mod embroidery;
 mod finder;
@@ -41,6 +43,7 @@ mod shell;
 mod sketch_fx;
 mod smart_cut;
 mod spelling;
+mod stroke_mesh;
 #[cfg(test)]
 mod studio3_samples;
 #[cfg(test)]
@@ -151,6 +154,7 @@ struct App {
     held: bool,
     sel: Vec<usize>,
     clipboard: Vec<Shape>,
+    clip: clip::Clip,
     fonts: Arc<resvg::usvg::Options<'static>>,
     data_task: Option<data::Task>,
     tab_token: Arc<()>,
@@ -228,6 +232,7 @@ impl Default for App {
             redo: vec![],
             sel: vec![],
             clipboard: vec![],
+            clip: Default::default(),
             fonts: Arc::new(import::fonts()),
             data_task: None,
             glide: Default::default(),
@@ -635,14 +640,7 @@ impl App {
     }
     fn pick(&mut self, merge: bool) -> Result<()> {
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter(
-                "Projetos e arte",
-                &[
-                    "cisnel", "rustcut", "srust", "studio3", "svg", "svgz", "dxf", "png", "jpg",
-                    "jpeg", "gif", "bmp", "webp", "tif", "tiff", "ai", "eps", "cdr", "pdf", "plt",
-                    "hpgl", "pes", "dst", "exp", "jef", "xxx",
-                ],
-            )
+            .add_filter("Projetos e arte", import::ART)
             .pick_file()
         {
             self.load_art(path, merge)?

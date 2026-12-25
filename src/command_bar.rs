@@ -306,7 +306,7 @@ impl App {
         for (cmd, icon, label, enabled) in [
             (2, Icon::Cut, "Recortar • Ctrl+X", some),
             (3, Icon::Copy, "Copiar • Ctrl+C", some),
-            (4, Icon::Paste, "Colar • Ctrl+V", !self.clipboard.is_empty()),
+            (4, Icon::Paste, "Colar • Ctrl+V", true),
             (
                 5,
                 Icon::SelectAll,

@@ -550,7 +550,7 @@ impl App {
             &[
                 (2, "Recortar", "Ctrl+X", some),
                 (3, "Copiar", "Ctrl+C", some),
-                (4, "Colar", "Ctrl+V", paste),
+                (4, "Colar", "Ctrl+V", true),
                 (15, "Colar no mesmo lugar", "Ctrl+F", paste),
                 (7, "Duplicar", "Ctrl+D", some),
                 (6, "Excluir", "Del", some),
@@ -647,41 +647,37 @@ impl App {
     }
 
     pub(crate) fn shortcuts_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.desktop.keys;
-        egui::Window::new("Atalhos de teclado")
-            .open(&mut open)
-            .collapsible(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.screen_rect().center())
-            .default_size([420., 520.])
-            .max_height(ctx.screen_rect().height() - 70.)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let table = |ui: &mut Ui, title: &str, rows: Vec<(&str, String)>| {
-                            ui.strong(title);
-                            egui::Grid::new(title)
-                                .striped(true)
-                                .num_columns(2)
-                                .min_col_width(180.)
-                                .show(ui, |ui| {
-                                    for (name, keys) in rows {
-                                        ui.label(name);
-                                        ui.monospace(keys);
-                                        ui.end_row();
-                                    }
-                                });
-                            ui.add_space(8.);
-                        };
-                        let common = COMMON.iter().map(|(n, k)| (*n, (*k).to_owned()));
-                        table(ui, "Geral", common.collect());
-                        for (title, rows) in SHORTCUTS {
-                            let rows = rows.iter().map(|(n, m, k, _)| (*n, chord(*m, *k)));
-                            table(ui, title, rows.collect());
-                        }
-                    });
-            });
+        if !self.desktop.keys {
+            return;
+        }
+        let open = crate::dialog::show(ctx, "Atalhos de teclado", 460., |ui| {
+            egui::ScrollArea::vertical()
+                .max_height((ctx.screen_rect().height() - 150.).clamp(200., 520.))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let table = |ui: &mut Ui, title: &str, rows: Vec<(&str, String)>| {
+                        ui.strong(title);
+                        egui::Grid::new(title)
+                            .striped(true)
+                            .num_columns(2)
+                            .min_col_width(180.)
+                            .show(ui, |ui| {
+                                for (name, keys) in rows {
+                                    ui.label(name);
+                                    ui.monospace(keys);
+                                    ui.end_row();
+                                }
+                            });
+                        ui.add_space(8.);
+                    };
+                    let common = COMMON.iter().map(|(n, k)| (*n, (*k).to_owned()));
+                    table(ui, "Geral", common.collect());
+                    for (title, rows) in SHORTCUTS {
+                        let rows = rows.iter().map(|(n, m, k, _)| (*n, chord(*m, *k)));
+                        table(ui, title, rows.collect());
+                    }
+                });
+        });
         self.desktop.keys = open;
     }
 }
