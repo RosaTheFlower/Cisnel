@@ -195,10 +195,12 @@ fn each_page(
         shapes,
         ..Doc::default()
     };
-    match (ext == "studio3")
-        .then(|| import::studio_page(&data))
-        .flatten()
-    {
+    let page = match ext.as_str() {
+        "studio3" => import::studio_page(&data),
+        "psd" | "ora" => crate::arte::layered::open(&data, &ext).ok().map(|d| d.size),
+        _ => None,
+    };
+    match page {
         Some(size) => doc.size = size,
         None => {
             // A folha abraça o desenho, com a folga da linha mais grossa.

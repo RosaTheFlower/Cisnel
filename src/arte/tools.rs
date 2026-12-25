@@ -419,6 +419,17 @@ impl Studio {
         self.recent.truncate(16);
     }
 }
+/// Menu de uma lista comprida: em janela baixa ela rola em vez de passar da tela.
+pub(super) fn menu(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) -> egui::Response {
+    ui.menu_button(name, |ui| {
+        let tall = (ui.ctx().screen_rect().height() - 150.).max(160.);
+        egui::ScrollArea::vertical()
+            .max_height(tall)
+            .min_scrolled_height(tall)
+            .show(ui, add);
+    })
+    .response
+}
 impl App {
     // ---- Abrir e fechar ----
     pub(crate) fn studio_on(&self) -> bool {
@@ -1459,7 +1470,7 @@ impl App {
     }
     fn select_menu(&mut self, ui: &mut Ui) {
         let some = self.arte.sel.is_some();
-        ui.menu_button("Seleção", |ui| {
+        menu(ui, "Seleção", |ui| {
             ui.set_min_width(240.);
             let line = |ui: &mut Ui, name: &str, keys: &str, on: bool| {
                 let hit = ui
@@ -1501,21 +1512,23 @@ impl App {
                     .suffix(" px"),
             );
             let by = self.arte.grow;
-            if line(ui, "Aumentar", "", some) {
-                self.select_change(|s| s.grow(by));
-            }
-            if line(ui, "Diminuir", "", some) {
-                self.select_change(|s| s.grow(-by));
-            }
-            if line(ui, "Amaciar a borda", "", some) {
-                self.select_change(|s| s.feather(by));
-            }
-            if line(ui, "Alisar o contorno", "", some) {
-                self.select_change(|s| s.smooth(by));
-            }
-            if line(ui, "Só uma moldura", "", some) {
-                self.select_change(|s| s.frame(by));
-            }
+            ui.menu_button("Modificar", |ui| {
+                if line(ui, "Aumentar", "", some) {
+                    self.select_change(|s| s.grow(by));
+                }
+                if line(ui, "Diminuir", "", some) {
+                    self.select_change(|s| s.grow(-by));
+                }
+                if line(ui, "Amaciar a borda", "", some) {
+                    self.select_change(|s| s.feather(by));
+                }
+                if line(ui, "Alisar o contorno", "", some) {
+                    self.select_change(|s| s.smooth(by));
+                }
+                if line(ui, "Só uma moldura", "", some) {
+                    self.select_change(|s| s.frame(by));
+                }
+            });
             ui.separator();
             if line(ui, "Preencher com a cor da frente", "", true) {
                 self.pour(self.arte.ink);

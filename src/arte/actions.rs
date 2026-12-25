@@ -150,7 +150,7 @@ impl App {
         ui.menu_button("Ponta", |ui| {
             ui.set_min_width(270.);
             egui::ScrollArea::vertical()
-                .max_height(420.)
+                .max_height((ui.ctx().screen_rect().height() - 170.).clamp(160., 420.))
                 .show(ui, |ui| {
                     let Some(b) = self.arte.tip() else {
                         return;
@@ -185,7 +185,11 @@ impl App {
                                 .text(name)
                                 .suffix(unit)
                                 .max_decimals(0);
-                            if ui.add(slide).changed() {
+                            let changed = ui.scope(|ui| {
+                                ui.spacing_mut().interact_size.y = 20.;
+                                ui.add(slide).changed()
+                            });
+                            if changed.inner {
                                 *v = now / k;
                             }
                         };
@@ -221,6 +225,7 @@ impl App {
                     self.arte.mirrored = i;
                 }
             }
+            ui.spacing_mut().interact_size.y = 20.;
             ui.add_enabled(
                 self.arte.mirrored == 4,
                 egui::Slider::new(&mut self.arte.slices, 3..=32).text("Fatias"),
@@ -717,7 +722,7 @@ impl App {
         self.fit();
     }
     pub(super) fn image_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button("Imagem", |ui| {
+        super::tools::menu(ui, "Imagem", |ui| {
             ui.set_min_width(240.);
             let hit = |ui: &mut Ui, name: &str, on: bool| {
                 let yes = ui.add_enabled(on, egui::Button::new(name)).clicked();
@@ -809,7 +814,7 @@ impl App {
     }
     // ---- Camadas ----
     pub(super) fn layer_menu_button(&mut self, ui: &mut Ui) {
-        ui.menu_button("Camada", |ui| {
+        super::tools::menu(ui, "Camada", |ui| {
             ui.set_min_width(240.);
             let hit = |ui: &mut Ui, name: &str, on: bool| {
                 let yes = ui.add_enabled(on, egui::Button::new(name)).clicked();

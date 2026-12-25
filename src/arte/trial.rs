@@ -478,7 +478,7 @@ impl App {
                 ("Artístico", &art[..], Some(Family::Art)),
                 ("Cor automática", &[][..], Some(Family::Color)),
             ] {
-                ui.menu_button(name, |ui| {
+                super::tools::menu(ui, name, |ui| {
                     ui.set_min_width(200.);
                     for &k in kinds {
                         let s = effects::spec(k);
@@ -505,7 +505,7 @@ impl App {
     pub(super) fn adjust_menu(&mut self, ui: &mut Ui) {
         let mut layer = None;
         let mut paint = None;
-        ui.menu_button("Ajustes", |ui| {
+        super::tools::menu(ui, "Ajustes", |ui| {
             ui.set_min_width(240.);
             note(ui, "Em uma camada nova, sem mexer na pintura");
             let tones = || {
@@ -523,7 +523,7 @@ impl App {
                     }
                 });
             ui.separator();
-            ui.menu_button("Direto na pintura", |ui| {
+            super::tools::menu(ui, "Direto na pintura", |ui| {
                 ui.set_min_width(200.);
                 for s in tones() {
                     if ui.button(s.name).on_hover_text(s.hint).clicked() {
