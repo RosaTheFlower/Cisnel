@@ -1,2 +1,6 @@
 /target
 __pycache__/
+# Ferramentas de montagem e notas de trabalho, que ficam só no computador de quem gera as versões
+/*.ps1
+/stage-portable.py
+/AGENTS.md
