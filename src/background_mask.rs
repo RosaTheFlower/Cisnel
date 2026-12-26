@@ -143,6 +143,8 @@ pub struct Hints {
     /// Área do objeto em pixels: esquerda, topo, direita e base.
     pub area: Option<[f32; 4]>,
     pub strokes: Vec<Stroke>,
+    /// O fundo que aparece dentro de um desenho ou logotipo.
+    pub gaps: super::flat::Gaps,
 }
 impl Default for Hints {
     fn default() -> Self {
@@ -152,6 +154,7 @@ impl Default for Hints {
             fine: false,
             area: None,
             strokes: vec![],
+            gaps: Default::default(),
         }
     }
 }

@@ -545,7 +545,7 @@ fn every_control_fits_in_small_windows() -> Result<()> {
         (
             Tab::Automatic,
             &[
-                "Usar o recorte automático",
+                "Desfazer o automático",
                 "Manter",
                 "Apagar",
                 "Área",
@@ -866,4 +866,187 @@ fn drawings_are_told_from_photos() {
         disc(160., 120., 80., 1.),
     );
     assert!(!mask::flat_art(&outdoors));
+}
+
+/// Letras vazadas e um selo com detalhe claro, em fundo branco.
+fn logo() -> RgbaImage {
+    RgbaImage::from_fn(400, 200, |x, y| {
+        let (u, v) = (x as f32 + 0.5, y as f32 + 0.5);
+        let edge = |r: f32, d: f32| (r + 0.5 - d).clamp(0., 1.);
+        let mut c = [255f32; 3];
+        let mut put = |ink: [f32; 3], a: f32| {
+            for k in 0..3 {
+                c[k] += (ink[k] - c[k]) * a;
+            }
+        };
+        // Uma letra O e um selo com um traço branco no meio.
+        let d = (u - 100.).hypot(v - 100.);
+        put([20., 60., 120.], edge(70., d) * (1. - edge(38., d)));
+        let e = (u - 290.).hypot(v - 100.);
+        put([180., 20., 40.], edge(80., e));
+        if (v - 100.).abs() < 7. {
+            put([255.; 3], edge(40., (u - 290.).abs()));
+        }
+        image::Rgba([c[0] as u8, c[1] as u8, c[2] as u8, 255])
+    })
+}
+fn shown(mask: &[u8], [x, y]: [usize; 2]) -> u8 {
+    mask[y * 400 + x]
+}
+#[test]
+fn logos_lose_the_inside_of_letters_and_keep_drawn_details() {
+    use super::flat::{Gaps, separate};
+    let photo = logo();
+    assert!(super::mask::flat_art(&photo));
+    let cut = |gaps, strokes| {
+        let hints = Hints {
+            art: true,
+            gaps,
+            strokes,
+            ..Default::default()
+        };
+        separate(&photo, &hints, &Watch::default())
+            .expect("não foi cancelado")
+            .expect("a moldura é lisa")
+    };
+    let mask = cut(Gaps::Auto, vec![]);
+    assert_eq!(shown(&mask, [5, 5]), 0);
+    assert_eq!(shown(&mask, [100, 100]), 0, "miolo do O");
+    assert_eq!(shown(&mask, [48, 100]), 255);
+    assert_eq!(shown(&mask, [290, 100]), 255, "traço do selo");
+    // Na beirada a transparência é a mistura exata.
+    let (mut half, mut wrong) = (0, 0);
+    for (i, p) in photo.pixels().enumerate().filter(|(i, _)| i % 400 < 200) {
+        let want = (255. - f32::from(p[0])) / 235. * 255.;
+        if (20.0..235.).contains(&want) {
+            half += 1;
+            wrong += usize::from((want - f32::from(mask[i])).abs() > 8.);
+        }
+    }
+    assert!(half > 200 && wrong * 20 < half, "{wrong} de {half}");
+    assert_eq!(shown(&cut(Gaps::Keep, vec![]), [100, 100]), 255);
+    assert_eq!(shown(&cut(Gaps::Remove, vec![]), [290, 100]), 0);
+    // Um risco decide o que o automático não acertou.
+    let stroke = |keep, at: [f32; 2]| Stroke {
+        points: vec![at],
+        radius: 4.,
+        hardness: 1.,
+        keep,
+    };
+    let hand = cut(
+        Gaps::Auto,
+        vec![stroke(true, [100., 100.]), stroke(false, [290., 100.])],
+    );
+    assert_eq!(shown(&hand, [110, 100]), 255);
+    assert_eq!(shown(&hand, [270, 100]), 0);
+    assert_eq!(shown(&hand, [290, 60]), 255);
+}
+#[test]
+fn opening_cut_can_be_undone() -> Result<()> {
+    let ctx = context();
+    let mut session = Session::new("Logo".into());
+    session.load_pixels(&ctx, &logo())?;
+    for _ in 0..600 {
+        session.advance(&ctx);
+        if session.photo.is_some() && !session.busy() && session.current() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(session.recipe.automatic && session.undo.len() == 1);
+    session.history(true);
+    assert!(!session.recipe.automatic);
+    let mut command = None;
+    session.close(&mut command);
+    assert!(
+        command.is_some(),
+        "nada foi feito à mão: fecha sem perguntar"
+    );
+    session.history(false);
+    assert!(session.recipe.automatic);
+    Ok(())
+}
+/// Mede o recorte em logotipos de verdade: `CISNEL_LOGOS` tem PNG com fundo transparente.
+#[test]
+fn own_logos() -> Result<()> {
+    let Some(dir) = std::env::var_os("CISNEL_LOGOS").map(std::path::PathBuf::from) else {
+        return Ok(());
+    };
+    let mut files: Vec<_> = std::fs::read_dir(&dir)?
+        .flatten()
+        .map(|f| f.path())
+        .collect();
+    files.sort();
+    for file in files {
+        if file.extension().is_none_or(|e| e != "png") || file.to_string_lossy().contains("-sai") {
+            continue;
+        }
+        let art = image::open(&file)?.into_rgba8();
+        for (name, ground, jpeg) in [
+            ("branco", [255u8; 3], false),
+            ("azul", [205, 228, 240], false),
+            ("jpeg", [255; 3], true),
+        ] {
+            let mut photo = art.clone();
+            for p in photo.pixels_mut() {
+                let a = f32::from(p[3]) / 255.;
+                for c in 0..3 {
+                    p[c] = (f32::from(p[c]) * a + f32::from(ground[c]) * (1. - a)).round() as u8;
+                }
+                p[3] = 255;
+            }
+            if jpeg {
+                let mut data = std::io::Cursor::new(vec![]);
+                let plain = image::DynamicImage::from(photo).into_rgb8();
+                let mut to = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 70);
+                to.encode_image(&plain)?;
+                photo = image::load_from_memory(data.get_ref())?.into_rgba8();
+            }
+            let hints = Hints {
+                art: true,
+                ..Default::default()
+            };
+            let error = |mask: &[u8]| {
+                let sum: u64 = (mask.iter().zip(art.pixels()))
+                    .map(|(m, p)| u64::from(m.abs_diff(p[3])))
+                    .sum();
+                sum as f64 / 255. / mask.len() as f64 * 1000.
+            };
+            let watch = Watch::default();
+            let old = automatic(&photo, None, &hints, &watch).unwrap();
+            let t = std::time::Instant::now();
+            let new = super::flat::separate(&photo, &hints, &watch).unwrap();
+            let took = t.elapsed();
+            eprintln!(
+                "{} {name}: antes {:.2} agora {:.2?} em {took:?} arte {}",
+                file.file_name().unwrap().to_string_lossy(),
+                error(&old),
+                new.as_ref().map(|m| error(m)),
+                super::mask::flat_art(&photo)
+            );
+            let show = |mask: &[u8]| {
+                let recipe = Recipe::default();
+                let mut out = super::recipe::finish_for_test(&photo, mask, &recipe);
+                for p in out.pixels_mut() {
+                    let a = f32::from(p[3]) / 255.;
+                    for (c, v) in [60., 160., 90.].into_iter().enumerate() {
+                        p[c] = (f32::from(p[c]) * a + v * (1. - a)) as u8;
+                    }
+                    p[3] = 255;
+                }
+                out
+            };
+            let (w, h) = photo.dimensions();
+            let mut both = RgbaImage::new(w * 2, h);
+            image::imageops::replace(&mut both, &show(&old), 0, 0);
+            if let Some(new) = &new {
+                image::imageops::replace(&mut both, &show(new), i64::from(w), 0);
+            }
+            both.save(file.with_file_name(format!(
+                "{}-sai-{name}.png",
+                file.file_stem().unwrap().to_string_lossy()
+            )))?;
+        }
+    }
+    Ok(())
 }

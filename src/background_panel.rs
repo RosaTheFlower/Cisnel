@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Janela do Remover fundo: barra de comandos, atalhos e controles.
+use super::flat::Gaps;
 use super::*;
 use crate::icons::Icon;
 use crate::shell::{
@@ -130,8 +131,13 @@ impl Session {
         }
         command
     }
-    fn close(&mut self, command: &mut Option<Command>) {
-        if self.undo.is_empty() || self.leaving {
+    pub(super) fn close(&mut self, command: &mut Option<Command>) {
+        // Ligar ou desligar o automático não é trabalho que se perde.
+        let same = Recipe {
+            automatic: self.first.automatic,
+            ..self.recipe.clone()
+        };
+        if same == self.first || self.leaving {
             *command = Some(Command::Close);
         } else {
             self.leaving = true;
@@ -298,8 +304,22 @@ impl Session {
         });
     }
     fn switch(&mut self, ui: &mut Ui) {
-        ui.check(&mut self.recipe.automatic, "Usar o recorte automático")
-            .on_hover_text("Desligue para partir da foto inteira e tirar só o que você escolher.");
+        let on = self.recipe.automatic;
+        let (name, tip) = if on {
+            (
+                "Desfazer o automático",
+                "Volta para a imagem inteira. O que você fez à mão continua • Ctrl+Z também desfaz",
+            )
+        } else {
+            (
+                "Recortar sozinho",
+                "Encontra a figura e tira o fundo sem precisar riscar",
+            )
+        };
+        let width = ui.available_width();
+        if button(ui, name, width, true, tip) {
+            self.recipe.automatic = !on;
+        }
     }
     fn size_row(&mut self, ui: &mut Ui) {
         let tip = "Diâmetro do pincel. As teclas [ e ] diminuem e aumentam.";
@@ -322,6 +342,26 @@ impl Session {
                             "Arte ou cor lisa",
                             "Separa pela cor do fundo. Melhor para desenhos e logotipos",
                         ),
+                    ],
+                );
+            }
+            if hints.art || !net::READY {
+                title(ui, "Fundo que aparece dentro da figura");
+                choice(
+                    ui,
+                    &mut hints.gaps,
+                    &[
+                        (
+                            Gaps::Auto,
+                            "Automático",
+                            "Tira o miolo das letras e mantém os detalhes desenhados por cima",
+                        ),
+                        (
+                            Gaps::Remove,
+                            "Tirar",
+                            "Tira todos, como o branco de dentro do O",
+                        ),
+                        (Gaps::Keep, "Manter", "Só o fundo de fora sai"),
                     ],
                 );
             }

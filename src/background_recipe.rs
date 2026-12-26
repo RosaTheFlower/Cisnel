@@ -154,6 +154,15 @@ impl Engine {
     }
     /// Corte automático, com a rede neural quando a imagem é uma foto.
     fn separate(&mut self, hints: &Hints, watch: &Watch) -> Option<Vec<u8>> {
+        // Em fundo liso a conta exata, na resolução original, ganha dos outros caminhos.
+        if (hints.art || !net::READY) && !already_clear(&self.photo) {
+            watch.phase(0., 0.8);
+            let made = super::flat::separate(&self.photo, hints, watch)?;
+            if made.is_some() {
+                watch.phase(0., 1.);
+                return made;
+            }
+        }
         let net = net::READY && !hints.art && !already_clear(&self.photo);
         if net && self.seen.as_ref().is_none_or(|s| s.0 != hints.area) {
             watch.phase(0., 0.4);
@@ -553,6 +562,10 @@ fn paint(photo: &RgbaImage, mask: &[u8], recipe: &Recipe) -> RgbaImage {
     out
 }
 /// Põe uma cor no lugar do que saiu, sem preencher o que já era transparente.
+#[cfg(test)]
+pub fn finish_for_test(photo: &RgbaImage, mask: &[u8], recipe: &Recipe) -> RgbaImage {
+    paint(photo, mask, recipe)
+}
 pub fn fill_removed(photo: &RgbaImage, cut: &mut RgbaImage, fill: Color) {
     let (w, source) = (photo.width() as usize, photo.as_raw());
     rows(cut, w * 4, |y, row| {

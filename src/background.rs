@@ -9,6 +9,8 @@
 mod canvas;
 #[path = "background_color.rs"]
 mod color;
+#[path = "background_flat.rs"]
+mod flat;
 #[path = "background_flow.rs"]
 mod flow;
 #[path = "background_mask.rs"]
@@ -321,9 +323,16 @@ impl Session {
                 Ok(Ok(Picture { sizes: photo, art })) => {
                     self.recipe.hints.art = art && net::READY;
                     self.first = self.recipe.clone();
+                    // O recorte que roda sozinho ao abrir também é um passo: desfazer volta
+                    // para a imagem inteira.
+                    self.undo = vec![Recipe {
+                        automatic: false,
+                        ..self.recipe.clone()
+                    }];
                     self.engine = Some(Engine::new(Arc::new(photo[0].clone())));
                     if mask::already_clear(&photo[0]) {
                         self.recipe.automatic = false;
+                        self.undo.clear();
                         self.error =
                             Some("Esta imagem já tem fundo transparente. Use as cores ou os pincéis para tirar mais.".into());
                     }
