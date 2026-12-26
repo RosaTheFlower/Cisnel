@@ -316,13 +316,13 @@ impl App {
         let need = self.converter.files.iter().any(|f| {
             f.extension().is_some_and(|e| {
                 let e = e.to_string_lossy().to_lowercase();
-                e == "cdr" || e == "eps" || (matches!(e.as_str(), "pdf" | "ai") && lines)
+                e == "cdr" || e == "eps"
             })
         });
         if need {
             note(
                 ui,
-                "Para tirar contornos de PDF, AI, EPS ou CDR, o Inkscape precisa estar instalado. Para imagem, só EPS e CDR precisam de programas de fora.",
+                "EPS precisa do Ghostscript instalado, e CDR precisa do Inkscape. Os outros formatos o Cisnel lê sozinho.",
             );
         }
         ui.horizontal(|ui| {

@@ -174,18 +174,23 @@ fn each_page(
         return Ok(());
     }
     let data = fs::read(file)?;
-    let temp = tempfile::tempdir()?;
-    // Contornos só saem de um PDF pelo Inkscape. Como imagem, o programa lê sozinho.
-    if matches!(ext.as_str(), "pdf" | "ai" | "eps")
-        && (!vector_target(plan.ext) || plan.ext == "pdf")
-    {
-        let pdf = if data.starts_with(b"%!") || ext == "eps" {
-            import::postscript_pdf(file, temp.path())?;
-            fs::read(temp.path().join("source.pdf"))?
-        } else {
-            data
-        };
-        return pdf_pages(pdf, plan, f);
+    if let Some(pdf) = import::pdf_data(file, &ext, &data)? {
+        if !vector_target(plan.ext) || plan.ext == "pdf" {
+            return pdf_pages(pdf, plan, f);
+        }
+        let count = crate::pdf::count(pdf.clone());
+        ensure!(count > 0, "O PDF não abriu");
+        let list = page_list(&plan.pages, count)?;
+        for (n, &i) in list.iter().enumerate() {
+            let page = crate::pdf::read(pdf.clone(), i)?;
+            let doc = Doc {
+                size: page.size,
+                shapes: page.items,
+                ..Doc::default()
+            };
+            f([n, list.len(), number(i, count)], Page::Art(Box::new(doc)))?;
+        }
+        return Ok(());
     }
     if matches!(ext.as_str(), "svg" | "svgz") && !vector_target(plan.ext) {
         let tree = usvg::Tree::from_data(&data, fonts)?;
@@ -252,48 +257,52 @@ fn fits(w: f64, h: f64) -> Result<()> {
     );
     Ok(())
 }
+/// A página pronta, com fundo transparente. `k` é em pontos por ponto do PDF.
+pub(crate) fn page_image<'a>(
+    page: &'a hayro::hayro_syntax::page::Page<'a>,
+    cache: &hayro::RenderCache<'a>,
+    k: f32,
+) -> Option<RgbaImage> {
+    let pix = hayro::render(
+        page,
+        cache,
+        &Default::default(),
+        &Default::default(),
+        &hayro::PixmapSettings {
+            x_scale: k,
+            y_scale: k,
+            bg_color: hayro::vello_cpu::color::palette::css::TRANSPARENT,
+        },
+    );
+    let (w, h) = (u32::from(pix.width()), u32::from(pix.height()));
+    let px = pix.data().iter().flat_map(|p| {
+        let undo = |c: u8| {
+            if p.a == 0 {
+                0
+            } else {
+                ((u32::from(c) * 255 + u32::from(p.a) / 2) / u32::from(p.a)).min(255) as u8
+            }
+        };
+        [undo(p.r), undo(p.g), undo(p.b), p.a]
+    });
+    RgbaImage::from_raw(w, h, px.collect())
+}
 fn pdf_pages(
     data: Vec<u8>,
     plan: &Plan,
     f: &mut dyn FnMut([usize; 3], Page) -> Result<()>,
 ) -> Result<()> {
-    use hayro::{
-        PixmapSettings, RenderCache, RenderSettings, hayro_syntax::Pdf,
-        vello_cpu::color::palette::css,
-    };
+    use hayro::{RenderCache, hayro_syntax::Pdf};
     let pdf = Pdf::new(data).map_err(|e| anyhow::anyhow!("O PDF não abriu: {e:?}"))?;
     let pages = pdf.pages();
     let list = page_list(&plan.pages, pages.len())?;
     let cache = RenderCache::new();
-    let look = Default::default();
     let k = plan.dpi as f32 / 72.;
     for (n, &i) in list.iter().enumerate() {
         let page = &pages[i];
         let (w, h) = page.render_dimensions();
         fits(f64::from(w * k), f64::from(h * k)).with_context(|| format!("Página {}", i + 1))?;
-        let pix = hayro::render(
-            page,
-            &cache,
-            &look,
-            &RenderSettings::default(),
-            &PixmapSettings {
-                x_scale: k,
-                y_scale: k,
-                bg_color: css::TRANSPARENT,
-            },
-        );
-        let (w, h) = (u32::from(pix.width()), u32::from(pix.height()));
-        let px = pix.data().iter().flat_map(|p| {
-            let undo = |c: u8| {
-                if p.a == 0 {
-                    0
-                } else {
-                    ((u32::from(c) * 255 + u32::from(p.a) / 2) / u32::from(p.a)).min(255) as u8
-                }
-            };
-            [undo(p.r), undo(p.g), undo(p.b), p.a]
-        });
-        let img = RgbaImage::from_raw(w, h, px.collect()).context("Página vazia")?;
+        let img = page_image(page, &cache, k).context("Página vazia")?;
         f(
             [n, list.len(), number(i, pages.len())],
             Page::Photo(img, f64::from(plan.dpi)),

@@ -517,7 +517,7 @@ impl App {
                 if new.smaller {
                     note(
                         ui,
-                        "A nova cópia não traz o Inkscape e o Ghostscript. Para abrir PDF, AI, EPS e CDR como desenho, instale os dois.",
+                        "A nova cópia não traz o Inkscape e o Ghostscript. Para abrir CDR, instale o Inkscape. Para EPS, o Ghostscript.",
                     );
                 }
                 note(

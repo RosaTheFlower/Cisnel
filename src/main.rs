@@ -43,6 +43,7 @@ mod nest_window;
 mod object_ops;
 mod output;
 mod paper;
+mod pdf;
 mod picture;
 mod plotter;
 mod portable_check;
@@ -164,7 +165,7 @@ struct Art {
     /// Nomes dos grupos, só quando a arte ocupa uma aba nova.
     groups: arte::objects::Names,
     report: import::studio3::Report,
-    /// O que um arquivo em camadas tinha e não entrou.
+    /// O que o arquivo tinha e não entrou, em uma frase.
     missed: String,
 }
 impl Content {
@@ -211,7 +212,9 @@ impl Content {
         } else if arte::layered::EXTS.contains(&ext.as_str()) {
             ensure!(fs::metadata(path)?.len() < 1_000_000_000, "Limite de 1 GB");
             let (doc, missed) = arte::layered::open(&fs::read(path)?, &ext)?;
-            art.missed = missed;
+            if !missed.is_empty() {
+                art.missed = format!("Aberto em parte • sem par aqui: {missed}");
+            }
             art.page = Some(doc.size);
             art.groups = doc.group_names;
             art.items = doc.shapes;
@@ -221,6 +224,14 @@ impl Content {
         } else {
             (art.items, art.names) =
                 import::import_with_layers(path, fonts, 0., width * 0.65, color)?;
+            if matches!(ext.as_str(), "pdf" | "ai") {
+                let pages = pdf::count(fs::read(path)?);
+                if pages > 1 {
+                    art.missed = format!(
+                        "Aberta a página 1 de {pages}. Para as outras, use o Conversor de Arquivos"
+                    );
+                }
+            }
         }
         Ok(Self::Art(Box::new(art)))
     }
@@ -799,7 +810,7 @@ impl App {
                 };
             }
             if !missed.is_empty() {
-                self.message = format!("Aberto em parte • sem par aqui: {missed}");
+                self.message = missed;
             }
             if names_tab {
                 self.import_name = stem;

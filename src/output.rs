@@ -722,12 +722,17 @@ pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
             } else {
                 artwork(doc, true)
             };
-            let tree = usvg::Tree::from_str(&xml, &usvg::Options::default())?;
+            // Em outra densidade o conversor tira os degradês do lugar.
+            let points = usvg::Options {
+                dpi: if ext == "pdf" { 72. } else { 96. },
+                ..Default::default()
+            };
+            let tree = usvg::Tree::from_str(&xml, &points)?;
             if ext == "pdf" {
                 return svg2pdf::to_pdf(
                     &tree,
                     Default::default(),
-                    svg2pdf::PageOptions { dpi: 96. },
+                    svg2pdf::PageOptions { dpi: 72. },
                 )
                 .map_err(|e| anyhow::anyhow!("{e}"));
             }

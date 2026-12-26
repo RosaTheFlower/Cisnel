@@ -1449,6 +1449,32 @@ pub(crate) fn postscript_pdf(file: &FilePath, dir: &FilePath) -> Result<()> {
     Ok(())
 }
 
+fn inkscape() -> Result<std::process::Command> {
+    converter_command("Inkscape", "inkscape/bin/inkscape.com", "inkscape")
+}
+/// Se há um Inkscape para tentar quando o leitor próprio não basta.
+fn has_inkscape() -> bool {
+    inkscape().is_ok_and(|mut c| {
+        c.arg("--version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok()
+    })
+}
+/// O PDF de um PDF, AI ou EPS. `None` para os outros formatos.
+pub(crate) fn pdf_data(file: &FilePath, ext: &str, data: &[u8]) -> Result<Option<Vec<u8>>> {
+    if !matches!(ext, "pdf" | "ai" | "eps") {
+        return Ok(None);
+    }
+    if ext != "pdf" && !data.starts_with(b"%PDF-") {
+        let temp = tempfile::tempdir()?;
+        postscript_pdf(file, temp.path())?;
+        return Ok(Some(fs::read(temp.path().join("source.pdf"))?));
+    }
+    Ok(Some(data.to_vec()))
+}
+
 pub fn import_with_layers(
     file: &FilePath,
     opts: &usvg::Options,
@@ -1483,21 +1509,31 @@ pub fn import_with_layers(
             }
         }
         "ai" | "eps" | "pdf" | "cdr" => {
-            let mut converter =
-                converter_command("Inkscape", "inkscape/bin/inkscape.com", "inkscape")?;
+            let pdf = pdf_data(file, &ext, &data)?;
+            // O próprio programa lê o PDF. O Inkscape, que demora para abrir, fica para o CDR
+            // e para o arquivo que não rendeu nenhuma peça.
+            if let Some(pdf) = &pdf {
+                match crate::pdf::read(pdf.clone(), 0) {
+                    Ok(page) if !page.items.is_empty() => {
+                        return settled(page.items, layers);
+                    }
+                    Ok(_) => {}
+                    Err(e) if !has_inkscape() => return Err(e),
+                    Err(_) => {}
+                }
+                ensure!(has_inkscape(), "A primeira página deste arquivo está vazia");
+            }
+            let mut converter = inkscape()?;
             // Keep the PDF alive until Inkscape finishes reading it.
             let temp;
-            let source = if ext == "eps" || (ext == "ai" && data.starts_with(b"%!")) {
-                temp = tempfile::tempdir()?;
-                postscript_pdf(file, temp.path())?;
-                temp.path().join("source.pdf")
-            } else if ext == "ai" && data.starts_with(b"%PDF-") {
-                temp = tempfile::tempdir()?;
-                let pdf = temp.path().join("source.pdf");
-                fs::write(&pdf, &data)?;
-                pdf
-            } else {
-                std::path::absolute(file)?
+            let source = match &pdf {
+                Some(pdf) => {
+                    temp = tempfile::tempdir()?;
+                    let path = temp.path().join("source.pdf");
+                    fs::write(&path, pdf)?;
+                    path
+                }
+                None => std::path::absolute(file)?,
             };
             let output = converter
                 .arg(source)
@@ -1520,6 +1556,10 @@ pub fn import_with_layers(
         }
         _ => bail!("Formato incompatível"),
     };
+    settled(std::mem::take(&mut items), layers)
+}
+/// Traz para a folha o que ficou à esquerda ou acima dela, e confere tudo.
+fn settled(mut items: Vec<Shape>, layers: LayerNames) -> Result<(Vec<Shape>, LayerNames)> {
     if let Some(b) = bounds(&items) {
         let offset = b.min.map(|x| if x < 0. { 10. - x } else { 0. });
         for s in &mut items {
@@ -1887,9 +1927,6 @@ fn eps_and_postscript_ai_preserve_size() -> Result<()> {
 
 #[test]
 fn pdf_compatible_ai() -> Result<()> {
-    if !FilePath::new("target/inkscape/bin/inkscape.com").is_file() {
-        return Ok(());
-    }
     let input=br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><path d="M5 5 C10 50 50 50 60 5Z"/></svg>"#;
     let opts = Default::default();
     let doc = Doc {

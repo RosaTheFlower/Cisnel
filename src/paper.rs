@@ -102,6 +102,24 @@ impl Paper {
             made: Default::default(),
         })
     }
+    /// Uma imagem com os três cantos onde a pessoa ou o arquivo a pôs.
+    pub(crate) fn placed(img: &RgbaImage, frame: [Pt; 3], repeat: bool) -> Result<Self> {
+        Self::with(crate::images::encode_pixels(img)?, frame, repeat)
+    }
+    pub(crate) fn with(art: Arc<Picture>, frame: [Pt; 3], repeat: bool) -> Result<Self> {
+        let paper = Self {
+            art,
+            frame,
+            repeat,
+            gap: 0.,
+            layout: 0,
+            opacity: 100,
+            ready: None,
+            made: Default::default(),
+        };
+        ensure!(paper.valid(), "Papel inválido");
+        Ok(paper)
+    }
     pub fn pattern(kind: usize, front: Color, back: Color, b: Bounds) -> Result<Self> {
         let img = crate::image_effects::pattern(kind, front, back);
         let mut p = Self::image(&img, b, WIDTH)?;
@@ -359,7 +377,7 @@ pub(crate) fn merge(items: &[Shape]) -> Result<Shape> {
     Ok(s)
 }
 /// As peças dentro de `area`, em pontos. `density` é em pontos por mm.
-fn paint(mut shapes: Vec<Shape>, area: Bounds, density: f64) -> Result<RgbaImage> {
+pub(crate) fn paint(mut shapes: Vec<Shape>, area: Bounds, density: f64) -> Result<RgbaImage> {
     let size = area.size().map(|v| v.max(0.1));
     let most = (30_000_000. / (size[0] * size[1])).sqrt();
     let dpi = (density.min(most) * 25.4).floor().clamp(20., 1200.);
