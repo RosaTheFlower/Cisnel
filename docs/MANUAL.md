@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.10.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**.
+Versão 0.11.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -14,10 +14,12 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 
 - Projetos são salvos em `.cisnel`. Os antigos, `.rustcut` e `.srust`, abrem e salvam igual. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
 - Cada projeto abre em uma aba, com histórico e zoom próprios. As abas continuam à vista no Início e na Biblioteca, e um clique leva de volta ao desenho. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
-- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. As seções que não estão no índice ficam no menu **Painéis**.
+- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. Arraste a borda dele para alargar. Se faltar espaço, as últimas seções ficam em **Mais**, e todas estão no menu **Painéis**.
+- **Toda mudança vale na hora.** Mexa no controle e veja a peça mudar. **Cancelar** volta ao que era, e Ctrl+Z desfaz o ajuste inteiro de uma vez.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
-- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras, animações e o vidro fosco das janelas e menus, que pode ser desligado. Sem escolha sua, as animações seguem o ajuste do Windows.
+- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** tem um menu ao lado com Geral, Folha nova, Aparência, Área de desenho, Mouse e ferramentas, Enviar, Atalhos e Avançado. O que você muda já fica guardado. Sem escolha sua, as animações seguem o ajuste do Windows.
+- Em **Preferências → Atalhos**, clique em uma tecla e aperte a nova. Se ela já era de outro comando, o programa avisa e aquele fica sem tecla. Dá para voltar um atalho ou todos ao padrão. Recortar, copiar e colar não mudam.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
 - Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
 
@@ -26,11 +28,15 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 **Imagens são peças como as outras.** Em um PNG, a parte transparente não conta: clique, seleção, alinhamento, borda, faca, borracha, combinação de formas, sombra e corte seguem só o que está desenhado. **Criar contorno da imagem** transforma essa borda em uma forma solta. Uma foto sem transparência continua valendo pelo retângulo dela. Use **Remover fundo** para soltar a figura.
 
 - **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro.
+- **Selecionar:** arraste em volta. Uma peça entra quando pelo menos metade dela está dentro, e um grupo conta inteiro. Vale também para o laço.
+- **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** deixa uma cópia no lugar.
+- **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
+- **Réguas** (Ctrl+R) aparecem no Desenhar e no Avançado, na unidade das Preferências.
 - **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
-- **Combinar formas** une, subtrai, interseciona, divide e cria formas vazadas. **Borda paralela** cria contornos por fora ou por dentro, com prévia.
+- **Combinar formas** une, subtrai, interseciona, divide e cria formas vazadas. **Borda paralela** cria contornos por fora ou por dentro.
 - **Nós e caminhos** edita pontos e curvas. A **Faca** corta em reta, livre, retângulo e elipse. A **Borracha** pode ser redonda ou quadrada.
 - **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
-- **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade.
+- **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade. O quadrado riscado tira a cor ou o contorno. Uma imagem pintada volta às cores dela.
 - **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
 - **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
 - **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
@@ -49,7 +55,7 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 - **Selecionar:** retângulo, oval, laço livre, de pontos e magnético, varinha, pincel de seleção, por cor e **Figura principal**, que usa a mesma rede do Remover fundo. Uma seleção pode virar linha de corte.
 - **Camadas:** grupos, máscaras, 27 misturas, opacidade, trava e camada presa à de baixo. Arraste para mudar a ordem. O painel fica preso ao lado ou em janela solta.
 - **Ajustes** mudam a cor do que está embaixo sem mexer na pintura: níveis, curvas, matiz, exposição, temperatura e outros. Com uma seleção, valem só dentro dela.
-- **Efeitos e filtros:** sombras, brilhos, relevo, desfoques, distorções e estilos artísticos, com prévia. São 45 efeitos, que podem ficar presos à camada, e 16 filtros aplicados direto.
+- **Efeitos e filtros:** sombras, brilhos, relevo, desfoques, distorções e estilos artísticos, vistos na hora. São 45 efeitos, que podem ficar presos à camada, e 16 filtros aplicados direto.
 - **Transformar** (Ctrl+T) muda tamanho, giro e posição, inclina, distorce, põe em perspectiva e deforma por uma malha.
 - **Texto** é escrito na página e continua editável nas duas abas.
 - **Recortar** muda o tamanho da prancheta. **Ver** abre o histórico e o histograma.
@@ -61,26 +67,28 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo.
 3. Imprima pelo Cisnel ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o preenchimento impresso, nunca o corte.
 4. Em **Enviar → Conexão**, escolha USB ou Bluetooth e conecte. Sem máquina, use a simulação.
-5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas.
-6. Clique em **Simular**. Depois, faça um corte de teste antes de produzir.
+5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. Lâmina, força, velocidade e passadas mudam ali mesmo: clique no número e digite. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas.
+6. Use os botões no alto da prévia para tocar, pausar e repetir o caminho da lâmina. Arraste uma peça na prévia para mudá-la de lugar.
+7. Clique em **Teste**, escolha uma forma e o tamanho e arraste-a até uma sobra do material. **Enviar o teste** corta só essa forma, com os ajustes escolhidos e sem marcas de registro. Depois, envie o trabalho.
 
+- **Mostrar imagens**, no fim da barra de cima, põe a parte impressa na prévia. O número ao lado muda a força dela.
 - **Todos os ajustes** traz etapas por camada ou cor, pausa para trocar ferramenta, passadas, ordem dos cortes, espelhamento e predefinições em `.srcut`.
 - As lâminas rotativa e kraft desenham laços e ganchos fora da peça. Eles também cortam, então deixe espaço entre as peças. Ainda não foram testadas em máquina.
 - A **fila** guarda cópias dos projetos com a configuração de cada máquina. Toda folha passa pela simulação antes do envio. Filas são salvas em `.srqueue`.
-- **Montagem da folha** repete a arte em grade, encaixa peças e cria linhas de depilação. **Dividir em folhas** corta trabalhos grandes em partes, com sobreposição e mapa de montagem.
+- **Montagem da folha** repete a arte em grade, encaixa peças e cria linhas de depilação. Se algo não couber, a folha continua à vista com um aviso em vermelho. **Dividir em folhas** corta trabalhos grandes em partes, com sobreposição e mapa de montagem.
 - **Dados variáveis** lê CSV ou TSV e gera etiquetas, abas, fila ou arquivos, com até 500 registros por lote. Escreva `{nome}` no texto para usar a coluna `nome`.
 - **Encaixe e strass** aproveita a folha e distribui pedras. Padrões são salvos em `.srgems`.
 - **Foto da folha** corrige a perspectiva de uma foto e pode calibrar a câmera, ou usar um scanner WIA. Confira a escala antes de cortar.
 
 ## Extensões
 
-**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. O resultado troca a imagem, entra como cópia ou vira PNG transparente, e também pode criar o contorno de corte. Tudo roda no computador, sem internet.
+**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. Ao fechar, o recorte fica na imagem, e **Cancelar** descarta. Ele também entra como cópia, vira PNG transparente ou cria o contorno de corte. Tudo roda no computador, sem internet.
 
 **Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez.
 
 **Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem sem programa de fora. Para tirar contornos de um PDF, ou converter EPS e CDR, valem o Inkscape e o Ghostscript.
 
-**Extensões → Encaixe de Peças…** arruma os desenhos para gastar menos folha. Ele usa o formato real de cada peça, gira, faz cópias e abre pranchetas novas quando falta espaço. A prévia mostra o antes e o depois, e nada muda até **Aplicar na folha**.
+**Extensões → Encaixe de Peças…** arruma os desenhos para gastar menos folha. Ele usa o formato real de cada peça, gira, faz cópias e abre pranchetas novas quando falta espaço. O resultado entra na folha na hora, e **Cancelar** traz tudo de volta.
 
 **Extensões → Verificador de Corte…** procura contornos abertos, linhas repetidas, partes finas ou pequenas demais, peças que se cruzam e cortes fora da folha. Clique em um aviso para ir até ele. **Corrigir** resolve os casos que têm conserto seguro. O mesmo aviso aparece em **Enviar**. Ele não substitui o corte de teste.
 

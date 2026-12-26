@@ -1,6 +1,6 @@
 # Termos de uso e privacidade
 
-Valem para o Cisnel a partir da versão 0.10.0. Última mudança: 26 de dezembro de 2026.
+Valem para o Cisnel a partir da versão 0.11.0. Última mudança: 26 de dezembro de 2026.
 
 ## Em poucas linhas
 

@@ -12,6 +12,8 @@
 | Escala impressa | Documento conferido, papel não | Imprimir a página de calibração e medir os quadrados de 25 mm |
 | Computador limpo | Não testado nesta versão | Abrir o EXE em um Windows sem Python nem Inkscape |
 | Novidades da 0.10.0 no Windows | Início, imagens pelo desenho, Encaixe e Verificador foram testados só no Linux, com mouse simulado | Usar cada um no Windows e conferir a tela em 125% e 150% |
+| Novidades da 0.11.0 no Windows | Ajustes em tempo real, atalhos trocados, réguas do Avançado, Preferências e a nova prévia de Enviar foram testados só no Linux, com mouse simulado | Usar cada um no Windows. Trocar um atalho em teclado ABNT2 e conferir ponto e vírgula |
+| Botão Teste em máquina | A forma e os ajustes enviados são conferidos por conta e na simulação. Nada foi cortado | Mandar cada forma em uma sobra e ver se ela sai onde a prévia mostra |
 | Encaixe em corte real | A distância entre as peças é conferida por conta. Nada foi cortado | Encaixar, cortar em papel e medir o espaço entre as peças |
 | Verificador com arquivos reais | Testado com desenhos feitos para isso | Rodar nos projetos do dia a dia e anotar aviso que sobra ou que falta |
 | Contorno de fotos com transparência suave | A borda fica onde a transparência passa da metade. Sombras claras ficam de fora | Aplicar borda em PNGs com sombra e brilho |

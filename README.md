@@ -190,7 +190,9 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 </td></tr>
 </table>
 
-Segure <kbd>Espaço</kbd> e arraste para mover a vista. As setas movem 1 mm e, com <kbd>Shift</kbd>, 10 mm. <kbd>Ctrl</kbd> com uma seta copia para aquele lado. A lista completa está em **Ajuda → Atalhos de teclado…**.
+Segure <kbd>Espaço</kbd> e arraste para mover a vista. As setas movem 1 mm, 10 mm com <kbd>Shift</kbd> e 0,1 mm com <kbd>Alt</kbd>. <kbd>Ctrl</kbd> com uma seta copia para aquele lado. <kbd>.</kbd> aumenta e <kbd>,</kbd> diminui a peça, com as mesmas teclas de apoio.
+
+Todos podem ser trocados em **Preferências → Atalhos**, menos recortar, copiar e colar. A lista completa está em **Ajuda → Atalhos de teclado…**.
 
 ## Formatos
 
