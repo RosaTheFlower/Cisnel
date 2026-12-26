@@ -19,7 +19,6 @@ pub(crate) struct Ghost {
     place: Option<(Panel, Option<&'static str>)>,
     source: Vec<Shape>,
     pub shapes: Vec<Shape>,
-    error: Option<String>,
     yellow: bool,
 }
 
@@ -472,40 +471,6 @@ pub(crate) fn choice<T: PartialEq + Copy>(
     changed
 }
 
-/// Cancelar e Aplicar no pé da seção. Devolve `Some(true)` para Aplicar.
-pub(super) fn confirm(ui: &mut Ui, on: bool, hint: &str) -> Option<bool> {
-    ui.add_space(4.);
-    let (foot, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.), Sense::hover());
-    let half = (foot.width() - 6.) / 2.;
-    let c = t(ui);
-    let mut answer = None;
-    for (i, label) in ["Cancelar", "Aplicar"].into_iter().enumerate() {
-        let r = Rect::from_min_size(foot.min + vec2((half + 6.) * i as f32, 0.), vec2(half, 32.));
-        let text = RichText::new(label).size(12.5);
-        let button = if i == 1 && on {
-            Button::new(text.font(theme::titulo(12.5)).color(c.sobre_primaria))
-                .fill(c.primaria)
-                .stroke(Stroke::NONE)
-        } else {
-            Button::new(text.color(c.apoio))
-                .fill(c.elevado)
-                .stroke(Stroke::new(1_f32, c.contorno))
-        };
-        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r));
-        let res = inner
-            .add_enabled_ui(on || i == 0, |ui| ui.add_sized(r.size(), button))
-            .inner;
-        let res = if i == 1 && !hint.is_empty() {
-            res.on_hover_text(hint).on_disabled_hover_text(hint)
-        } else {
-            res
-        };
-        if res.clicked() {
-            answer = Some(i == 1);
-        }
-    }
-    answer
-}
 /// Lista com o nome na frente, na largura toda.
 pub(crate) fn dropdown(ui: &mut Ui, name: &str, value: &str, options: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
@@ -687,16 +652,12 @@ impl App {
         if g.key == key && g.place == place && g.source == source {
             return;
         }
-        let (shapes, error) = match make(self) {
-            Ok(shapes) => (shapes, None),
-            Err(e) => (vec![], Some(e.to_string())),
-        };
+        let shapes = make(self).unwrap_or_default();
         self.edit.ghost = Ghost {
             key,
             place,
             source,
             shapes,
-            error,
             yellow: false,
         };
     }
@@ -722,22 +683,6 @@ impl App {
     pub(crate) fn drop_ghost(&mut self) {
         self.edit.ghost = Default::default();
     }
-    /// Aplica ou descarta a prévia atual.
-    fn finish_ghost(&mut self, apply: bool) {
-        let g = std::mem::take(&mut self.edit.ghost);
-        if !apply {
-            return;
-        }
-        self.run(|a| {
-            if let Some(e) = g.error {
-                anyhow::bail!(e);
-            }
-            ensure!(!g.shapes.is_empty(), "Selecione uma forma fechada");
-            a.add(g.shapes, false);
-            Ok(())
-        });
-    }
-
     pub(crate) fn bleed_preview(&mut self) -> &[Shape] {
         let cache = &mut self.edit.bleed;
         if self.doc.bleed.is_none() {
@@ -874,6 +819,9 @@ impl App {
                 });
             }
             title(ui, "Porcentagem");
+            if !self.live_on("escala") {
+                self.edit.scale = [100.; 2];
+            }
             let scale = &mut self.edit.scale;
             let old = *scale;
             for (i, label) in ["Largura", "Altura"].into_iter().enumerate() {
@@ -881,14 +829,13 @@ impl App {
                     scale[1 - i] = (old[1 - i] * scale[i] / old[i]).clamp(1., 400.);
                 }
             }
-            if let Some(go) = confirm(ui, bounds.is_some(), "")
-                && let Some(b) = bounds
-            {
-                let k = std::mem::replace(&mut self.edit.scale, [100.; 2]);
-                if go {
-                    self.scale_by(b, k.map(|v| v / 100.));
-                }
-            }
+            let k = self.edit.scale;
+            self.live("escala", k != old, |a| {
+                let b = a.bbox().context("Selecione uma peça")?;
+                a.scale_by(b, k.map(|v| v / 100.));
+                Ok(())
+            });
+            self.live_foot(ui, "escala");
         });
     }
     /// Escala a partir do centro da seleção.
@@ -931,16 +878,19 @@ impl App {
         }
         ui.add_enabled_ui(bounds.is_some(), |ui| {
             title(ui, "Outro ângulo");
-            amount(ui, "Ângulo", &mut self.edit.turn, -360. ..=360., "°", 1);
-            if let Some(go) = confirm(ui, bounds.is_some(), "Sentido horário, em volta do pivô")
-                && let Some(b) = bounds
-            {
-                let angle = std::mem::take(&mut self.edit.turn);
-                if go && angle != 0. {
-                    let center = self.pivot(b);
-                    self.change(|s| s.rotate(center, angle));
-                }
+            if !self.live_on("giro") {
+                self.edit.turn = 0.;
             }
+            let moved = amount(ui, "Ângulo", &mut self.edit.turn, -360. ..=360., "°", 1);
+            let angle = self.edit.turn;
+            self.live("giro", moved, |a| {
+                let b = a.bbox().context("Selecione uma peça")?;
+                let center = a.pivot(b);
+                a.change(|s| s.rotate(center, angle));
+                Ok(())
+            });
+            note(ui, "Sentido horário, em volta do centro de giro.");
+            self.live_foot(ui, "giro");
         });
         title(ui, "Espelhar");
         ui.horizontal(|ui| {
@@ -987,15 +937,19 @@ impl App {
                 self.change(|s| s.translate([at[0] - center[0], at[1] - center[1]]));
             }
             title(ui, "Mover uma distância");
+            if !self.live_on("distância") {
+                self.edit.shift = [0.; 2];
+            }
+            let mut moved = false;
             for (i, label) in ["Horizontal", "Vertical"].into_iter().enumerate() {
-                amount(ui, label, &mut self.edit.shift[i], -300. ..=300., "mm", 2);
+                moved |= amount(ui, label, &mut self.edit.shift[i], -300. ..=300., "mm", 2);
             }
-            if let Some(go) = confirm(ui, on, "") {
-                let d = std::mem::take(&mut self.edit.shift);
-                if go && d != [0.; 2] {
-                    self.change(|s| s.translate(d));
-                }
-            }
+            let d = self.edit.shift;
+            self.live("distância", moved, |a| {
+                a.change(|s| s.translate(d));
+                Ok(())
+            });
+            self.live_foot(ui, "distância");
         });
     }
 
@@ -1020,13 +974,21 @@ impl App {
                 });
             }
             title(ui, "Outra inclinação");
+            if !self.live_on("inclinação") {
+                self.edit.lean = [0.; 2];
+            }
+            let mut moved = false;
             for (i, label) in ["Horizontal", "Vertical"].into_iter().enumerate() {
-                amount(ui, label, &mut self.edit.lean[i], -80. ..=80., "°", 1);
+                moved |= amount(ui, label, &mut self.edit.lean[i], -80. ..=80., "°", 1);
             }
-            if let Some(go) = confirm(ui, bounds.is_some(), "") {
-                let v = std::mem::take(&mut self.edit.lean);
-                apply = (go && v != [0.; 2]).then_some(v);
-            }
+            let v = self.edit.lean;
+            self.live("inclinação", moved, |a| {
+                let b = a.bbox().context("Selecione uma peça")?;
+                let center = a.pivot(b);
+                a.change(|s| crate::shape_lab::shear(s, center, v));
+                Ok(())
+            });
+            self.live_foot(ui, "inclinação");
         });
         if let Some((v, b)) = apply.zip(bounds) {
             let center = self.pivot(b);
@@ -1039,26 +1001,22 @@ impl App {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         let first = self.sel.iter().copied().next();
         let line = |s: &Shape| {
-            if s.fill {
+            if s.fill || s.raster.is_some() {
                 s.appearance.edge
             } else {
                 Some(s.color)
             }
         };
         title(ui, "Cor");
-        let current = first.map_or(Some(self.desktop.line_color), |i| line(&self.doc.shapes[i]));
+        let current = first.map_or_else(|| self.new_edge(), |i| line(&self.doc.shapes[i]));
         if let Some(color) = fill_panel::palette_grid(ui, current) {
             if let Some(c) = color {
                 self.desktop.line_color = c;
             }
             if first.is_some() {
-                self.change(|s| {
-                    if s.fill {
-                        s.appearance.edge = color;
-                    } else if let Some(c) = color {
-                        s.color = c;
-                    }
-                });
+                self.set_edge(color);
+            } else {
+                self.set_new_edge(color);
             }
         }
         let mut style = first.map_or_else(
@@ -1180,7 +1138,7 @@ impl App {
             let a = &mut s.appearance;
             if style.width != old.width {
                 a.width = style.width;
-                if s.fill && a.edge.is_none() {
+                if (s.fill || s.raster.is_some()) && a.edge.is_none() {
                     a.edge = Some(color);
                 }
             }
@@ -1742,9 +1700,15 @@ impl App {
     pub(super) fn offset_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         let ready = !self.sel.is_empty();
-        if !ready {
+        if !self.live_on("borda") {
             self.edit.offset = None;
         }
+        let was = (
+            self.edit.offset,
+            self.offset,
+            self.edit.round,
+            self.edit.limit,
+        );
         ui.horizontal(|ui| {
             let half = share(ui, 2, 64.);
             for (inner, icon, name) in [
@@ -1798,26 +1762,25 @@ impl App {
                     "Selecione uma forma fechada."
                 },
             );
-            confirm(ui, false, "Selecione uma forma fechada");
             return;
         };
         let distance = self.offset.abs() * if inner { -1. } else { 1. };
         let (round, limit) = (self.edit.round, self.edit.limit);
-        self.preview(format!("{distance} {round} {limit}"), |a| {
-            if distance == 0. {
-                return Ok(vec![]);
+        let now = (
+            self.edit.offset,
+            self.offset,
+            self.edit.round,
+            self.edit.limit,
+        );
+        self.live("borda", now != was, |a| {
+            if distance != 0. {
+                let s = offset_shape(&a.chosen(), distance, round, limit)?;
+                a.add(vec![s], false);
             }
-            Ok(vec![offset_shape(&a.chosen(), distance, round, limit)?])
+            Ok(())
         });
-        self.ghost_error(ui);
-        if let Some(go) = confirm(ui, true, "") {
-            self.finish_ghost(go);
+        if self.live_foot(ui, "borda") {
             self.edit.offset = None;
-        }
-    }
-    fn ghost_error(&mut self, ui: &mut Ui) {
-        if let Some(e) = &self.edit.ghost.error {
-            ui.colored_label(t(ui).erro, e);
         }
     }
 
@@ -1912,6 +1875,7 @@ impl App {
     }
     /// Cópias em linha reta, em qualquer direção, com prévia.
     fn replicate_line(&mut self, ui: &mut Ui) {
+        let was = self.edit.copies;
         let c = &mut self.edit.copies;
         amount(ui, "Cópias", &mut c.0, 1. ..=100., "", 0);
         amount(ui, "Distância", &mut c.1, -200. ..=200., "mm", 2);
@@ -1930,15 +1894,12 @@ impl App {
             }
         });
         let spec = *c;
-        if self.sel.is_empty() {
-            self.drop_ghost();
-        } else {
-            self.preview(format!("copias {spec:?}"), |a| a.line_copies(spec));
-        }
-        ui.add_space(4.);
-        if primary(ui, "Repetir") {
-            self.finish_ghost(true);
-        }
+        let on = !self.sel.is_empty();
+        self.go_live(ui, "cópias em linha", "Repetir", on, spec != was, |a| {
+            let items = a.line_copies(spec)?;
+            a.add(items, false);
+            Ok(())
+        });
     }
     fn line_copies(&self, (count, gap, angle): (f64, f64, f64)) -> Result<Vec<Shape>> {
         let b = self.bbox().context("Selecione as peças para repetir")?;
@@ -1992,6 +1953,20 @@ impl App {
         }
         let ready = !self.sel.is_empty();
         let dots = self.edit.sketch == 1;
+        if !self.live_on("esboço") {
+            // Outra seleção começa sem efeito.
+            self.edit.fill = SketchFill::None;
+            self.edit.edge = Edge::None;
+            self.edit.dots.pattern = 0;
+            self.edit.dots.edge = false;
+        }
+        let state = |s: &State| {
+            format!(
+                "{:?} {:?} {:?} {:?} {:?} {:?}",
+                s.dots, s.edge, s.fill, s.step, s.angle, s.look
+            )
+        };
+        let was = state(&self.edit);
         if dots {
             ui.check(&mut self.edit.dots.edge, "Pontos na borda");
             amount(
@@ -2068,9 +2043,14 @@ impl App {
         } else {
             look.fill != SketchFill::None || look.edge != Edge::None
         };
-        if ready && chosen {
-            self.preview(format!("{dots} {look:?} {spec:?}"), |a| {
-                a.chosen()
+        if !ready {
+            note(ui, "Selecione uma forma e escolha um efeito.");
+        }
+        let moved = ready && state(&self.edit) != was;
+        self.live("esboço", moved, |a| {
+            if chosen {
+                let made = a
+                    .chosen()
                     .iter()
                     .map(|s| {
                         if dots {
@@ -2079,25 +2059,12 @@ impl App {
                             sketch_fx::apply(s, look)
                         }
                     })
-                    .collect()
-            });
-            self.ghost_error(ui);
-        } else {
-            self.drop_ghost();
-        }
-        if let Some(go) = confirm(
-            ui,
-            ready && chosen,
-            "Selecione uma forma e um preenchimento",
-        ) {
-            if ready && chosen {
-                self.finish_ghost(go);
+                    .collect::<Result<Vec<_>>>()?;
+                a.add(made, false);
             }
-            self.edit.fill = SketchFill::None;
-            self.edit.edge = Edge::None;
-            self.edit.dots.pattern = 0;
-            self.edit.dots.edge = false;
-        }
+            Ok(())
+        });
+        self.live_foot(ui, "esboço");
     }
     /// Só mostra as opções que o efeito escolhido usa.
     fn sketch_details(&mut self, ui: &mut Ui) {
@@ -2334,7 +2301,7 @@ mod tests {
         )
     }
     #[test]
-    fn preview_never_touches_the_project_until_applied() -> Result<()> {
+    fn a_preview_only_shows_in_its_own_section() -> Result<()> {
         let mut a = App::default();
         a.doc.shapes = vec![rect(20., 20., 40., 30.)];
         a.sel = vec![0];
@@ -2350,17 +2317,6 @@ mod tests {
         assert!(a.doc == before && a.undo.is_empty());
         a.panel = Panel::Page;
         assert!(a.ghost().is_empty());
-        a.panel = Panel::Design;
-        a.finish_ghost(false);
-        assert!(a.doc == before && a.ghost().is_empty());
-        a.preview("1".into(), |a| {
-            Ok(vec![offset_shape(&a.chosen(), -2., true, 2.)?])
-        });
-        a.finish_ghost(true);
-        assert_eq!((a.doc.shapes.len(), a.undo.len()), (2, 1));
-        assert_eq!(a.doc.shapes[1].bbox().size().map(f64::round), [36., 26.]);
-        a.history(true);
-        assert!(a.doc == before);
         Ok(())
     }
     #[test]

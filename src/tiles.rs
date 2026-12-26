@@ -49,6 +49,7 @@ fn crop_raster(part: &mut Shape, frame: Bounds) -> Result<bool> {
         return Ok(false);
     }
     part.raster = Some(crate::images::encode_pixels(&out)?);
+    part.undyed = None;
     part.paths = vec![area.rect()];
     Ok(true)
 }

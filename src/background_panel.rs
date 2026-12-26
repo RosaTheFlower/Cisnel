@@ -115,7 +115,7 @@ impl Session {
                     egui::UiBuilder::new().max_rect(top.shrink2(vec2(6., 0.))),
                     |ui| {
                         crate::shell::chrome(ui);
-                        self.bar(ui, photo);
+                        self.bar(ui, photo, &mut command);
                     },
                 );
                 self.panel(ui, full, &mut command);
@@ -180,7 +180,7 @@ impl Session {
         }
     }
     /// Barra de cima: histórico, inverter, zoom, fundo da prévia e comparação.
-    fn bar(&mut self, ui: &mut Ui, photo: Rect) {
+    fn bar(&mut self, ui: &mut Ui, photo: Rect, command: &mut Option<Command>) {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         ui.spacing_mut().interact_size.y = BAR;
         let ready = self.photo.is_some() && self.finish.is_none();
@@ -215,9 +215,18 @@ impl Session {
             }
             divider(ui);
             self.view_bar(ui, photo);
-            if self.photo.is_some() && ui.available_width() > 90. {
+            let shut = Rect::from_min_size(
+                pos2(ui.max_rect().right() - BAR, ui.max_rect().top()),
+                Vec2::splat(BAR),
+            );
+            let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(shut));
+            let tip = "Fechar e manter o resultado";
+            if command_icon(&mut corner, Icon::Close, tip, false, self.finish.is_none()).clicked() {
+                *command = Some(self.keep());
+            }
+            if self.photo.is_some() && ui.available_width() > 90. + BAR {
                 let [w, h] = self.size();
-                let room = ui.available_width();
+                let room = ui.available_width() - BAR;
                 text(ui, &format!("{}  ·  {w} × {h} px", self.name), room);
             }
         });
@@ -240,8 +249,8 @@ impl Session {
         if fold.clicked() {
             self.folded = !self.folded;
         }
-        if close.clicked() {
-            self.close(command);
+        if close.on_hover_text("Fecha e mantém o resultado").clicked() {
+            *command = Some(self.keep());
         }
         if self.folded {
             return;
@@ -524,6 +533,14 @@ impl Session {
     fn ready(&self) -> bool {
         self.photo.is_some() && self.current() && self.render.is_none() && self.finish.is_none()
     }
+    /// Fechar mantém o que está na tela. Sem resultado pronto, só fecha.
+    fn keep(&self) -> Command {
+        if self.ready() {
+            Command::Finish(Finish::Replace)
+        } else {
+            Command::Close
+        }
+    }
     fn footer(&mut self, ui: &mut Ui, command: &mut Option<Command>) {
         ui.spacing_mut().item_spacing = vec2(6., 5.);
         let (ready, page) = (self.ready(), self.target.is_some());
@@ -544,31 +561,10 @@ impl Session {
                 *command = Some(Command::Finish(Finish::Save(path)));
             }
         });
-        ui.horizontal(|ui| {
-            if button(ui, "Cancelar", half, true, "Fecha sem aplicar • Esc") {
-                self.close(command);
-            }
-            let tip = if page {
-                "Troca a imagem no mesmo lugar. Ctrl+Z traz a original de volta."
-            } else {
-                "Põe a imagem recortada no centro da página"
-            };
-            let size = vec2(half, 31.);
-            let done = ui
-                .allocate_ui(size, |ui| {
-                    ui.add_enabled_ui(ready, |ui| {
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                            crate::ui::primary(ui, "Aplicar")
-                        })
-                        .inner
-                    })
-                })
-                .inner;
-            done.response.on_hover_text(tip);
-            if done.inner {
-                *command = Some(Command::Finish(Finish::Replace));
-            }
-        });
+        let tip = "Volta à foto como estava • Esc";
+        if button(ui, "Cancelar", 2. * half + 6., true, tip) {
+            self.close(command);
+        }
     }
 }
 /// Texto centrado na altura da barra, cortado se não couber.

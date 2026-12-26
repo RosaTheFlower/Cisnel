@@ -231,8 +231,8 @@ impl App {
                 .collect::<Vec<_>>()
         });
         for (pressed, modifiers, repeat) in keys {
-            // Segurar a tecla repete só movimentos e exclusão, nunca cópias.
-            if repeat && (modifiers.ctrl || modifiers.command || modifiers.alt) {
+            // Segurar a tecla repete só movimentos, tamanho e exclusão, nunca cópias.
+            if repeat && (modifiers.ctrl || modifiers.command) {
                 continue;
             }
             if repeat
@@ -244,6 +244,8 @@ impl App {
                         | Key::ArrowRight
                         | Key::Backspace
                         | Key::Delete
+                        | Key::Period
+                        | Key::Comma
                 )
             {
                 continue;
@@ -363,7 +365,11 @@ impl App {
                     self.select_tool(t);
                 }
             }
-            let d = if shift { 10. } else { 1. };
+            let d = match (shift, modifiers.alt) {
+                (true, _) => 10.,
+                (_, true) => 0.1,
+                _ => 1.,
+            };
             for (k, dir) in [
                 (Key::ArrowUp, [0., -d]),
                 (Key::ArrowDown, [0., d]),

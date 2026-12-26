@@ -262,7 +262,7 @@ fn row(ui: &egui::Ui, r: Rect, e: &Entry, on: bool) {
     p.text(
         r.right_center() - vec2(10., 0.),
         Align2::RIGHT_CENTER,
-        &e.keys,
+        crate::keys::shown(&e.keys),
         small,
         c.apoio,
     );

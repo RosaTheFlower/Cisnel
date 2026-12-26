@@ -1052,66 +1052,76 @@ impl View {
                 ));
             }
         }
-        if app.desktop.rulers && !cut {
-            let shade = c.painel;
-            let mut scale = match app.settings.unit {
-                crate::settings::Unit::Inch => 25.4 / 10.,
-                _ => 1.,
+    }
+    /// As réguas ficam por cima das peças e das guias.
+    fn rulers(&self, p: &egui::Painter, rect: Rect, app: &App) {
+        let sign = turn(vec2(1., 1.), self.turns);
+        rulers(p, rect, self.origin, self.k, sign, app.settings.unit);
+    }
+}
+/// Réguas em cima e à direita, para o Desenhar e o Avançado.
+/// `k` diz quantos pontos da tela valem 1 mm.
+pub(crate) fn rulers(
+    p: &egui::Painter,
+    rect: Rect,
+    origin: Pos2,
+    k: f32,
+    sign: Vec2,
+    unit: crate::settings::Unit,
+) {
+    let c = theme::of(p.ctx());
+    let mut scale = match unit {
+        crate::settings::Unit::Inch => 25.4 / 10.,
+        _ => 1.,
+    };
+    while scale * k < 4. {
+        scale *= 2.;
+    }
+    let pitch = scale * k;
+    for axis in 0..2 {
+        let (lo, hi, zero) = if axis == 0 {
+            (rect.left(), rect.right(), origin.x)
+        } else {
+            (rect.top(), rect.bottom(), origin.y)
+        };
+        let strip = if axis == 0 {
+            Rect::from_min_max(rect.left_top(), rect.right_top() + vec2(0., 17.))
+        } else {
+            Rect::from_min_max(rect.right_top() - vec2(20., 0.), rect.right_bottom())
+        };
+        p.rect_filled(strip, 0., c.painel);
+        for i in ((lo - zero) / pitch).floor() as i32..=((hi - zero) / pitch).ceil() as i32 {
+            let mark = zero + i as f32 * pitch;
+            let len = if i % 10 == 0 {
+                6.
+            } else if i % 5 == 0 {
+                4.
+            } else {
+                2.
             };
-            while scale * self.k < 4. {
-                scale *= 2.;
-            }
-            for axis in 0..2 {
-                let (lo, hi, zero) = if axis == 0 {
-                    (rect.left(), rect.right(), self.origin.x)
-                } else {
-                    (rect.top(), rect.bottom(), self.origin.y)
-                };
-                let pitch = scale * self.k;
-                let strip = if axis == 0 {
-                    Rect::from_min_max(rect.left_top(), rect.right_top() + vec2(0., 17.))
-                } else {
-                    Rect::from_min_max(rect.right_top() - vec2(20., 0.), rect.right_bottom())
-                };
-                p.rect_filled(strip, 0., shade);
-                for i in ((lo - zero) / pitch).floor() as i32..=((hi - zero) / pitch).ceil() as i32
-                {
-                    let mark = zero + i as f32 * pitch;
-                    let len = if i % 10 == 0 {
-                        6.
-                    } else if i % 5 == 0 {
-                        4.
-                    } else {
-                        2.
-                    };
-                    let (a, d, t) = if axis == 0 {
-                        (
-                            egui::pos2(mark, strip.bottom()),
-                            vec2(0., -len),
-                            egui::pos2(mark, strip.top() + 6.),
-                        )
-                    } else {
-                        (
-                            egui::pos2(strip.left(), mark),
-                            vec2(len, 0.),
-                            egui::pos2(strip.right() - 9., mark),
-                        )
-                    };
-                    p.line_segment([a, a + d], Stroke::new(1_f32, c.apoio));
-                    if i % 10 == 0 {
-                        p.text(
-                            t,
-                            Align2::CENTER_CENTER,
-                            format!(
-                                "{:.0}",
-                                turn(vec2(1., 1.), self.turns)[axis] * scale * i as f32
-                                    / app.settings.unit.factor() as f32
-                            ),
-                            FontId::proportional(9.),
-                            c.tinta,
-                        );
-                    }
-                }
+            let (a, d, t) = if axis == 0 {
+                (
+                    egui::pos2(mark, strip.bottom()),
+                    vec2(0., -len),
+                    egui::pos2(mark, strip.top() + 6.),
+                )
+            } else {
+                (
+                    egui::pos2(strip.left(), mark),
+                    vec2(len, 0.),
+                    egui::pos2(strip.right() - 9., mark),
+                )
+            };
+            p.line_segment([a, a + d], Stroke::new(1_f32, c.apoio));
+            if i % 10 == 0 {
+                let value = sign[axis] * scale * i as f32 / unit.factor() as f32;
+                p.text(
+                    t,
+                    Align2::CENTER_CENTER,
+                    format!("{value:.0}"),
+                    FontId::proportional(9.),
+                    c.tinta,
+                );
             }
         }
     }
@@ -1142,19 +1152,46 @@ fn anchors(b: Bounds) -> [Pt; 8] {
         [x, cy],
     ]
 }
+/// Quanto de `all` cabe em `b`, de 0 a 1. Uma linha reta conta pelo comprimento.
+fn inside(b: Bounds, all: Bounds) -> f64 {
+    (0..2)
+        .map(|i| {
+            let size = all.max[i] - all.min[i];
+            let part = b.max[i].min(all.max[i]) - b.min[i].max(all.min[i]);
+            if size < 1e-6 {
+                f64::from(u8::from(part >= 0.))
+            } else {
+                (part / size).clamp(0., 1.)
+            }
+        })
+        .product()
+}
 fn angle(center: Pt, at: Pt) -> f64 {
     (at[1] - center[1]).atan2(at[0] - center[0]).to_degrees()
 }
-fn resize_coords(b: Bounds, index: usize, at: Pt, lock: bool) -> (Pt, Pt) {
+/// Ponto parado e escala de um arraste. Com `middle`, o centro fica parado.
+/// Passar do outro lado espelha a peça.
+fn resize_coords(b: Bounds, index: usize, at: Pt, lock: bool, middle: bool) -> (Pt, Pt) {
     let handles = anchors(b);
-    let anchor = handles[(index + 4) % 8];
+    let anchor = if middle {
+        b.center()
+    } else {
+        handles[(index + 4) % 8]
+    };
+    let least = |v: f64| {
+        if v.abs() < 0.001 {
+            0.001_f64.copysign(v)
+        } else {
+            v
+        }
+    };
     let handle = handles[index];
     let mut scale: Pt = std::array::from_fn(|i| {
         let span = handle[i] - anchor[i];
         if span.abs() < 1e-6 {
             1.
         } else {
-            ((at[i] - anchor[i]) / span).max(0.001)
+            least((at[i] - anchor[i]) / span)
         }
     });
     if lock {
@@ -1166,7 +1203,7 @@ fn resize_coords(b: Bounds, index: usize, at: Pt, lock: bool) -> (Pt, Pt) {
             den += d * d;
         }
         if den > 1e-9 {
-            scale = [(num / den).max(0.001); 2]
+            scale = [least(num / den); 2]
         }
     }
     (anchor, scale)
@@ -1178,7 +1215,7 @@ impl App {
             s.fill = false;
         }
         if s.fill {
-            s.appearance.edge = Some(self.desktop.line_color)
+            s.appearance.edge = (!self.desktop.line_off).then_some(self.desktop.line_color)
         } else {
             s.color = self.desktop.line_color;
         }
@@ -1235,7 +1272,8 @@ impl App {
         };
         Shape::new(name, vec![path], self.color)
     }
-    fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, shift: bool) {
+    fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, m: egui::Modifiers) {
+        let (shift, copy) = (m.shift, m.ctrl || m.command);
         let tol = 7. / view.k as f64;
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) {
             let draft = &mut self.pen.draft;
@@ -1333,10 +1371,14 @@ impl App {
                 .iter()
                 .rposition(|s| !s.hidden && !s.locked && s.hit(at, tol * 0.7));
             if let Some(i) = hit {
-                if !self.sel.contains(&i) || shift {
+                self.tapped = (shift && self.sel.contains(&i)).then_some(i);
+                if !self.sel.contains(&i) {
                     self.choose(i, shift)
                 }
-                if self.sel.contains(&i) {
+                if copy && self.sel.contains(&i) {
+                    self.copy_in_place();
+                }
+                if !self.sel.is_empty() {
                     self.gesture = Some(Gesture::Move(snap, self.chosen(), self.snap_targets()))
                 }
             } else {
@@ -1422,6 +1464,18 @@ impl App {
             }
             Gesture::Move(start, items, targets) => {
                 let mut shift = [snap[0] - start[0], snap[1] - start[1]];
+                if release && shift == [0.; 2] && self.chosen() == *items {
+                    // Clique com Shift em uma peça escolhida: ela sai da seleção.
+                    if let Some(i) = self.tapped.take().filter(|&i| i < self.doc.shapes.len()) {
+                        self.choose(i, true);
+                    }
+                    return;
+                }
+                if p.ctx().input(|i| i.modifiers.shift) {
+                    // Shift prende em uma direção só, também durante o arraste.
+                    let less = usize::from(shift[0].abs() > shift[1].abs());
+                    shift[less] = 0.;
+                }
                 let mut smart = Vec::new();
                 if !p.ctx().input(|i| i.modifiers.alt)
                     && shift != [0.; 2]
@@ -1508,6 +1562,11 @@ impl App {
                     }
                 }
             }
+            Gesture::Sample(last) => {
+                let by = [at[0] - last[0], at[1] - last[1]];
+                *last = at;
+                self.drag_sample(by);
+            }
             Gesture::Rotate(center, start, items) => {
                 let mut degrees = angle(*center, at) - *start;
                 if p.ctx().input(|i| i.modifiers.shift) {
@@ -1527,7 +1586,18 @@ impl App {
                 );
             }
             Gesture::Resize(b, index, items) => {
-                let (origin, scale) = resize_coords(*b, *index, snap, self.ratio);
+                let m = p.ctx().input(|i| i.modifiers);
+                if m.ctrl || m.command {
+                    self.bend_selection(*b, *index, at, items, release);
+                    if !release {
+                        self.gesture = Some(gesture);
+                    }
+                    return;
+                }
+                // Como no Avançado: os cantos guardam a proporção, Shift solta e Alt usa o centro.
+                let corner = index.is_multiple_of(2);
+                let lock = (corner || self.ratio) && !m.shift;
+                let (origin, scale) = resize_coords(*b, *index, snap, lock, m.alt);
                 for (&i, item) in self.sel.iter().zip(items) {
                     let mut s = item.clone();
                     s.transform(|pt| {
@@ -1571,15 +1641,7 @@ impl App {
                     } else {
                         b
                     };
-                    for (i, s) in self.doc.shapes.iter().enumerate() {
-                        if s.hidden || s.locked || self.sel.contains(&i) {
-                            continue;
-                        }
-                        let sb = s.bbox();
-                        if b.contains(sb.min) && b.contains(sb.max) {
-                            self.sel.push(i)
-                        }
-                    }
+                    self.marquee_select(b);
                 }
             }
             Gesture::Draw(start, trail) => {
@@ -1627,19 +1689,100 @@ impl App {
             self.gesture = Some(gesture)
         }
     }
-    /// Seleciona as peças que ficam inteiras dentro do laço, com o grupo.
+    /// Deixa uma cópia no lugar e passa a mexer nela.
+    fn copy_in_place(&mut self) {
+        self.checkpoint();
+        let mut ids = self.available_groups();
+        let mut map = std::collections::BTreeMap::new();
+        let mut items = self.chosen();
+        for s in items.iter_mut().filter(|s| s.group != 0) {
+            let new = map
+                .entry(s.group)
+                .or_insert_with(|| ids.next().unwrap_or(0));
+            s.group = *new;
+        }
+        let start = self.doc.shapes.len();
+        self.doc.shapes.extend(items);
+        self.sel = (start..self.doc.shapes.len()).collect();
+    }
+    /// Ctrl nas alças: os lados inclinam e os cantos vão para onde a pessoa quiser.
+    fn bend_selection(&mut self, b: Bounds, index: usize, at: Pt, items: &[Shape], last: bool) {
+        let size = b.size().map(|v| v.max(1e-6));
+        if index.is_multiple_of(2) {
+            let mut quad = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
+            quad[index / 2] = std::array::from_fn(|i| (at[i] - b.min[i]) / size[i]);
+            if last || self.bent.len() != items.len() {
+                self.bent = if last {
+                    items.to_vec()
+                } else {
+                    items.iter().map(crate::live::lighter).collect()
+                };
+            }
+            // Um canto que cruza os vizinhos não tem resultado. A peça fica como estava.
+            let warp = crate::warp::Warp::Perspective(quad);
+            if let Ok(made) = crate::warp::apply(&self.bent, &warp) {
+                for (&i, s) in self.sel.iter().zip(made) {
+                    self.doc.shapes[i] = s;
+                }
+            }
+        } else {
+            let start = anchors(b)[index];
+            // Os lados de cima e de baixo andam na horizontal; os outros, na vertical.
+            let along = usize::from(matches!(index, 3 | 7));
+            let across = 1 - along;
+            let d = at[along] - start[along];
+            let near = matches!(index, 1 | 7);
+            for (&i, item) in self.sel.iter().zip(items) {
+                let mut s = item.clone();
+                s.transform(|mut p| {
+                    let k = (p[across] - b.min[across]) / size[across];
+                    p[along] += d * if near { 1. - k } else { k };
+                    p
+                });
+                self.doc.shapes[i] = s;
+            }
+        }
+        if last {
+            self.bent.clear();
+        }
+    }
+    /// Seleciona as peças com metade ou mais dentro do retângulo. Um grupo conta inteiro.
+    fn marquee_select(&mut self, b: Bounds) {
+        let mut groups = std::collections::BTreeMap::<u32, Bounds>::new();
+        for s in self.doc.shapes.iter().filter(|s| s.group != 0 && !s.hidden) {
+            let own = s.bbox();
+            let all = groups.entry(s.group).or_insert(own);
+            *all = all.with(own.min).with(own.max);
+        }
+        for (i, s) in self.doc.shapes.iter().enumerate() {
+            if s.hidden || s.locked || self.sel.contains(&i) {
+                continue;
+            }
+            let all = groups.get(&s.group).copied().unwrap_or_else(|| s.bbox());
+            if inside(b, all) >= 0.5 - 1e-6 {
+                self.sel.push(i)
+            }
+        }
+    }
+    /// Seleciona as peças com metade ou mais dentro do laço, com o grupo.
     fn lasso_select(&mut self, trail: &Path) {
-        use geo::Contains;
+        use geo::{Area, BooleanOps, Contains};
         let area = geo::Polygon::new(geo::LineString::from(trail.clone()), vec![]);
+        let within = |s: &Shape| {
+            let shape = s.polygons();
+            let whole = shape.unsigned_area();
+            if s.fill && whole > 1e-9 {
+                return shape.intersection(&area).unsigned_area() / whole;
+            }
+            let points = s.paths.iter().flatten();
+            let count = points.clone().count().max(1);
+            let hits = points.filter(|p| area.contains(&geo::Point::new(p[0], p[1])));
+            hits.count() as f64 / count as f64
+        };
         let hits: Vec<usize> = (0..self.doc.shapes.len())
             .filter(|&i| {
                 let s = &self.doc.shapes[i];
-                !s.hidden
-                    && !s.locked
-                    && s.paths
-                        .iter()
-                        .flatten()
-                        .all(|p| area.contains(&geo::Point::new(p[0], p[1])))
+                !s.hidden && !s.locked && within(s) >= 0.5 - 1e-6
             })
             .collect();
         for i in hits {
@@ -2236,7 +2379,7 @@ impl App {
             } else if self.images.calibration.is_some() && !pan {
                 self.calibration_click(at)
             } else {
-                self.start_gesture(at, snap, &view, shift)
+                self.start_gesture(at, snap, &view, ui.input(|i| i.modifiers))
             }
         }
         if response.hovered() {
@@ -2255,25 +2398,40 @@ impl App {
                 && response.drag_started_by(egui::PointerButton::Primary)
                 && let Some(origin) = ui.input(|i| i.pointer.press_origin())
             {
-                if !shift {
-                    self.sel.clear();
+                self.tapped = None;
+                let from = view.world(origin);
+                let tol = 5. / k as f64;
+                let sample = self.stage.sample.map(|s| s.shape());
+                let piece = self.stage_hit(self.stage_point(from), tol);
+                if sample.is_some_and(|s| s.bbox().pad(2.4 * tol).contains(from)) {
+                    self.gesture = Some(Gesture::Sample(from));
+                } else if let Some(i) = piece.filter(|_| self.stage.sample.is_none()) {
+                    if !self.sel.contains(&i) {
+                        self.choose(i, shift);
+                    }
+                    let start = self.stage_point(from);
+                    self.gesture = Some(Gesture::Move(start, self.chosen(), self.snap_targets()));
+                } else {
+                    if !shift {
+                        self.sel.clear();
+                    }
+                    self.gesture = Some(Gesture::Select(from));
                 }
-                self.gesture = Some(Gesture::Select(view.world(origin)));
             }
-            if matches!(
-                self.gesture,
-                Some(Gesture::Zoom(..) | Gesture::Pan(..) | Gesture::Select(_))
-            ) {
-                self.drag(snap, at, delta, released, &view, &p);
+            match self.gesture {
+                Some(
+                    Gesture::Zoom(..) | Gesture::Pan(..) | Gesture::Select(_) | Gesture::Sample(_),
+                ) => self.drag(snap, at, delta, released, &view, &p),
+                Some(Gesture::Move(..)) => {
+                    // Com a saída espelhada, a peça anda para o lado em que o cursor vai.
+                    let to = self.stage_point(at);
+                    self.drag(to, to, delta, released, &view, &p);
+                }
+                _ => {}
             }
             if response.clicked() && self.tool == Tool::Select && !pan {
-                let point = self.fleet.setup.output_point(at, self.doc.size[0]);
-                if let Some(i) = self
-                    .doc
-                    .shapes
-                    .iter()
-                    .rposition(|s| !s.hidden && !s.locked && s.hit(point, 5. / k as f64))
-                {
+                let point = self.stage_point(at);
+                if let Some(i) = self.stage_hit(point, 5. / k as f64) {
                     self.choose(i, shift);
                 } else if !shift {
                     self.sel.clear();
@@ -2286,6 +2444,28 @@ impl App {
                 let b = shape.bbox();
                 clip.intersects(Rect::from_two_pos(screen(b.min), screen(b.max)))
             };
+            self.images.sync(ui.ctx(), &self.doc);
+            if self.stage.images {
+                for s in self.doc.shapes.iter().filter(|s| !s.hidden && !s.no_print) {
+                    if (s.raster.is_none() && !s.fill) || !on_screen(s) {
+                        continue;
+                    }
+                    let mut seen = s.clone();
+                    let full = f64::from(s.appearance.opacity);
+                    seen.appearance.opacity = (full * self.stage.opacity / 100.).round() as u8;
+                    seen.appearance.shadow = None;
+                    if s.raster.is_none() {
+                        seen.appearance.edge = None;
+                    }
+                    let width = self.doc.size[0];
+                    if self.fleet.setup.mirror_x {
+                        let setup = &self.fleet.setup;
+                        seen.transform(|pt| setup.output_point(pt, width));
+                    }
+                    paint_shape(&p, &view, &self.images, &seen, false);
+                }
+            }
+            let testing = self.stage.sample.is_some();
             for (index, shape) in self
                 .doc
                 .shapes
@@ -2298,7 +2478,17 @@ impl App {
                 } else {
                     Stroke::new(1_f32, CLARO.borda)
                 };
-                for path in shape.paths.iter().filter(|path| path.len() > 1) {
+                // De uma imagem aparece o contorno do desenho, e não o quadro.
+                let ready = shape
+                    .raster
+                    .as_ref()
+                    .is_none_or(|r| r.outline_ready().is_some());
+                let lines = if ready {
+                    shape.art_paths()
+                } else {
+                    std::borrow::Cow::Borrowed(&shape.paths[..])
+                };
+                for path in lines.iter().filter(|path| path.len() > 1) {
                     p.add(egui::Shape::line(
                         path.iter()
                             .map(|&pt| {
@@ -2309,8 +2499,12 @@ impl App {
                     ));
                 }
             }
-            let cut_doc = self.cut_document();
-            let paths = crate::plotter::preview_passes(&cut_doc, &self.fleet.setup);
+            let (cut_doc, cut_setup) = self.stage_view();
+            let paths = crate::plotter::preview_passes(&cut_doc, &cut_setup);
+            let screen = |pt| {
+                if testing { view.screen(pt) } else { screen(pt) }
+            };
+            let on_screen = |s: &Shape| testing || on_screen(s);
             let total: f64 = paths
                 .iter()
                 .flat_map(|(_, _, path)| path.windows(2))
@@ -2337,14 +2531,17 @@ impl App {
                     break;
                 }
             }
-            for path in &turning.0 {
+            for path in turning.0.iter().filter(|_| !testing) {
                 p.add(egui::Shape::line(
                     path.iter().copied().map(screen).collect(),
                     Stroke::new(1.2_f32, CLARO.giro),
                 ));
             }
-            if let Some(point) = tip.filter(|point| clip.contains(*point)) {
+            if let Some(point) = tip.filter(|q| self.preview < 1. && clip.contains(*q)) {
                 p.circle_filled(point, 4., CLARO.tinta);
+            }
+            if let Some(sample) = self.stage.sample {
+                crate::send_stage::sample_label(&p, view.rect(sample.shape().bbox()));
             }
         } else {
             if self.panel == Panel::Marks && self.gesture.is_none() {
@@ -2352,29 +2549,15 @@ impl App {
                     view.draw(&p, s);
                 }
             }
-            let effect = self.pending_effect();
-            let mut previews = std::collections::HashMap::new();
-            if let Some((effect, targets)) = &effect {
-                for &i in targets {
-                    if let Some(data) = self.doc.shapes[i].raster.clone()
-                        && let Some(id) = self.effect_texture(ui.ctx(), &data, *effect)
-                    {
-                        previews.insert(i, id);
-                    }
-                }
-            } else {
-                self.drop_effect_previews();
-            }
             let glow = self.afterglow();
             if let Some(art) = &glow {
                 self.paint_layers(&p, &view, self.doc.board(), art);
             }
-            for (index, s) in self
+            for s in self
                 .doc
                 .shapes
                 .iter()
-                .enumerate()
-                .filter(|(_, s)| !s.hidden && glow.is_none())
+                .filter(|s| !s.hidden && glow.is_none())
             {
                 if let Some(made) = self.mixed_view(s) {
                     if let Some(data) = made.and_then(|m| m.raster.as_ref())
@@ -2399,11 +2582,7 @@ impl App {
                     if !p.clip_rect().intersects(view.rect(s.frame()).expand(2.)) {
                         continue;
                     }
-                    if let Some(id) = previews
-                        .get(&index)
-                        .copied()
-                        .or_else(|| self.images.texture(data))
-                    {
+                    if let Some(id) = self.images.texture(data) {
                         let line = s.picture_line(false);
                         if let Some(line) = line.as_ref().filter(|_| s.appearance.behind) {
                             view.outline(&p, line);
@@ -2413,11 +2592,6 @@ impl App {
                             view.outline(&p, &line);
                         }
                     }
-                } else if let Some((effect, targets)) = &effect
-                    && targets.contains(&index)
-                    && let Ok(changed) = effect.apply(s)
-                {
-                    view.draw(&p, &changed)
                 } else {
                     view.draw(&p, s)
                 }
@@ -2708,18 +2882,25 @@ impl App {
         self.inline_widget(ui, &view, rect);
         if self.panel != Panel::Cut {
             self.board_labels(ui, rect, &view);
+            if self.desktop.rulers {
+                view.rulers(&p, rect, self);
+            }
+        } else {
+            self.stage_controls(ui, rect);
         }
         if response.hovered() {
             tag(
                 &p,
-                rect.left_bottom() + vec2(14., -12.),
+                rect.left_bottom() + vec2(3., -1.),
                 Align2::LEFT_BOTTOM,
                 format!(
                     "X {}   Y {}",
                     self.settings.unit.format(at[0]),
                     self.settings.unit.format(at[1])
-                ),
-                FontId::monospace(11.),
+                )
+                .replace('.', ",")
+                .replace("pol,", "pol."),
+                FontId::monospace(10.),
             );
         }
     }
@@ -2736,10 +2917,10 @@ mod checks {
         for (i, h) in anchors(b).into_iter().enumerate() {
             let a = anchors(b)[(i + 4) % 8];
             let pt = std::array::from_fn(|j| a[j] + 0.5 * (h[j] - a[j]));
-            assert_eq!(resize_coords(b, i, pt, true), (a, [0.5; 2]));
+            assert_eq!(resize_coords(b, i, pt, true, false), (a, [0.5; 2]));
         }
         assert_eq!(
-            resize_coords(b, 7, [10., 10.], false),
+            resize_coords(b, 7, [10., 10.], false, false),
             ([40., 10.], [0.75, 1.])
         );
         assert_eq!(angle([1., 1.], [1., 3.]), 90.);
@@ -3480,4 +3661,67 @@ fn camera_glides_to_the_zoom_and_keeps_the_fixed_point() {
     assert_ne!(step(&mut glide, 2, false, home), home);
     crate::motion::apply(&ctx, false);
     assert_eq!(step(&mut glide, 2, false, home), home);
+}
+
+#[test]
+fn half_inside_is_enough_to_select() {
+    let square = |x: f64| {
+        Shape::new(
+            "Q",
+            vec![Bounds::between([x, 0.], [x + 10., 10.]).rect()],
+            INK,
+        )
+    };
+    let mut app = App::default();
+    let line = Shape::new("Linha", vec![vec![[0., 40.], [20., 40.]]], INK);
+    app.doc.shapes = vec![square(0.), square(20.), line, square(100.), square(120.)];
+    app.marquee_select(Bounds::between([-5.; 2], [5., 10.]));
+    assert_eq!(app.sel, [0], "metade certa entra");
+    app.sel.clear();
+    app.marquee_select(Bounds::between([-5.; 2], [4.9, 10.]));
+    assert!(app.sel.is_empty(), "menos da metade fica fora");
+    app.marquee_select(Bounds::between([-5., 30.], [11., 50.]));
+    assert_eq!(app.sel, [2], "a linha conta pelo comprimento");
+    // Um grupo entra ou fica de fora inteiro.
+    app.doc.shapes[3].group = 4;
+    app.doc.shapes[4].group = 4;
+    app.sel.clear();
+    app.marquee_select(Bounds::between([95., -5.], [116., 15.]));
+    assert_eq!(app.sel, [3, 4]);
+    app.sel.clear();
+    app.marquee_select(Bounds::between([95., -5.], [109., 15.]));
+    assert!(app.sel.is_empty());
+    let trail = vec![[-1., -1.], [6., -1.], [6., 11.], [-1., 11.], [-1., -1.]];
+    app.lasso_select(&trail);
+    assert_eq!(app.sel, [0]);
+}
+#[test]
+fn handles_follow_the_same_keys_as_the_advanced_tab() {
+    let b = Bounds::between([10.; 2], [30., 20.]);
+    // Alt deixa o centro parado, e passar do outro lado espelha.
+    assert_eq!(
+        resize_coords(b, 4, [40., 30.], false, true),
+        ([20., 15.], [2., 3.])
+    );
+    assert_eq!(
+        resize_coords(b, 4, [-10., 20.], false, false),
+        ([10., 10.], [-1., 1.])
+    );
+    let mut app = App::default();
+    app.doc.shapes = vec![Shape::new("Q", vec![b.rect()], INK)];
+    app.sel = vec![0];
+    let items = app.chosen();
+    // Ctrl no lado de cima inclina: a base não sai do lugar.
+    app.bend_selection(b, 1, [25., 3.], &items, true);
+    let s = &app.doc.shapes[0].paths[0];
+    let near = |p: Pt| s.iter().any(|q| distance(p, *q) < 1e-6);
+    assert!(near([15., 10.]) && near([35., 10.]) && near([10., 20.]) && near([30., 20.]));
+    // Ctrl em um canto leva só ele.
+    app.bend_selection(b, 4, [38., 26.], &items, true);
+    let all = app.doc.shapes[0].bbox();
+    assert!(distance(all.max, [38., 26.]) < 1e-6 && distance(all.min, [10.; 2]) < 1e-6);
+    assert!(app.bent.is_empty());
+    // Ctrl ao arrastar deixa uma cópia no lugar.
+    app.copy_in_place();
+    assert_eq!((app.doc.shapes.len(), app.sel.clone()), (2, vec![1]));
 }

@@ -120,6 +120,9 @@ pub struct Shape {
     pub appearance: Appearance,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raster: Option<std::sync::Arc<crate::picture::Picture>>,
+    /// A imagem antes de receber uma cor, para ela poder voltar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undyed: Option<std::sync::Arc<crate::picture::Picture>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_field: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -360,6 +363,7 @@ impl Shape {
             name: name.into(),
             appearance: Default::default(),
             raster: None,
+            undyed: None,
             image_field: None,
             text: None,
             no_print: false,

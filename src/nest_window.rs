@@ -290,6 +290,8 @@ impl App {
         Ok((ask, plan))
     }
     fn nest_start(&mut self) -> Result<()> {
+        // Procurar de novo parte do desenho de antes do encaixe.
+        self.live_cancel("encaixe");
         let (ask, plan) = self.nest_ask()?;
         let stop = Arc::new(AtomicBool::new(false));
         let best = Arc::new(Mutex::new(None));
@@ -308,7 +310,12 @@ impl App {
             });
             Ok(Box::new(move |a: &mut App| {
                 a.nesting.job = None;
-                a.nesting.done = Some(Plan { found, ..plan });
+                let plan = Plan { found, ..plan };
+                if a.nesting.open && plan.found.missing() == 0 {
+                    // O encaixe entra na hora. Cancelar traz o desenho de volta.
+                    a.live("encaixe", true, |a| a.nest_apply(&plan));
+                }
+                a.nesting.done = Some(plan);
                 Ok(())
             }))
         })
@@ -531,7 +538,7 @@ impl App {
         let Some(plan) = self.nesting.done.clone() else {
             note(
                 ui,
-                "O programa testa várias arrumações e fica com a que usa menos folha. Nada muda no desenho até você aplicar.",
+                "O programa testa várias arrumações e fica com a que usa menos folha. O resultado entra na folha na hora, e Cancelar traz tudo de volta.",
             );
             ui.add_space(4.);
             let old = self.nesting.now.as_ref();
@@ -579,24 +586,20 @@ impl App {
             };
             ui.colored_label(c, text + way);
         }
+        let mut back = false;
         let mut again = false;
-        let mut apply = false;
         ui.horizontal(|ui| {
             let size = share(ui, 2, 34.);
             again = push(ui, "Procurar de novo", true, size).clicked();
-            ui.allocate_ui(size, |ui| {
-                ui.add_enabled_ui(fits, |ui| {
-                    ui.vertical(|ui| apply = primary(ui, "Aplicar na folha"));
-                });
-            });
+            let on = self.live_on("encaixe");
+            back = push(ui, "Cancelar", on, size)
+                .on_hover_text("Volta à arrumação de antes")
+                .clicked();
         });
         if again {
             self.run(App::nest_start);
-        } else if apply {
-            self.run(|a| a.nest_apply(&plan));
-            if self.error.is_none() {
-                self.nesting.open = false;
-            }
+        } else if back {
+            self.live_cancel("encaixe");
             self.nesting.done = None;
         }
     }
@@ -705,11 +708,21 @@ fn nesting_moves_the_pieces_once_and_undo_brings_them_back() -> Result<()> {
     }
     let old = app.doc.clone();
     app.nesting.time = 1;
+    app.nesting.open = true;
     app.nest_start()?;
     let plan = app.nesting.done.clone().context("sem resultado")?;
     assert_eq!(plan.units.len(), 3);
     assert!(plan.found.missing() == 0 && plan.found.used[0] < plan.before);
-    app.nest_apply(&plan)?;
+    // O resultado já está na folha, e procurar de novo parte do desenho de antes.
+    assert!(app.live_on("encaixe") && app.undo.len() == 1);
+    app.nest_start()?;
+    assert!(
+        app.nesting
+            .done
+            .as_ref()
+            .is_some_and(|p| p.from == old.shapes)
+    );
+    assert_eq!(app.undo.len(), 1);
     assert_eq!(app.doc.shapes.len(), 4);
     let all = bounds(&app.doc.shapes).unwrap();
     assert!(all.min.iter().all(|v| *v >= 5.) && all.max[0] <= 95.);
@@ -752,8 +765,6 @@ fn nesting_moves_the_pieces_once_and_undo_brings_them_back() -> Result<()> {
     app.nesting.copies = 6;
     app.sel.clear();
     app.nest_start()?;
-    let plan = app.nesting.done.clone().context("sem resultado")?;
-    app.nest_apply(&plan)?;
     assert!(app.doc.board_count() > 1);
     let total: usize = (0..app.doc.board_count())
         .map(|i| app.doc.board_shapes(i).len())

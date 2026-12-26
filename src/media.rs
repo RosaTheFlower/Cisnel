@@ -50,6 +50,7 @@ pub struct Media {
     pub pan: Vec2,
     opts: Options,
     panels: Option<(tiles::Layout, Pt, f64)>,
+    draft: Option<(Options, Doc, Vec<usize>, Option<Doc>)>,
     cache: Option<(Options, Doc, Vec<usize>, Result<Doc>)>,
 }
 
@@ -189,7 +190,8 @@ impl Options {
         [self.cols, self.rows] = counts;
         Ok(())
     }
-    fn layout(&self, doc: &Doc, sel: &[usize]) -> Result<Doc> {
+    /// As cópias no lugar, mesmo que não caibam na folha.
+    fn assemble(&self, doc: &Doc, sel: &[usize]) -> Result<Doc> {
         // A arte da prancheta entra como mais uma imagem, embaixo das peças.
         let whole = doc.with_art();
         let shift: Vec<_> = sel
@@ -238,6 +240,11 @@ impl Options {
                 }
             }
         }
+        Ok(out)
+    }
+    /// A montagem conferida, com encaixe, limites da folha e depilação.
+    fn layout(&self, doc: &Doc, sel: &[usize]) -> Result<Doc> {
+        let mut out = self.assemble(doc, sel)?;
         if self.pack {
             let page = self.size.map(|x| x - 2. * (self.margin - self.gap));
             arrange_options(&mut out.shapes, page, self.gap, &self.nest)?;
@@ -467,7 +474,7 @@ impl App {
             }
             return;
         }
-        if bar(ui, "Aplicar em nova aba", true).clicked() {
+        if bar(ui, "Abrir a montagem em nova aba", true).clicked() {
             let layout = doc.clone();
             *cache = None;
             let setup = self.fleet.setup.clone();
@@ -569,7 +576,45 @@ fn weed_staggered_rows() -> Result<()> {
     Ok(())
 }
 
+/// Aviso vermelho no meio da borda de baixo, com o motivo.
+fn media_alert(p: &egui::Painter, rect: egui::Rect, problem: &str) {
+    let c = theme::of(p.ctx());
+    let ink = egui::Color32::WHITE;
+    let wide = (rect.width() - 48.).max(120.);
+    let head = p.layout(
+        "Revise os ajustes no painel à direita".into(),
+        theme::titulo(13.5),
+        ink,
+        wide,
+    );
+    let why = p.layout(problem.into(), egui::FontId::proportional(12.), ink, wide);
+    let size = egui::vec2(
+        head.size().x.max(why.size().x) + 28.,
+        head.size().y + why.size().y + 20.,
+    );
+    let at = rect.center_bottom() - egui::vec2(size.x / 2., size.y + 16.);
+    let r = egui::Rect::from_min_size(at, size);
+    p.rect_filled(r, theme::RAIO, c.primaria);
+    let middle = |g: &std::sync::Arc<egui::Galley>| r.center().x - g.size().x / 2.;
+    let (x, y) = (middle(&head), r.top() + 9.);
+    let next = y + head.size().y + 2.;
+    p.galley(egui::pos2(x, y), head, ink);
+    p.galley(egui::pos2(middle(&why), next), why, ink);
+}
 impl App {
+    /// A montagem sem as conferências, para mostrar onde está o problema.
+    fn media_draft(&mut self) {
+        let m = &mut self.media;
+        if !matches!(&m.draft, Some((o, d, s, _)) if *o == m.opts && *d == self.doc && *s == self.sel)
+        {
+            m.draft = Some((
+                m.opts.clone(),
+                self.doc.clone(),
+                self.sel.clone(),
+                m.opts.assemble(&self.doc, &self.sel).ok(),
+            ));
+        }
+    }
     pub fn media_result(&mut self) -> Result<&Doc> {
         let m = &mut self.media;
         if !matches!(&m.cache,Some((o,d,s,_)) if *o==m.opts && *d==self.doc && *s==self.sel) {
@@ -665,16 +710,9 @@ impl App {
                         ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
                     let rect = response.rect;
                     p.rect_filled(rect, 0., c.area);
-                    if let Err(e) = self.media_result() {
-                        p.text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            "Revise os ajustes no painel à direita",
-                            egui::FontId::proportional(13.),
-                            c.tinta,
-                        );
-                        response.on_hover_text(e.to_string());
-                        return;
+                    let problem = self.media_result().err().map(|e| e.to_string());
+                    if problem.is_some() {
+                        self.media_draft();
                     }
                     let m = &mut self.media;
                     if m.zoom == 0. {
@@ -692,7 +730,15 @@ impl App {
                     if response.dragged() {
                         m.pan += response.drag_delta();
                     }
-                    let doc = m.cache.as_ref().unwrap().3.as_ref().unwrap();
+                    let made = m.cache.as_ref().and_then(|c| c.3.as_ref().ok());
+                    let empty = Doc {
+                        size: m.opts.size,
+                        shapes: vec![],
+                        ..Doc::default()
+                    };
+                    // Com erro, aparece a montagem como ela sairia, passando da folha.
+                    let draft = m.draft.as_ref().and_then(|d| d.3.as_ref());
+                    let doc = made.or(draft).unwrap_or(&empty);
                     let [w, h] = doc.size.map(|v| v as f32);
                     let k = ((rect.width() - 42.) / w)
                         .min((rect.height() - 62.) / h)
@@ -707,7 +753,11 @@ impl App {
                     );
                     p.rect_filled(page, 0., theme::CLARO.painel);
                     let project = |[x, y]: Pt| page.min + Vec2::new(x as f32, y as f32) * k;
-                    let clipped = p.with_clip_rect(rect.intersect(page));
+                    let clipped = p.with_clip_rect(if problem.is_some() {
+                        rect
+                    } else {
+                        rect.intersect(page)
+                    });
                     for s in doc.visible() {
                         if tiles::paint_bitmap(&self.images, &clipped, s, project) {
                             continue;
@@ -722,10 +772,17 @@ impl App {
                     p.text(
                         page.center_bottom() + Vec2::new(0., 6.),
                         egui::Align2::CENTER_TOP,
-                        format!("{w:.1} × {h:.1} mm • {} peças", doc.shapes.len()),
+                        format!(
+                            "{w:.1} × {h:.1} mm • {}",
+                            crate::ui::count(doc.shapes.len(), "peça", "peças")
+                        )
+                        .replace('.', ","),
                         egui::FontId::proportional(12.),
                         c.tinta,
                     );
+                    if let Some(problem) = problem {
+                        media_alert(&p, rect, &problem);
+                    }
                 });
             });
     }

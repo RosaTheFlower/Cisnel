@@ -30,6 +30,8 @@ mod icons;
 mod image_effects;
 mod images;
 mod import;
+mod keys;
+mod live;
 mod logo;
 mod media;
 mod model;
@@ -46,6 +48,7 @@ mod production;
 mod rails;
 mod sections;
 mod send_actions;
+mod send_stage;
 mod settings;
 mod shadow;
 mod shape_lab;
@@ -138,6 +141,8 @@ enum Gesture {
     Rotate(Pt, f64, Vec<Shape>),
     /// Ponto anterior ao arrastar a sombra viva.
     Shadow(Pt),
+    /// Ponto anterior ao arrastar a forma de teste do Enviar.
+    Sample(Pt),
 }
 /// O que havia em um arquivo aberto.
 enum Content {
@@ -241,6 +246,12 @@ struct App {
     file: Option<PathBuf>,
     /// Nome da arte importada; só vale enquanto não há projeto .cisnel.
     import_name: Option<String>,
+    /// Peça tocada com Shift, que sai da seleção se não houver arraste.
+    tapped: Option<usize>,
+    /// Peças com imagens reduzidas, enquanto um canto é puxado com Ctrl.
+    bent: Vec<Shape>,
+    live: live::Live,
+    stage: send_stage::Stage,
     undo: Vec<Arc<Doc>>,
     redo: Vec<Arc<Doc>>,
     /// Botão do mouse pressionado neste quadro.
@@ -336,6 +347,10 @@ impl Default for App {
     fn default() -> Self {
         Self {
             work: Default::default(),
+            tapped: None,
+            bent: vec![],
+            live: Default::default(),
+            stage: Default::default(),
             settings: settings::Settings::outline_defaults(),
             pen: Default::default(),
             text_style: Default::default(),
@@ -423,6 +438,10 @@ impl Default for App {
 impl App {
     /// Guarda o documento para desfazer. Um arraste inteiro vale um passo só.
     fn checkpoint(&mut self) {
+        if self.live.running() {
+            return;
+        }
+        self.live.end();
         self.redo.clear();
         if std::mem::replace(&mut self.held, self.pressing) && self.pressing {
             return;
@@ -435,6 +454,7 @@ impl App {
         }
     }
     fn history(&mut self, back: bool) {
+        self.live.end();
         let (from, to) = if back {
             (&mut self.undo, &mut self.redo)
         } else {

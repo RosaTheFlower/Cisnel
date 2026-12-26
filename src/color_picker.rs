@@ -5,7 +5,26 @@ use crate::theme::{self, t};
 use eframe::egui::{self, Color32, Response, Sense, Stroke, StrokeKind, Ui, vec2};
 
 const WIDTH: f32 = 252.;
+/// Código pela metade, enquanto a pessoa digita.
+#[derive(Clone)]
+struct Typed(String);
 
+/// O seletor com o quadrado riscado, que tira a cor. Devolve se a escolha mudou.
+pub(crate) fn body_or_none(ui: &mut Ui, color: &mut Option<[u8; 3]>, rest: [u8; 3]) -> bool {
+    crate::shell::chrome(ui);
+    ui.set_width(WIDTH);
+    ui.spacing_mut().item_spacing = vec2(6., 6.);
+    let before = *color;
+    if let Some(chosen) = super::fill_panel::samples_or_none(ui, *color) {
+        *color = chosen;
+    }
+    let [r, g, b] = color.unwrap_or(rest);
+    let mut full = [r, g, b, 255];
+    if mixer(ui, &mut full, false) {
+        *color = Some([full[0], full[1], full[2]]);
+    }
+    before != *color
+}
 /// Conteúdo do seletor. Devolve se a cor mudou.
 pub(crate) fn body(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
     let before = *color;
@@ -15,6 +34,12 @@ pub(crate) fn body(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
     if let Some(c) = super::fill_panel::samples(ui, [color[0], color[1], color[2]]) {
         color[..3].copy_from_slice(&c);
     }
+    mixer(ui, color, alpha);
+    before != *color
+}
+/// Espectro, opacidade e código.
+fn mixer(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
+    let before = *color;
     let mut c = Color32::from_rgb(color[0], color[1], color[2]);
     if spectrum(ui, &mut c) {
         *color = [c.r(), c.g(), c.b(), color[3]];
@@ -29,18 +54,19 @@ pub(crate) fn body(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
     }
     ui.horizontal(|ui| {
         ui.label("Código");
-        let id = ui.id().with("código");
+        let id = ui.id().with("código da cor");
         let shown = crate::arte::color_code(*color);
         // Enquanto a pessoa digita, o texto incompleto fica guardado.
         let typing = ui.memory(|m| m.has_focus(id));
-        let kept = ui.data(|d| d.get_temp::<String>(id));
+        let kept = ui.data(|d| d.get_temp::<Typed>(id)).map(|t| t.0);
         let mut text = kept.filter(|_| typing).unwrap_or(shown);
         let field = egui::TextEdit::singleline(&mut text)
             .id(id)
+            .char_limit(9)
             .desired_width(92.);
-        if ui.add(field).changed()
-            && let Some(new) = crate::arte::color_from(&text)
-        {
+        let edited = ui.add(field).changed();
+        text.retain(|c| c == '#' || c.is_ascii_hexdigit());
+        if edited && let Some(new) = crate::arte::color_from(&text) {
             *color = [
                 new[0],
                 new[1],
@@ -48,7 +74,7 @@ pub(crate) fn body(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
                 if alpha { new[3] } else { color[3] },
             ];
         }
-        ui.data_mut(|d| d.insert_temp(id, text));
+        ui.data_mut(|d| d.insert_temp(id, Typed(text)));
     });
     before != *color
 }

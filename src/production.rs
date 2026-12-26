@@ -88,19 +88,22 @@ impl App {
         ui.data_mut(|d| d.insert_temp(id, (total, mirror)));
     }
     pub(crate) fn copies_grid(&mut self, ui: &mut Ui) {
+        let was = (self.cols, self.rows, self.gap);
         entry(ui, "Colunas", &mut self.cols, 1.0..=100., "", 0);
         entry(ui, "Linhas", &mut self.rows, 1.0..=100., "", 0);
         entry(ui, "Espaço", &mut self.gap, 0. ..=100., "mm", 2);
-        if bar(ui, "Repetir em grade", true).clicked()
-            && let Some(b) = self.bbox()
-        {
-            self.run(|a| a.repeat(b));
-        }
+        let moved = was != (self.cols, self.rows, self.gap);
+        let on = ui.is_enabled();
+        self.go_live(ui, "cópias em grade", "Repetir em grade", on, moved, |a| {
+            let b = a.bbox().context("Selecione as peças para repetir")?;
+            a.repeat(b)
+        });
     }
     /// Cópias giradas no centro da seleção, com passo livre.
     pub(crate) fn copies_around(&mut self, ui: &mut Ui) {
         let id = ui.make_persistent_id("custom_rotation");
         let (mut step, mut count) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((30_f64, 3_usize));
+        let was = (step, count);
         entry(
             ui,
             "Ângulo entre as cópias",
@@ -110,22 +113,27 @@ impl App {
             1,
         );
         entry(ui, "Cópias", &mut count, 1.0..=100., "", 0);
-        if bar(ui, "Repetir em círculo", true).clicked() {
-            self.run(|a| a.replicate_selection(Replication::Rotate(step), count));
-        }
+        let (on, moved) = (ui.is_enabled(), was != (step, count));
+        let label = "Repetir em círculo";
+        self.go_live(ui, "cópias em círculo", label, on, moved, |a| {
+            a.replicate_selection(Replication::Rotate(step), count)
+        });
         ui.data_mut(|d| d.insert_temp(id, (step, count)));
     }
 
     pub fn pro(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
-        entry(
-            ui,
-            "Espaço entre as peças",
-            &mut self.gap,
-            0.1..=100.,
-            "mm",
-            2,
-        );
+        // Curvar não usa espaço entre peças.
+        let spaced = self.panel != Panel::Warp;
+        let gap_moved = spaced
+            && entry(
+                ui,
+                "Espaço entre as peças",
+                &mut self.gap,
+                0.1..=100.,
+                "mm",
+                2,
+            );
         if self.sel.is_empty() {
             note(ui, "Selecione as peças para organizar.");
             if bar(ui, "Selecionar tudo", true).clicked() {
@@ -133,7 +141,7 @@ impl App {
             }
         }
         let enabled = !self.sel.is_empty();
-        ui.add_enabled_ui(enabled, |ui| self.vector_operations(ui));
+        ui.add_enabled_ui(enabled, |ui| self.vector_operations(ui, gap_moved));
         if self.panel == Panel::Pro {
             ui.add_enabled_ui(!self.sel.is_empty(), |ui| {
                 for (name, build) in [
@@ -153,7 +161,8 @@ impl App {
             self.panel_exports(ui);
         }
     }
-    fn vector_operations(&mut self, ui: &mut Ui) {
+    fn vector_operations(&mut self, ui: &mut Ui, gap_moved: bool) {
+        let ui_on = ui.is_enabled();
         if self.panel == Panel::Pro {
             heading(ui, "Aproveitar o material");
             if primary(ui, "Encaixar peças…") {
@@ -184,59 +193,53 @@ impl App {
                     Ok(())
                 })
             }
-            if bar(ui, "Gerar linhas de depilação", true).clicked() {
-                self.run(|a| {
-                    let s = weed(&a.chosen(), a.gap)?;
-                    a.add(vec![s], false);
-                    Ok(())
-                })
-            }
+            let label = "Gerar linhas de depilação";
+            self.go_live(ui, "depilação", label, ui_on, gap_moved, |a| {
+                let s = weed(&a.chosen(), a.gap)?;
+                a.add(vec![s], false);
+                Ok(())
+            });
         }
         if self.panel == Panel::Pro {
             heading(ui, "Preencher com linhas");
-            entry(ui, "Ângulo", &mut self.angle, -360. ..=360., "°", 2);
-            if bar(ui, "Hachurar", true).clicked() {
-                self.run(|a| {
-                    let lines = a
-                        .chosen()
-                        .iter()
-                        .map(|s| editing::hatch(s, a.gap, a.angle))
-                        .collect::<Result<Vec<_>>>()?;
-                    a.add(lines, false);
-                    Ok(())
-                });
-            }
+            let moved = gap_moved | entry(ui, "Ângulo", &mut self.angle, -360. ..=360., "°", 2);
+            self.go_live(ui, "hachura", "Hachurar", ui_on, moved, |a| {
+                let lines = a
+                    .chosen()
+                    .iter()
+                    .map(|s| editing::hatch(s, a.gap, a.angle))
+                    .collect::<Result<Vec<_>>>()?;
+                a.add(lines, false);
+                Ok(())
+            });
         }
         if matches!(self.panel, Panel::Pro | Panel::Rhinestones) {
             heading(ui, "Strass");
-            entry(
-                ui,
-                "Diâmetro da pedra",
-                &mut self.diameter,
-                0.5..=50.,
-                "mm",
-                2,
-            );
-            if bar(ui, "Aplicar strass no contorno", true).clicked() {
-                self.run(|a| {
-                    let s = stones(&a.chosen(), a.diameter, a.gap)?;
+            let moved = gap_moved
+                | entry(
+                    ui,
+                    "Diâmetro da pedra",
+                    &mut self.diameter,
+                    0.5..=50.,
+                    "mm",
+                    2,
+                );
+            let label = "Strass no contorno";
+            self.go_live(ui, "strass no contorno", label, ui_on, moved, |a| {
+                let s = stones(&a.chosen(), a.diameter, a.gap)?;
+                a.add(vec![s], false);
+                Ok(())
+            });
+            for (key, label, hex) in [
+                ("strass em grade", "Grade de strass", false),
+                ("strass hexagonal", "Grade hexagonal", true),
+            ] {
+                self.go_live(ui, key, label, ui_on, moved, |a| {
+                    let s = stone_grid(&a.chosen(), a.diameter, a.gap, hex)?;
                     a.add(vec![s], false);
                     Ok(())
-                })
+                });
             }
-            ui.horizontal(|ui| {
-                let size = share(ui, 2, 32.);
-                for (label, hex) in [("Grade de strass", false), ("Grade hexagonal", true)] {
-                    if push(ui, label, true, size).clicked() {
-                        self.run(|a| {
-                            let s = stone_grid(&a.chosen(), a.diameter, a.gap, hex)?;
-
-                            a.add(vec![s], false);
-                            Ok(())
-                        })
-                    }
-                }
-            });
         }
         if self.panel == Panel::Rhinestones {
             self.gem_controls(ui);
@@ -245,17 +248,20 @@ impl App {
             return;
         }
         heading(ui, "Curvar e simplificar");
-        amount(ui, "Arco", &mut self.warp, -200. ..=200., "mm", 1);
-        ui.horizontal(|ui| {
-            let size = share(ui, 2, 32.);
-            if push(ui, "Curvar", true, size).clicked() {
-                let b = self.bbox().unwrap();
-                let height = self.warp;
+        if !self.live_on("curvar") {
+            self.warp = 0.;
+        }
+        let moved = amount(ui, "Curvar", &mut self.warp, -200. ..=200., "mm", 1);
+        let height = self.warp;
+        self.live("curvar", moved && ui_on, |a| {
+            if height != 0. {
+                let b = a.bbox().context("Selecione uma peça")?;
                 let wave = |[x, y]: Pt| {
                     let t = (x - b.min[0]) / b.size()[0].max(0.01);
-                    [x, y - height * (t * std::f64::consts::PI).sin()]
+                    // O meio sobe e as pontas descem: a peça fica onde está.
+                    [x, y - height * ((t * std::f64::consts::PI).sin() - 0.5)]
                 };
-                self.change(|s| {
+                a.change(|s| {
                     if s.raster.is_some() {
                         if let Ok(bent) = crate::warp::warp_image(s, &wave) {
                             *s = bent;
@@ -279,10 +285,12 @@ impl App {
                     s.transform(wave);
                 });
             }
-            if push(ui, "Simplificar nós", true, size).clicked() {
-                self.change(|s| s.simplify(0.25))
-            }
+            Ok(())
         });
+        self.live_foot(ui, "curvar");
+        if bar(ui, "Simplificar nós", true).clicked() {
+            self.change(|s| s.simplify(0.25))
+        }
     }
     pub fn panel_exports(&mut self, ui: &mut Ui) {
         ui.separator();
@@ -304,13 +312,13 @@ impl App {
         note(
             ui,
             &format!(
-                "{} caminhos • {:.2} m com as passadas",
-                paths.len(),
+                "{} • {:.2} m com as passadas",
+                crate::ui::count(paths.len(), "caminho", "caminhos"),
                 plotter::travel_mm(&cut_doc, &self.fleet.setup) / 1000.
-            ),
+            )
+            .replace('.', ","),
         );
-        let duration = plotter::preview_seconds(&cut_doc, &self.fleet.setup);
-        preview_controls(ui, &mut self.preview, duration);
+        self.stage_slider(ui);
 
         if !self.sel.is_empty() {
             heading(ui, "Ação da seleção");
@@ -501,6 +509,9 @@ impl eframe::App for App {
         self.end_recovery();
         let _ = self.save_preferences();
     }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.filter_input(ctx, input);
+    }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.pressing = ctx.input(|i| i.pointer.primary_down());
         self.held &= self.pressing;
@@ -546,7 +557,22 @@ impl App {
             }
         }
     }
+    /// Teclas trocadas pela pessoa e letras fora dos campos de número.
+    pub(crate) fn filter_input(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        if self.settings.catch_key(&mut input.events) {
+            return;
+        }
+        let typing = ctx.wants_keyboard_input();
+        keys::translate(
+            &mut input.events,
+            &self.settings.keys,
+            self.arte.open,
+            typing,
+        );
+        keys::numbers_only(ctx, &mut input.events);
+    }
     pub fn render(&mut self, ctx: &egui::Context) {
+        keys::sync(&self.settings.keys, self.arte.open);
         theme::apply(
             ctx,
             self.desktop.tema,
@@ -853,90 +879,4 @@ fn replicate_common_center_and_groups() -> Result<()> {
     assert_eq!(app.doc.shapes[8].group, app.doc.shapes[9].group);
     assert_ne!(app.doc.shapes[8].group, app.doc.shapes[10].group);
     Ok(())
-}
-
-#[derive(Clone, Copy, Default)]
-struct PreviewClock {
-    last: Option<(u64, f64)>,
-}
-
-impl PreviewClock {
-    fn advance(&mut self, progress: &mut f32, duration: f64, pass: u64, now: f64) {
-        let Some((previous, time)) = self.last else {
-            return;
-        };
-        // A missing UI pass means the preview was hidden. Pause without catching up.
-        if previous.checked_add(1) != Some(pass) || !duration.is_finite() || duration <= 0. {
-            self.last = None;
-            return;
-        }
-        *progress = (*progress + ((now - time).max(0.) / duration) as f32).min(1.);
-        self.last = (*progress < 1.).then_some((pass, now));
-    }
-}
-
-fn preview_controls(ui: &mut Ui, progress: &mut f32, duration: f64) {
-    let id = ui.make_persistent_id("send_preview_clock");
-    let mut clock = ui
-        .data(|data| data.get_temp::<PreviewClock>(id))
-        .unwrap_or_default();
-    let pass = ui.ctx().cumulative_pass_nr();
-    let now = ui.input(|input| input.time);
-    let available = duration.is_finite() && duration > 0.;
-    clock.advance(progress, duration, pass, now);
-    ui.add_enabled_ui(available, |ui| {
-        let mut percent = *progress * 100.;
-        if amount(ui, "Progresso", &mut percent, 0. ..=100., "%", 0) {
-            *progress = percent / 100.;
-            clock.last = None;
-        }
-        ui.horizontal(|ui| {
-            let size = share(ui, 3, 30.);
-            let playing = clock.last.is_some();
-            let label = if playing { "Pausar" } else { "Reproduzir" };
-            if push(ui, label, true, size).clicked() {
-                if !playing && *progress >= 1. {
-                    *progress = 0.;
-                }
-                clock.last = (!playing).then_some((pass, now));
-            }
-            if push(ui, "Reiniciar", true, size).clicked() {
-                *progress = 0.;
-                clock.last = Some((pass, now));
-            }
-            if available {
-                ui.label(format!(
-                    "{:.1} / {:.1} s",
-                    f64::from(*progress) * duration,
-                    duration
-                ));
-            }
-        });
-    });
-    ui.data_mut(|data| data.insert_temp(id, clock));
-    if clock.last.is_some() {
-        ui.ctx().request_repaint();
-    }
-}
-
-#[test]
-fn preview_duration_pause_and_return() {
-    let mut clock = PreviewClock {
-        last: Some((1, 10.)),
-    };
-    let mut progress = 0.;
-    clock.advance(&mut progress, 8., 2, 12.);
-    assert_eq!(progress, 0.25);
-    clock.advance(&mut progress, 4., 3, 13.);
-    assert_eq!(progress, 0.5);
-    clock.advance(&mut progress, 4., 8, 90.);
-    assert_eq!(progress, 0.5);
-    assert!(clock.last.is_none());
-    clock.last = Some((8, 90.));
-    clock.advance(&mut progress, 4., 9, 93.);
-    assert_eq!(progress, 1.);
-    assert!(clock.last.is_none());
-    clock.last = Some((9, 93.));
-    clock.advance(&mut progress, 0., 10, 94.);
-    assert!(clock.last.is_none());
 }

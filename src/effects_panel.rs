@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ajustes e sombra: sete efeitos de imagem, um por vez, com prévia na própria página,
+//! Ajustes e sombra: sete efeitos de imagem, um por vez, direto na página,
 //! e a sombra viva da peça.
-use super::edit_sections::{amount, choice, confirm, share, tabs, title, wide};
+use super::edit_sections::{amount, choice, share, tabs, title, wide};
 use super::*;
 use crate::icons::Icon;
 use crate::image_effects::{EFFECTS, Effect};
-use egui::TextureHandle;
 
 #[derive(Default)]
 pub(crate) struct State {
     effect: Effect,
-    /// Seleção à qual a prévia pertence.
-    target: Vec<usize>,
-    /// Imagem original reduzida, para o controle responder sem atraso.
-    small: Vec<(Arc<crate::picture::Picture>, image::RgbaImage)>,
-    shown: Vec<(Arc<crate::picture::Picture>, Effect, TextureHandle)>,
     /// Aba Sombra aberta.
     shadow: bool,
     /// Alça da sombra visível na página.
@@ -55,8 +49,8 @@ impl App {
 
     pub(super) fn effects(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        if self.fx.target != self.sel {
-            self.fx.target.clone_from(&self.sel);
+        if !self.live_on("efeito") && !self.fx.shadow {
+            // Outra seleção começa sem efeito.
             self.fx.effect = Effect::new(self.fx.effect.kind);
         }
         let mut kind = if self.fx.shadow {
@@ -67,6 +61,8 @@ impl App {
         let names = EFFECTS.iter().map(|e| e.0).chain(["Sombra"]);
         let items: Vec<_> = ICONS.into_iter().zip(names).collect();
         if tabs(ui, &mut kind, &items) {
+            // O efeito anterior fica. O novo parte do que já está na página.
+            self.live.end();
             self.fx.shadow = kind == EFFECTS.len();
             self.fx.knob = false;
             self.fx.effect = Effect::new(if self.fx.shadow { 0 } else { kind });
@@ -74,25 +70,21 @@ impl App {
         if self.fx.shadow {
             return self.shadow_tab(ui);
         }
-        let rows = EFFECTS[self.fx.effect.kind].1;
-        for (value, (label, lo, hi)) in self.fx.effect.values.iter_mut().zip(rows) {
-            let range = f64::from(*lo)..=f64::from(*hi);
-            amount(ui, label, value, range, "", 1);
-        }
+        let was = self.fx.effect;
         let targets = self.effect_targets();
-        let hint = if targets.is_empty() {
-            "Selecione uma imagem ou um preenchimento em degradê"
-        } else {
-            ""
-        };
-        match confirm(ui, !targets.is_empty(), hint) {
-            Some(true) => self.run(|a| a.apply_effect(&targets)),
-            Some(false) => self.fx.effect = Effect::new(self.fx.effect.kind),
-            None => {}
-        }
+        let rows = EFFECTS[self.fx.effect.kind].1;
+        ui.add_enabled_ui(!targets.is_empty(), |ui| {
+            for (value, (label, lo, hi)) in self.fx.effect.values.iter_mut().zip(rows) {
+                let range = f64::from(*lo)..=f64::from(*hi);
+                amount(ui, label, value, range, "", 1);
+            }
+        });
+        let effect = self.fx.effect;
+        self.live("efeito", effect != was, |a| a.apply_effect(&targets));
         if targets.is_empty() {
             note(ui, "Selecione uma imagem ou um preenchimento em degradê.");
         }
+        self.live_foot(ui, "efeito");
     }
 
     /// Muda a sombra das peças marcadas.
@@ -278,110 +270,10 @@ impl App {
         for (i, s) in items {
             self.doc.shapes[i] = s;
         }
-        self.fx.effect = Effect::new(effect.kind);
-        self.message = format!("{} aplicado", EFFECTS[effect.kind].0);
         Ok(())
     }
-
-    /// Efeito ainda não aplicado, para a página mostrar o resultado.
-    pub(crate) fn pending_effect(&self) -> Option<(Effect, Vec<usize>)> {
-        let live = self.panel == Panel::Effects
-            && self.desktop.inspector
-            && !self.fx.effect.neutral()
-            && self.fx.target == self.sel;
-        live.then(|| (self.fx.effect, self.effect_targets()))
-    }
-
-    pub(crate) fn effect_texture(
-        &mut self,
-        ctx: &egui::Context,
-        data: &Arc<crate::picture::Picture>,
-        effect: Effect,
-    ) -> Option<egui::TextureId> {
-        let fx = &mut self.fx;
-        if let Some((_, _, t)) = fx
-            .shown
-            .iter()
-            .find(|(d, e, _)| Arc::ptr_eq(d, data) && *e == effect)
-        {
-            return Some(t.id());
-        }
-        if !fx.small.iter().any(|(d, _)| Arc::ptr_eq(d, data)) {
-            let img = crate::images::decode(data).ok()?;
-            let most = img.width().max(img.height());
-            let img = if most > 1000 {
-                let f = 1000. / f64::from(most);
-                let side = |v: u32| ((f64::from(v) * f) as u32).max(1);
-                image::imageops::thumbnail(&img, side(img.width()), side(img.height()))
-            } else {
-                img
-            };
-            // Guarda só o necessário para as imagens em edição.
-            if fx.small.len() >= 12 {
-                fx.small.remove(0);
-            }
-            fx.small.push((data.clone(), img));
-        }
-        let mut img = fx
-            .small
-            .iter()
-            .find(|(d, _)| Arc::ptr_eq(d, data))?
-            .1
-            .clone();
-        effect.pixels(&mut img);
-        let picture = egui::ColorImage::from_rgba_unmultiplied(
-            [img.width() as usize, img.height() as usize],
-            img.as_raw(),
-        );
-        let texture = ctx.load_texture("efeito", picture, egui::TextureOptions::LINEAR);
-        let id = texture.id();
-        fx.shown.retain(|(d, _, _)| !Arc::ptr_eq(d, data));
-        fx.shown.push((data.clone(), effect, texture));
-        Some(id)
-    }
-
-    /// Libera as prévias quando não há efeito em edição.
-    pub(crate) fn drop_effect_previews(&mut self) {
-        self.fx.shown.clear();
-        self.fx.small.clear();
-    }
 }
 
-#[test]
-fn effect_previews_first_and_applies_in_one_step() -> Result<()> {
-    let mut app = App::default();
-    let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([200, 100, 50, 90]));
-    let frame = Bounds::between([10.; 2], [50.; 2]);
-    let photo =
-        crate::images::raster_shape(&Shape::new("Foto", vec![frame.rect()], INK), &img, frame)?;
-    let plain = Shape::new("Forma", vec![frame.rect()], INK);
-    app.doc.shapes = vec![photo, plain];
-    app.sel = vec![0, 1];
-    app.panel = Panel::Effects;
-    app.desktop.inspector = true;
-    app.fx.target = app.sel.clone();
-    let before = app.doc.clone();
-    assert!(app.pending_effect().is_none());
-    app.fx.effect = Effect {
-        kind: 4,
-        values: [100., 0., 0.],
-    };
-    assert_eq!(app.pending_effect().unwrap().1, [0]);
-    assert!(app.doc == before && app.undo.is_empty());
-    app.apply_effect(&[0])?;
-    let data = app.doc.shapes[0].raster.as_ref().unwrap();
-    let now = crate::images::decode(data)?.get_pixel(3, 3).0;
-    assert_eq!(now, [55, 155, 205, 90]);
-    assert!(app.doc.shapes[1] == before.shapes[1]);
-    assert!(app.pending_effect().is_none() && app.undo.len() == 1);
-    app.history(true);
-    assert!(app.doc == before);
-    // Outra seleção não herda o efeito em edição.
-    app.fx.effect.values[0] = 40.;
-    app.sel = vec![1];
-    assert!(app.pending_effect().is_none());
-    Ok(())
-}
 #[test]
 fn shadow_is_edited_moved_and_released() {
     let mut app = App::default();

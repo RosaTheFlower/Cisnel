@@ -88,10 +88,10 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 4.;
                 let room = ui.available_width();
                 // Sem espaço ficam o número e o desenho; o nome vai para a dica.
-                let named = room >= 556.;
+                let named = room >= 740.;
                 ui.horizontal_centered(|ui| {
                     ui.add_space(8.);
-                    if room >= 690. {
+                    if room >= 880. {
                         ui.label(egui::RichText::new("Linhas escolhidas:").color(c.apoio));
                         ui.add_space(4.);
                     }
@@ -101,6 +101,8 @@ impl App {
                         }
                         self.line_action(ui, i, named);
                     }
+                    crate::shell::command_bar::divider(ui);
+                    self.stage_images(ui, named);
                 });
             });
     }

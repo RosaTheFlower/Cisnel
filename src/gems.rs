@@ -194,7 +194,7 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             for (mode, label) in [
-                "Aplicar à borda",
+                "Na borda",
                 "Interior radial",
                 "Interior linear",
                 "Interior hexagonal",

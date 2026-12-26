@@ -116,6 +116,11 @@ impl Effect {
             let mut img = decode(data)?;
             self.pixels(&mut img);
             out.raster = Some(encode_pixels(&img)?);
+            if let Some(data) = &s.undyed {
+                let mut img = decode(data)?;
+                self.pixels(&mut img);
+                out.undyed = Some(encode_pixels(&img)?);
+            }
         } else {
             out.color = self.color(s.color);
             out.appearance.gradient = s.appearance.gradient.map(|c| self.color(c));

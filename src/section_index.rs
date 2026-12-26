@@ -7,23 +7,32 @@ use crate::sections::Section;
 use egui::{Align2, FontId, Rect, Sense};
 
 const GAP: f32 = 7.;
-fn rail() -> impl Iterator<Item = &'static Section> {
-    SECTIONS.iter().filter(|s| s.on_rail)
+fn rail(all: bool) -> impl Iterator<Item = &'static Section> {
+    SECTIONS.iter().filter(move |s| all || s.on_rail)
 }
 
 impl App {
     pub(super) fn section_index(&mut self, ctx: &egui::Context) {
         let base = rails::DEFAULT[1];
         let asked = self.settings.rails.map(|r| r[1]);
-        let count = rail().count() + 1;
         let height = ctx.available_rect().height() - 4.;
-        let fit = |room| Grid::fit(count, asked, room, rails::limit(ctx), true);
-        let mut grid = fit(height - GAP * GROUPS.len() as f32);
-        let mut gap = GAP;
-        if grid.cols > 1 {
-            // Sem as divisórias, sobra altura para mais uma linha.
-            grid = fit(height);
-            gap = 0.;
+        let lay = |count| {
+            let fit = |room| Grid::fit(count, asked, room, rails::limit(ctx), true);
+            let grid = fit(height - GAP * GROUPS.len() as f32);
+            if grid.cols > 1 {
+                // Sem as divisórias, sobra altura para mais uma linha.
+                (fit(height), 0.)
+            } else {
+                (grid, GAP)
+            }
+        };
+        let few = rail(false).count() + 1;
+        let (mut grid, mut gap) = lay(few);
+        // Com lugar para todas as seções na mesma largura, o Mais não precisa existir.
+        let full = lay(SECTIONS.len());
+        let all = full.0.width <= grid.width + 0.5 && full.0.labels == grid.labels;
+        if all {
+            (grid, gap) = full;
         }
         egui::SidePanel::right("panels")
             .exact_width(grid.width)
@@ -45,15 +54,17 @@ impl App {
                         start.y += gap;
                     }
                 };
-                for (i, s) in rail().enumerate() {
+                for (i, s) in rail(all).enumerate() {
                     if s.group != group {
                         split(ui, &mut start, i);
                         group = s.group;
                     }
                     self.rail_item(ui, grid.rect(start, i), grid.labels, s);
                 }
-                split(ui, &mut start, count - 1);
-                self.rail_more(ui, grid.rect(start, count - 1), grid.labels);
+                if !all {
+                    split(ui, &mut start, few - 1);
+                    self.rail_more(ui, grid.rect(start, few - 1), grid.labels);
+                }
                 if let Some(width) = rails::handle(ui, bar, false, grid.width, base) {
                     self.settings.rails.get_or_insert(rails::DEFAULT)[1] = width.unwrap_or(base);
                 }

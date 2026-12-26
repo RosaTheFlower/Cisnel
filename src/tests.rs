@@ -700,7 +700,7 @@ fn send_editor_labels_fit_both_layouts() {
             };
             let _ = ctx.run(input.clone(), |ctx| app.editor(ctx));
             let output = ctx.run(input, |ctx| app.editor(ctx));
-            let action = if standard { "Simular" } else { "Conectar" };
+            let action = if standard { "Teste" } else { "Conectar" };
             for label in [
                 "Conexão",
                 "Corte",
@@ -805,7 +805,7 @@ fn navigation_and_send_controls_at_every_size() -> Result<()> {
             "Suporte 2",
             "Material",
             "Desenhar",
-            "Simular",
+            "Teste",
             "Enviar para a máquina",
             "Todos os ajustes",
         ] {
@@ -816,7 +816,7 @@ fn navigation_and_send_controls_at_every_size() -> Result<()> {
         let advanced = click(&mut app, find(&holder, "Todos os ajustes")?);
         assert!(app.desktop.expanded_send);
         find(&advanced, "Cortar somente a seleção")?;
-        find(&advanced, "Simular")?;
+        find(&advanced, "Teste")?;
         app.sel = vec![0];
         frame(&mut app, vec![]);
         // Um clique em cada ação da faixa.
@@ -843,7 +843,7 @@ fn navigation_and_send_controls_at_every_size() -> Result<()> {
         assert_eq!(app.desktop.section, Some(sections::COMBINAR));
         let offset = click(&mut app, mark("paralela"));
         assert_eq!(app.desktop.section, Some(sections::PARALELA));
-        find(&offset, "Aplicar")?;
+        find(&offset, "Por fora")?;
         click(&mut app, mark("paralela"));
         assert!(!app.desktop.inspector);
         click(&mut app, mark("Lápis • F"));

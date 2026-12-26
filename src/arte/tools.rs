@@ -120,8 +120,10 @@ pub(crate) fn shortcuts() -> Vec<(&'static str, String)> {
         .collect();
     out.extend(
         [
-            ("Diminuir ou aumentar o pincel", "[ e ]"),
-            ("Mudar a dureza", "Shift+[ e Shift+]"),
+            ("Diminuir o pincel", "["),
+            ("Aumentar o pincel", "]"),
+            ("Diminuir a dureza", "Shift+["),
+            ("Aumentar a dureza", "Shift+]"),
             ("Trocar as duas cores", "X"),
             ("Pegar cor com o pincel", "Alt+clique"),
             ("Marcar a origem do carimbo e do corretor", "Alt+clique"),
@@ -135,9 +137,16 @@ pub(crate) fn shortcuts() -> Vec<(&'static str, String)> {
             ("Duplicar camada ou seleção", "Ctrl+J"),
             ("Juntar camadas", "Ctrl+E"),
             ("Preencher pelo contexto", "Shift+Del"),
-            ("Curvas, Níveis e Matiz", "Ctrl+M, Ctrl+L e Ctrl+U"),
+            ("Curvas", "Ctrl+M"),
+            ("Níveis", "Ctrl+L"),
+            ("Matiz", "Ctrl+U"),
+            (
+                "Transformar solto, do centro ou torto",
+                "Shift, Alt ou Ctrl e arraste",
+            ),
             ("Repetir o último filtro", "Ctrl+F"),
-            ("Agrupar e separar", "Ctrl+G e Ctrl+Shift+G"),
+            ("Agrupar camadas", "Ctrl+G"),
+            ("Separar camadas", "Ctrl+Shift+G"),
         ]
         .map(|(n, k)| (n, k.to_owned())),
     );
@@ -1354,7 +1363,7 @@ impl App {
             (Some(k), false) => format!("{name} • {}", k.name()),
             _ => format!("{name} • segundo clique mostra as variações"),
         };
-        res = res.on_hover_text(label);
+        res = res.on_hover_text(crate::keys::tip(&label));
         if !many {
             return;
         }
@@ -1477,7 +1486,10 @@ impl App {
             ui.set_min_width(240.);
             let line = |ui: &mut Ui, name: &str, keys: &str, on: bool| {
                 let hit = ui
-                    .add_enabled(on, egui::Button::new(name).shortcut_text(keys))
+                    .add_enabled(
+                        on,
+                        egui::Button::new(name).shortcut_text(crate::keys::shown(keys)),
+                    )
                     .clicked();
                 if hit {
                     ui.close_menu();
@@ -1594,7 +1606,7 @@ impl App {
     }
     pub(super) fn turn_rows(&mut self, ui: &mut Ui) {
         ui.set_min_width(230.);
-        let free = egui::Button::new("Transformar…").shortcut_text("Ctrl+T");
+        let free = egui::Button::new("Transformar…").shortcut_text(crate::keys::shown("Ctrl+T"));
         if ui.add(free).clicked() {
             self.start_turn();
             ui.close_menu();

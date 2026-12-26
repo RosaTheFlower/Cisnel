@@ -441,11 +441,11 @@ impl Session {
         if self.leaving {
             let mut stay = false;
             sheet(ui, high(size(330., 74.)), |ui| {
-                ui.label("Fechar e perder este recorte?");
+                ui.label("Descartar este recorte?");
                 ui.horizontal(|ui| {
                     let half = (ui.available_width() - 5.) / 2.;
                     stay = ui.add_sized([half, 31.], wide("Continuar", true)).clicked();
-                    if ui.add_sized([half, 31.], wide("Fechar", true)).clicked() {
+                    if ui.add_sized([half, 31.], wide("Descartar", true)).clicked() {
                         *command = Some(Command::Close);
                     }
                 });
@@ -455,14 +455,17 @@ impl Session {
             }
         } else if let Some(error) = self.error.clone() {
             let mut ok = false;
-            sheet(ui, high(size(420., 56.)), |ui| {
+            sheet(ui, high(size(440., 60.)), |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.;
                     let room = vec2(ui.available_width() - 70., 36.);
                     ui.allocate_ui_with_layout(
                         room,
-                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                        |ui| ui.add(egui::Label::new(RichText::new(&error).size(12.5)).wrap()),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_width(room.x);
+                            ui.add(egui::Label::new(RichText::new(&error).size(12.5)).wrap())
+                        },
                     );
                     ok = ui.add_sized([58., 31.], wide("OK", true)).clicked();
                 });

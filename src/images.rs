@@ -10,6 +10,8 @@ pub struct Images {
     textures: Vec<(Arc<Picture>, TextureHandle)>,
     /// Imagens grandes que ainda estão sendo abertas, fora da tela.
     loading: Vec<(Arc<Picture>, std::thread::JoinHandle<egui::ColorImage>)>,
+    /// A cópia pequena que aparece até a imagem inteira ficar pronta.
+    stands: Vec<(Arc<Picture>, Arc<Picture>)>,
     /// Resultados de misturas, que não são peças do projeto.
     pub extra: Vec<Arc<Picture>>,
     pub calibration: Option<(usize, Vec<Pt>)>,
@@ -94,7 +96,10 @@ impl Images {
             .filter_map(|s| crate::shadow::stencil(s.raster.as_ref()?))
             .collect();
         let used = || seen().filter_map(|s| s.raster.as_ref()).chain(&shades);
-        let extra = self.extra.clone();
+        let mut extra = self.extra.clone();
+        self.stands
+            .retain(|(big, _)| !self.textures.iter().any(|(t, _)| Arc::ptr_eq(t, big)));
+        extra.extend(self.stands.iter().map(|(_, small)| small.clone()));
         let used = || used().chain(&extra);
         self.textures
             .retain(|(data, _)| used().any(|r| Arc::ptr_eq(r, data)));
@@ -108,7 +113,7 @@ impl Images {
         }
         let max = ctx.input(|i| i.max_texture_side).min(4096) as u32;
         for data in used() {
-            if self.texture(data).is_some() || self.is_loading(data) {
+            if self.textures.iter().any(|(t, _)| Arc::ptr_eq(t, data)) || self.is_loading(data) {
                 continue;
             }
             if !data.heavy() {
@@ -131,10 +136,19 @@ impl Images {
         self.loading.iter().any(|(key, _)| Arc::ptr_eq(key, data))
     }
     pub fn texture(&self, data: &Arc<Picture>) -> Option<egui::TextureId> {
-        self.textures
-            .iter()
-            .find(|(key, _)| Arc::ptr_eq(key, data))
-            .map(|(_, tex)| tex.id())
+        let own = |data| {
+            let found = self.textures.iter().find(|(key, _)| Arc::ptr_eq(key, data));
+            found.map(|(_, tex)| tex.id())
+        };
+        own(data).or_else(|| {
+            let stand = self.stands.iter().find(|(big, _)| Arc::ptr_eq(big, data));
+            own(&stand?.1)
+        })
+    }
+    /// `small` aparece no lugar de `big` enquanto ela é aberta.
+    pub fn stand_in(&mut self, big: &Arc<Picture>, small: &Arc<Picture>) {
+        self.stands.truncate(20);
+        self.stands.push((big.clone(), small.clone()));
     }
 }
 /// Troca os pixels de uma peça e conserva camada, vínculo e aparência.
@@ -145,6 +159,7 @@ pub(crate) fn raster_shape(base: &Shape, img: &image::RgbaImage, frame: Bounds) 
     s.text = None;
     s.angle = 0.;
     s.action = Action::Print;
+    s.undyed = None;
     s.raster = Some(encode_pixels(img)?);
     Ok(s)
 }
@@ -858,6 +873,7 @@ impl Images {
         let encode = |img: image::RgbaImage| -> Result<Shape> {
             let mut shape = source.clone();
             shape.raster = Some(encode_pixels(&img)?);
+            shape.undyed = None;
             Ok(shape)
         };
         let mut detached = encode(piece)?;
@@ -1205,6 +1221,7 @@ impl App {
                 .to_image();
         let mut shape = source.clone();
         shape.raster = Some(encode_pixels(&cropped)?);
+        shape.undyed = None;
         shape.curves.clear();
         shape.paths = vec![
             Bounds {

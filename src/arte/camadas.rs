@@ -490,7 +490,7 @@ impl App {
         ui.set_min_width(230.);
         let hit = |ui: &mut Ui, name: &str, keys: &str| {
             let yes = ui
-                .add(egui::Button::new(name).shortcut_text(keys))
+                .add(egui::Button::new(name).shortcut_text(crate::keys::shown(keys)))
                 .clicked();
             if yes {
                 ui.close_menu();

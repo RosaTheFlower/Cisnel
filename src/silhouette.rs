@@ -214,6 +214,7 @@ impl Shape {
         let Some(picture) = self.raster.clone() else {
             return;
         };
+        self.undyed.get_or_insert_with(|| picture.clone());
         let Some(end) = self.appearance.gradient else {
             self.raster = Some(crate::shadow::solid_shape(&picture, self.color));
             return;
@@ -258,6 +259,34 @@ impl Shape {
             }
         }
         self.raster = Some(Arc::new(Picture::from_pixels(img)));
+    }
+    /// Tira a cor aplicada e devolve as da imagem. O que foi apagado depois continua apagado.
+    pub fn undye(&mut self) -> bool {
+        let (Some(plain), Some(now)) = (self.undyed.clone(), self.raster.clone()) else {
+            return false;
+        };
+        let (Ok(a), Ok(b)) = (plain.image(), now.image()) else {
+            return false;
+        };
+        if a.dimensions() != b.dimensions() {
+            return false;
+        }
+        self.undyed = None;
+        self.appearance.gradient = None;
+        self.appearance.gradient_stops.clear();
+        self.appearance.gradient_alpha.clear();
+        self.appearance.radial_gradient = None;
+        let same = a.pixels().zip(b.pixels()).all(|(a, b)| a[3] == b[3]);
+        self.raster = Some(if same {
+            plain
+        } else {
+            let mut img = Arc::unwrap_or_clone(a);
+            for (p, q) in img.pixels_mut().zip(b.pixels()) {
+                p[3] = q[3];
+            }
+            Arc::new(Picture::from_pixels(img))
+        });
+        true
     }
     /// A imagem alargada em `radius` mm. Cada ponto novo repete a cor mais próxima do desenho.
     pub fn picture_bleed(&self, radius: f64) -> Option<Self> {
@@ -593,6 +622,23 @@ mod tests {
         s.dye();
         let img = s.raster.as_ref().unwrap().image()?;
         assert!(img.get_pixel(45, 100)[2] > 230 && img.get_pixel(155, 100)[0] > 230);
+        // Tirar a cor devolve a imagem de antes, mesmo depois de várias cores.
+        assert!(s.undye() && s.undyed.is_none() && s.appearance.gradient.is_none());
+        assert_eq!(s.raster, ring().raster);
+        assert!(!s.undye());
+        // O que foi apagado com a cor aplicada não volta.
+        s.dye();
+        let left = Bounds::between([0.; 2], [60., 120.]).rect();
+        let half = MultiPolygon(vec![Polygon::new(LineString::from(left), vec![])]);
+        let mut s = s.carve(&half)?.unwrap();
+        assert!(s.undye());
+        let (now, old) = (s.raster.as_ref().unwrap().image()?, ring());
+        let old = old.raster.as_ref().unwrap().image()?;
+        let seen = (0..old.width())
+            .find(|&x| old.get_pixel(x, 60)[3] == 255)
+            .unwrap();
+        assert_eq!(now.get_pixel(seen, 60), old.get_pixel(seen, 60));
+        assert_eq!(now.get_pixel(old.width() - 1 - seen, 60)[3], 0);
         Ok(())
     }
     #[test]

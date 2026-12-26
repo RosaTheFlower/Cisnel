@@ -43,6 +43,7 @@ pub(crate) fn command_button(
     enabled: bool,
     paint: impl FnOnce(&egui::Painter, egui::Pos2, Color32),
 ) -> egui::Response {
+    let tip = &crate::keys::tip(tip);
     let sense = if enabled {
         Sense::click()
     } else {
@@ -272,7 +273,9 @@ impl App {
                             let shut = ui.interact(x, ui.id().with("fechar aba"), Sense::click());
                             let ink = theme::face(ui, x, false, shut.hovered(), true);
                             icons::paint(ui.painter(), x.center(), 12., Icon::Close, ink);
-                            close |= shut.on_hover_text("Fechar • Ctrl+W").clicked();
+                            close |= shut
+                                .on_hover_text(crate::keys::tip("Fechar • Ctrl+W"))
+                                .clicked();
                         }
                         if res.on_hover_text(title).clicked() {
                             chosen = Some(index);
@@ -404,7 +407,8 @@ impl App {
         if narrow {
             submenu(ui, "Ações", |ui| {
                 for &(cmd, icon, label, keys) in PIECE {
-                    let button = Button::new(format!("        {label}")).shortcut_text(keys);
+                    let button = Button::new(format!("        {label}"))
+                        .shortcut_text(crate::keys::shown(keys));
                     let res = ui.add(button);
                     let at = res.rect.left_center() + vec2(17., 0.);
                     icons::paint(ui.painter(), at, 18., icon, t(ui).tinta);
@@ -421,7 +425,7 @@ impl App {
                     let tip = if keys.is_empty() {
                         label.to_owned()
                     } else {
-                        format!("{label} • {keys}")
+                        crate::keys::tip(&format!("{label} • {keys}"))
                     };
                     if command_icon(ui, icon, &tip, false, true).clicked() {
                         self.command(cmd)
@@ -440,51 +444,94 @@ impl App {
         let shape = &self.doc.shapes[i];
         let picture = shape.raster.is_some();
         let mut edge = if shape.fill || picture {
-            shape.appearance.edge.unwrap_or(self.desktop.line_color)
+            shape.appearance.edge
         } else {
-            shape.color
+            Some(shape.color)
         };
         let mut weight = shape.appearance.width * 72. / 25.4;
-        let mut color = shape.color;
+        let mut color = if picture {
+            shape.undyed.is_some().then_some(shape.color)
+        } else {
+            shape.fill.then_some(shape.color)
+        };
         let label = |name| if labels { name } else { "" };
         let mut changed = false;
-        let line = rgb(edge);
+        let line = edge.map(rgb);
+        let rest = self.desktop.line_color;
         dropdown(
             ui,
             label("Contorno"),
             "Cor do contorno",
             |p, r| ring(p, r, line),
-            |ui| changed = palette(ui, &mut edge),
+            |ui| changed = crate::shell::color_picker::body_or_none(ui, &mut edge, rest),
         );
         if changed {
-            self.change(|s| {
-                if s.fill || s.raster.is_some() {
-                    s.appearance.edge = Some(edge)
-                } else {
-                    s.color = edge
-                }
-            })
+            self.set_edge(edge);
         }
         if thickness(ui, &mut weight) {
             self.change(|s| s.appearance.width = weight * 25.4 / 72.)
         }
         let mut changed = false;
-        // Uma imagem tem muitas cores. O quadrado fica vazio até a pessoa escolher uma.
-        let fill = (!picture).then(|| rgb(color));
+        let fill = color.map(rgb);
+        let rest = self.color;
         dropdown(
             ui,
             label("Cor"),
             "Cor de preenchimento",
             |p, r| swatch(p, r, fill),
-            |ui| changed = palette(ui, &mut color),
+            |ui| changed = crate::shell::color_picker::body_or_none(ui, &mut color, rest),
         );
         if changed {
-            self.color = color;
-            self.change(|s| {
-                s.color = color;
-                s.dye()
-            })
+            if let Some(c) = color {
+                self.color = c;
+            }
+            self.set_fill(color);
         }
+    }
+    /// Cor do contorno da seleção, ou nenhuma.
+    pub(super) fn set_edge(&mut self, color: Option<Color>) {
+        let bare = |s: &Shape| !s.fill && s.raster.is_none();
+        if color.is_none() && self.sel.iter().all(|&i| bare(&self.doc.shapes[i])) {
+            self.message = "Esta peça é só o contorno. Dê uma cor a ela antes de tirar.".into();
+            return;
+        }
+        self.change(|s| {
+            if !bare(s) {
+                s.appearance.edge = color;
+            } else if let Some(c) = color {
+                s.color = c;
+            }
+        });
+    }
+    /// Contorno das próximas formas.
+    pub(super) fn new_edge(&self) -> Option<Color> {
+        let off = self.desktop.line_off && !self.settings.outline_only;
+        (!off).then_some(self.desktop.line_color)
+    }
+    /// Uma forma nova tem contorno ou cor: tirar um dos dois traz o outro.
+    pub(super) fn set_new_edge(&mut self, color: Option<Color>) {
+        self.desktop.line_off = color.is_none();
+        match color {
+            Some(c) => self.desktop.line_color = c,
+            None => self.settings.outline_only = false,
+        }
+    }
+    pub(super) fn set_new_fill(&mut self, color: Option<Color>) {
+        self.settings.outline_only = color.is_none();
+        match color {
+            Some(c) => self.color = c,
+            None => self.desktop.line_off = false,
+        }
+    }
+    /// Cor de dentro da seleção, ou nenhuma. Uma imagem volta às cores dela.
+    pub(super) fn set_fill(&mut self, color: Option<Color>) {
+        if !self.sel.is_empty()
+            && !(self.sel.iter()).any(|&i| super::fill_panel::fillable(&self.doc.shapes[i]))
+        {
+            self.message = "Só formas fechadas e destravadas recebem cor por dentro.".into();
+            return;
+        }
+        self.change(|s| super::fill_panel::solid(s, color));
     }
     /// Fonte e corpo do texto escolhido.
     fn selected_text(&mut self, ui: &mut Ui) {
@@ -528,14 +575,18 @@ impl App {
     /// Aparência das próximas formas.
     fn drawing_defaults(&mut self, ui: &mut Ui) {
         ui.label(RichText::new("Novas formas:").size(12.5).color(t(ui).apoio));
-        let line = rgb(self.desktop.line_color);
+        let mut edge = self.new_edge();
+        let line = edge.map(rgb);
+        let rest = self.desktop.line_color;
         dropdown(
             ui,
             "Contorno",
             "Cor do contorno",
             |p, r| ring(p, r, line),
             |ui| {
-                palette(ui, &mut self.desktop.line_color);
+                if crate::shell::color_picker::body_or_none(ui, &mut edge, rest) {
+                    self.set_new_edge(edge);
+                }
             },
         );
         let dash = self.desktop.line_dashed;
@@ -566,16 +617,17 @@ impl App {
             },
         );
         thickness(ui, &mut self.desktop.line_pt);
-        let fill = (!self.settings.outline_only).then_some(rgb(self.color));
+        let mut color = (!self.settings.outline_only).then_some(self.color);
+        let fill = color.map(rgb);
+        let rest = self.color;
         dropdown(
             ui,
             "Cor",
             "Cor de preenchimento",
             |p, r| swatch(p, r, fill),
             |ui| {
-                ui.check(&mut self.settings.outline_only, "Sem preenchimento");
-                if palette(ui, &mut self.color) {
-                    self.settings.outline_only = false;
+                if crate::shell::color_picker::body_or_none(ui, &mut color, rest) {
+                    self.set_new_fill(color);
                 }
             },
         );
@@ -719,7 +771,10 @@ fn swatch(p: &egui::Painter, r: Rect, color: Option<Color32>) {
     );
 }
 /// Amostra do contorno: só a moldura tem a cor, sobre papel.
-fn ring(p: &egui::Painter, r: Rect, color: Color32) {
+fn ring(p: &egui::Painter, r: Rect, color: Option<Color32>) {
+    let Some(color) = color else {
+        return swatch(p, r, None);
+    };
     swatch(p, r, Some(theme::CLARO.painel));
     p.rect_stroke(
         r.shrink(3.),
@@ -729,12 +784,15 @@ fn ring(p: &egui::Painter, r: Rect, color: Color32) {
     );
 }
 fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
+    // Quem digita vê só o número, sem a palavra nem a unidade.
+    let typing = ui.memory(|m| m.has_focus(ui.next_auto_id()));
     ui.add(
         egui::DragValue::new(pt)
             .range(0.0..=280.)
             .clamp_existing_to_range(false)
             .speed(0.05)
-            .custom_formatter(|v, _| match v {
+            .custom_formatter(move |v, _| match v {
+                v if typing => format!("{v:.2}").replace('.', ","),
                 // Zero é a linha mais fina que a tela ou o papel mostram.
                 0. => "Fina".into(),
                 v => format!("{v:.2} pt").replace('.', ","),
@@ -786,11 +844,4 @@ fn dropdown(
             menu(ui)
         },
     );
-}
-fn palette(ui: &mut Ui, color: &mut Color) -> bool {
-    let [r, g, b] = *color;
-    let mut full = [r, g, b, 255];
-    let changed = crate::shell::color_picker::body(ui, &mut full, false);
-    color.copy_from_slice(&full[..3]);
-    changed
 }

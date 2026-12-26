@@ -19,6 +19,7 @@ use Act::*;
 const NONE: Modifiers = Modifiers::NONE;
 const CTRL: Modifiers = Modifiers::CTRL;
 const SHIFT: Modifiers = Modifiers::SHIFT;
+const ALT: Modifiers = Modifiers::ALT;
 const CTRL_SHIFT: Modifiers = Modifiers {
     ctrl: true,
     shift: true,
@@ -126,9 +127,9 @@ const GENERAL: &[General] = &[
         Run(|a| a.desktop.keys = true),
     ),
 ];
-type Row = (&'static str, Modifiers, Key, Act);
+pub(crate) type Row = (&'static str, Modifiers, Key, Act);
 /// Atalhos que não estão no tratamento geral de `ui.rs`.
-const SHORTCUTS: &[(&str, &[Row])] = &[
+pub(crate) const SHORTCUTS: &[(&str, &[Row])] = &[
     (
         "Ferramentas",
         &[
@@ -161,6 +162,59 @@ const SHORTCUTS: &[(&str, &[Row])] = &[
                 NONE,
                 Key::Z,
                 Tool(crate::Tool::ZoomDrag),
+            ),
+        ],
+    ),
+    (
+        "Tamanho",
+        &[
+            (
+                "Aumentar 1 mm",
+                NONE,
+                Key::Period,
+                Run(|a| a.grow(1., false)),
+            ),
+            (
+                "Diminuir 1 mm",
+                NONE,
+                Key::Comma,
+                Run(|a| a.grow(-1., false)),
+            ),
+            (
+                "Aumentar 10 mm",
+                SHIFT,
+                Key::Period,
+                Run(|a| a.grow(10., false)),
+            ),
+            (
+                "Diminuir 10 mm",
+                SHIFT,
+                Key::Comma,
+                Run(|a| a.grow(-10., false)),
+            ),
+            (
+                "Aumentar 0,1 mm",
+                ALT,
+                Key::Period,
+                Run(|a| a.grow(0.1, false)),
+            ),
+            (
+                "Diminuir 0,1 mm",
+                ALT,
+                Key::Comma,
+                Run(|a| a.grow(-0.1, false)),
+            ),
+            (
+                "Aumentar 10%",
+                CTRL,
+                Key::Period,
+                Run(|a| a.grow(10., true)),
+            ),
+            (
+                "Diminuir 10%",
+                CTRL,
+                Key::Comma,
+                Run(|a| a.grow(-10., true)),
             ),
         ],
     ),
@@ -390,7 +444,7 @@ const SHORTCUTS: &[(&str, &[Row])] = &[
     ),
 ];
 /// Os que o editor já tratava, só para a lista da Ajuda.
-const COMMON: &[(&str, &str)] = &[
+pub(crate) const COMMON: &[(&str, &str)] = &[
     ("Novo", "Ctrl+N"),
     ("Abrir", "Ctrl+O"),
     ("Inserir arquivo na página", "Ctrl+Shift+O"),
@@ -399,8 +453,10 @@ const COMMON: &[(&str, &str)] = &[
     ("Imprimir", "Ctrl+P"),
     ("Fechar aba", "Ctrl+W"),
     ("Desfazer", "Ctrl+Z"),
-    ("Refazer", "Ctrl+Y ou Ctrl+Shift+Z"),
+    ("Refazer", "Ctrl+Y"),
+    ("Refazer, outra tecla", "Ctrl+Shift+Z"),
     ("Recortar, copiar e colar", "Ctrl+X, Ctrl+C, Ctrl+V"),
+    ("Excluir", "Del"),
     ("Duplicar", "Ctrl+D"),
     ("Selecionar tudo", "Ctrl+A"),
     ("Agrupar", "Ctrl+G"),
@@ -408,28 +464,22 @@ const COMMON: &[(&str, &str)] = &[
     ("Seleção", "V"),
     ("Texto", "T"),
     ("Mover a vista", "Espaço e arraste"),
-    ("Mover 1 mm ou 10 mm", "Setas ou Shift+setas"),
+    (
+        "Mover 1 mm, 10 mm ou 0,1 mm",
+        "Setas, Shift+setas ou Alt+setas",
+    ),
+    ("Redimensionar pelos cantos", "Shift solta a proporção"),
+    ("Redimensionar pelo centro", "Alt e arraste"),
+    (
+        "Inclinar pelos lados, distorcer pelos cantos",
+        "Ctrl e arraste",
+    ),
+    ("Mover em linha reta", "Arraste e segure Shift"),
+    ("Arrastar uma cópia", "Ctrl e arraste a peça"),
 ];
 
 fn chord(m: Modifiers, key: Key) -> String {
-    let mut out = String::new();
-    for (on, name) in [(m.ctrl, "Ctrl+"), (m.alt, "Alt+"), (m.shift, "Shift+")] {
-        if on {
-            out.push_str(name);
-        }
-    }
-    out + match key {
-        Key::ArrowLeft => "Seta esquerda",
-        Key::ArrowRight => "Seta direita",
-        Key::ArrowUp => "Seta para cima",
-        Key::ArrowDown => "Seta para baixo",
-        Key::OpenBracket => "[",
-        Key::CloseBracket => "]",
-        Key::Backslash => "\\",
-        Key::Equals => "=",
-        Key::Num1 => "1",
-        k => k.name(),
-    }
+    crate::keys::Chord::new(m, key).name()
 }
 fn shortcut_of(op: ObjectOp) -> String {
     SHORTCUTS
@@ -440,6 +490,25 @@ fn shortcut_of(op: ObjectOp) -> String {
 }
 
 impl App {
+    /// Muda o tamanho pelo centro, sem perder a proporção. `amount` vale para o maior lado.
+    pub(crate) fn grow(&mut self, amount: f64, percent: bool) {
+        let Some(b) = self.bbox() else { return };
+        let side = b.size()[0].max(b.size()[1]);
+        if side < 1e-6 {
+            return;
+        }
+        let k = if percent {
+            1. + amount / 100.
+        } else {
+            (side + amount).max(0.5) / side
+        };
+        let c = b.center();
+        self.change(|s| {
+            if !s.locked {
+                s.transform(|p| std::array::from_fn(|i| c[i] + (p[i] - c[i]) * k));
+            }
+        });
+    }
     /// Executa o atalho e diz se ele existe.
     pub(crate) fn extra_shortcut(&mut self, key: Key, m: Modifiers) -> bool {
         let ctrl = m.ctrl || m.command;
@@ -555,7 +624,10 @@ impl App {
         let line = |app: &mut Self, ui: &mut Ui, rows: &[(usize, &str, &str, bool)]| {
             for &(n, label, keys, on) in rows {
                 if ui
-                    .add_enabled(on, Button::new(label).shortcut_text(keys))
+                    .add_enabled(
+                        on,
+                        Button::new(label).shortcut_text(crate::keys::shown(keys)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
@@ -662,7 +734,7 @@ impl App {
     }
     pub(crate) fn op_rows(&mut self, ui: &mut Ui, items: &[crate::object_ops::Item]) {
         for &(label, op) in items {
-            let button = Button::new(label).shortcut_text(shortcut_of(op));
+            let button = Button::new(label).shortcut_text(crate::keys::shown(&shortcut_of(op)));
             if ui.add_enabled(self.object_enabled(op), button).clicked() {
                 ui.close_menu();
                 self.run(|a| a.object(op));
@@ -694,17 +766,25 @@ impl App {
                             });
                         ui.add_space(8.);
                     };
-                    let common = COMMON.iter().map(|(n, k)| (*n, (*k).to_owned()));
-                    table(ui, "Geral", common.collect());
-                    table(ui, "Avançado", crate::arte::shortcuts());
-                    for (title, rows) in SHORTCUTS {
-                        let rows = rows.iter().map(|(n, m, k, _)| (*n, chord(*m, *k)));
-                        table(ui, title, rows.collect());
+                    let chosen = &self.settings.keys;
+                    let mut rows = crate::keys::rows().into_iter().peekable();
+                    while let Some(first) = rows.next() {
+                        let group = first.group;
+                        let mut list = vec![(first.name, first.shown(chosen))];
+                        while let Some(r) = rows.next_if(|r| r.group == group) {
+                            list.push((r.name, r.shown(chosen)));
+                        }
+                        table(ui, group, list);
                     }
                     crate::theme::follow_focus(ui);
                 });
+            if crate::shell::edit_sections::bar(ui, "Mudar os atalhos…", true).clicked() {
+                self.settings.show = true;
+                self.settings.tab = crate::settings::ATALHOS;
+                self.desktop.keys = false;
+            }
         });
-        self.desktop.keys = open;
+        self.desktop.keys &= open;
     }
 }
 

@@ -540,7 +540,7 @@ fn every_control_fits_in_small_windows() -> Result<()> {
     let (mut app, _) = photo_on_page(0.)?;
     app.open_background_remover();
     wait(&mut app, &ctx);
-    let foot = ["Inserir como cópia", "Salvar PNG…", "Cancelar", "Aplicar"];
+    let foot = ["Inserir como cópia", "Salvar PNG…", "Cancelar"];
     let tabs: [(Tab, &[&str]); 6] = [
         (
             Tab::Automatic,

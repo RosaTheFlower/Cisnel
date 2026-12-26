@@ -168,9 +168,6 @@ impl App {
         if changed {
             self.redraw_turn();
         }
-        if ui.button("Aplicar").on_hover_text("Enter").clicked() {
-            self.finish_turn(true);
-        }
         if ui.button("Cancelar").on_hover_text("Esc").clicked() {
             self.finish_turn(false);
         }
@@ -243,16 +240,21 @@ impl App {
             StrokeKind::Outside,
         );
         self.studio_overlay(ui, &p, cam, &response);
+        if self.desktop.rulers {
+            let mm = size.x * k / self.doc.size[0].max(0.01) as f32;
+            let unit = self.settings.unit;
+            crate::canvas::rulers(&p, rect, cam.origin, mm, Vec2::splat(1.), unit);
+        }
         if response.hovered() {
             let [x, y] = cam.at(hover);
             let text = format!("{} × {}   {x:.0}, {y:.0}", canvas[0], canvas[1]);
-            let at = rect.left_bottom() + vec2(14., -12.);
+            let at = rect.left_bottom() + vec2(3., -1.);
             tag(
                 &p,
                 at,
                 egui::Align2::LEFT_BOTTOM,
                 text,
-                FontId::monospace(11.),
+                FontId::monospace(10.),
             );
         }
     }
@@ -387,7 +389,7 @@ impl App {
             }
             Gesture::Turn(handle, from, start) => {
                 let at = at.map(f64::from);
-                if self.pull(*handle, *from, start, at, m.shift, m.alt) {
+                if self.pull(*handle, *from, start, at, m) {
                     self.redraw_turn();
                 }
             }
@@ -830,11 +832,20 @@ impl App {
         from: [f64; 2],
         start: &Turn,
         at: [f64; 2],
-        shift: bool,
-        alt: bool,
+        m: egui::Modifiers,
     ) -> bool {
+        let (shift, alt) = (m.shift, m.alt);
         let mut new = start.clone();
+        // Ctrl entorta sem trocar o modo na barra: lados inclinam, cantos vão para onde quiser.
+        let ctrl = (m.ctrl || m.command) && start.mode == 0 && handle < 8;
+        if ctrl {
+            new.set_mode(if handle.is_multiple_of(2) { 2 } else { 1 });
+            if let Some(b) = new.bend_to(handle, from, at) {
+                new.bend = b;
+            }
+        }
         match handle {
+            _ if ctrl => {}
             9 => new.center = [0, 1].map(|k| start.center[k] + at[k] - from[k]),
             8 => {
                 let c = start.center;

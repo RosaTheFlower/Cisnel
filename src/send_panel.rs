@@ -4,7 +4,6 @@ use super::*;
 use crate::icons::Icon;
 use crate::shell::edit_sections::{choice, dropdown, entry, push, share};
 use crate::theme::{self, RAIO, t};
-use crate::ui::primary;
 use egui::{Align2, FontId, Frame, Rect, RichText, Sense, Stroke, Ui, vec2};
 
 const AUTO: &str = "Lâmina automática (AutoBlade)";
@@ -152,7 +151,7 @@ impl App {
                 };
                 ui.add(egui::Label::new(RichText::new(status).size(12.)).truncate());
                 let message = if self.message == "Pronto" && cfg.link == "Sim" {
-                    "Use Conexão para ligar a máquina ou simule o trabalho."
+                    "Use Conexão para ligar a máquina. O botão de tocar mostra o caminho do corte."
                 } else {
                     &self.message
                 };
@@ -319,39 +318,68 @@ impl App {
             self.cut(ui);
         }
     }
-    /// Os quatro valores do material. Um clique em qualquer um abre os ajustes.
+    /// Os quatro valores do material, editáveis ali mesmo.
     fn numbers(&mut self, ui: &mut Ui) {
         let d = &self.doc;
+        let mut now = [d.blade, d.pressure, d.speed, d.passes];
+        let was = now;
         ui.horizontal(|ui| {
-            let size = share(ui, 4, 50.);
-            for (name, value) in [
-                ("Lâmina", d.blade),
-                ("Força", d.pressure),
-                ("Velocidade", d.speed),
-                ("Passadas", d.passes),
-            ] {
-                let (r, res) = ui.allocate_exact_size(size, Sense::click());
-                res.widget_info(|| {
-                    let name = format!("{name} {value}");
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
-                });
+            let size = share(ui, 4, 52.);
+            for ((name, range), value) in [
+                ("Lâmina", 0..=10),
+                ("Força", 1..=33),
+                ("Velocidade", 1..=10),
+                ("Passadas", 1..=10),
+            ]
+            .into_iter()
+            .zip(&mut now)
+            {
+                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
                 let c = t(ui);
-                let edge = if res.hovered() { c.primaria } else { c.borda };
-                let line = Stroke::new(1_f32, edge);
+                let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                let style = inner.style_mut();
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Button, theme::titulo(17.));
+                style.override_text_style = Some(egui::TextStyle::Button);
+                for w in [
+                    &mut style.visuals.widgets.inactive,
+                    &mut style.visuals.widgets.hovered,
+                    &mut style.visuals.widgets.active,
+                ] {
+                    w.expansion = 0.;
+                }
+                let tip = format!("{name}, de {} a {}", range.start(), range.end());
+                let field = egui::DragValue::new(value).range(range).speed(0.08);
+                let res = inner.put(r, field).on_hover_text(tip);
+                #[cfg(test)]
+                crate::ui::marca(ui, &format!("número {name}"), res.rect);
+                // O número sobe um pouco para o nome caber embaixo.
                 let p = ui.painter();
+                let edge = if res.hovered() || res.has_focus() {
+                    c.primaria
+                } else {
+                    c.borda
+                };
+                let line = Stroke::new(1_f32, edge);
                 p.rect(r, RAIO, c.elevado, line, egui::StrokeKind::Inside);
                 for (dy, text, font, ink) in [
                     (-8., value.to_string(), theme::titulo(17.), c.tinta),
-                    (13., name.to_owned(), FontId::proportional(11.5), c.apoio),
+                    (14., name.to_owned(), FontId::proportional(11.5), c.apoio),
                 ] {
+                    if dy < 0. && res.has_focus() {
+                        continue;
+                    }
                     let at = r.center() + vec2(0., dy);
                     p.text(at, Align2::CENTER_CENTER, text, font, ink);
                 }
-                if res.on_hover_text("Abrir os ajustes").clicked() {
-                    self.desktop.expanded_send = true;
-                }
             }
         });
+        if now != was {
+            self.checkpoint();
+            let d = &mut self.doc;
+            [d.blade, d.pressure, d.speed, d.passes] = now;
+        }
     }
     fn smart_settings(&mut self, ui: &mut Ui) {
         let tight = self.smart_view().1;
@@ -380,33 +408,6 @@ impl App {
                 "Ajuste a profundidade na própria lâmina e use formas simples e grandes. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte com força baixa."
             },
         );
-    }
-    pub fn send_buttons(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            if push(ui, "Simular", true, vec2(92., 34.))
-                .on_hover_text("Confere o trabalho sem mandar nada para a máquina")
-                .clicked()
-            {
-                self.run(|a| a.fleet.launch(ui.ctx(), a.batch(), true));
-            }
-            let live = self.fleet.setup.link != "Sim";
-            let size = vec2(ui.available_width(), 34.);
-            let send = ui
-                .allocate_ui(size, |ui| {
-                    ui.add_enabled_ui(live, |ui| {
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                            primary(ui, "Enviar para a máquina")
-                        })
-                        .inner
-                    })
-                })
-                .inner;
-            send.response
-                .on_disabled_hover_text("Escolha uma conexão para enviar à máquina");
-            if send.inner {
-                self.run(|a| a.fleet.launch(ui.ctx(), a.batch(), false));
-            }
-        });
     }
 }
 /// Ferramenta comum de cada ação.

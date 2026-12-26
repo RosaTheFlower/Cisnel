@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::icons::Icon;
 use crate::shell::edit_sections::{amount, bar, choice, pair, push, share, title};
-use crate::theme::Tema;
-use crate::ui::primary;
+use crate::theme::{Tema, t};
+use egui::{Rect, Sense, Ui, vec2};
 use serde::{Deserialize, Serialize};
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,6 +25,20 @@ pub struct Settings {
     last_saved: Vec<u8>,
     #[serde(skip)]
     last_check: Option<std::time::Instant>,
+    /// Teclas trocadas pela pessoa.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) keys: crate::keys::Chosen,
+    /// Comando que espera a nova tecla.
+    #[serde(skip)]
+    waiting: Option<String>,
+    #[serde(skip)]
+    key_note: String,
+    #[serde(skip)]
+    key_search: String,
+    #[serde(skip)]
+    pub(crate) tab: usize,
+    /// Imagens na prévia do Enviar e a força delas.
+    send_images: Option<(bool, f64)>,
     pub(super) recent: Vec<PathBuf>,
     pub profiles: std::collections::BTreeMap<String, crate::camera::Profile>,
     pub active_camera: String,
@@ -81,7 +96,71 @@ pub struct Settings {
     dpi: Option<u32>,
     font: Option<String>,
 }
+/// Posição da página de atalhos nas Preferências.
+pub(crate) const ATALHOS: usize = 6;
+const PAGES: [(Icon, &str); 8] = [
+    (Icon::Settings, "Geral"),
+    (Icon::New, "Folha nova"),
+    (Icon::Theme, "Aparência"),
+    (Icon::Guides, "Área de desenho"),
+    (Icon::Select, "Mouse e ferramentas"),
+    (Icon::Cut, "Enviar"),
+    (Icon::Keyboard, "Atalhos"),
+    (Icon::Brush, "Avançado"),
+];
 impl Settings {
+    /// Recebe a tecla que a pessoa apertou na página de atalhos.
+    pub(crate) fn catch_key(&mut self, events: &mut Vec<egui::Event>) -> bool {
+        use crate::keys::{Chord, assign};
+        if !self.show {
+            self.waiting = None;
+        }
+        let Some(id) = self.waiting.clone() else {
+            return false;
+        };
+        let pressed = events.iter().find_map(|e| match e {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat: false,
+                ..
+            } => Some(Chord::new(*modifiers, *key)),
+            // O sistema troca estes atalhos por eventos próprios.
+            egui::Event::Copy => Some(Chord::new(egui::Modifiers::CTRL, egui::Key::C)),
+            egui::Event::Cut => Some(Chord::new(egui::Modifiers::CTRL, egui::Key::X)),
+            egui::Event::Paste(_) => Some(Chord::new(egui::Modifiers::CTRL, egui::Key::V)),
+            _ => None,
+        });
+        events.retain(|e| {
+            !matches!(
+                e,
+                egui::Event::Key { .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::Copy
+                    | egui::Event::Cut
+                    | egui::Event::Paste(_)
+            )
+        });
+        let Some(chord) = pressed else {
+            return true;
+        };
+        self.key_note.clear();
+        if chord.key == egui::Key::Escape {
+            self.waiting = None;
+        } else if chord.key == egui::Key::Backspace {
+            assign(&mut self.keys, &id, None);
+            self.waiting = None;
+        } else if !chord.free() {
+            self.key_note = format!("{} já tem uso fixo. Escolha outra.", chord.name());
+        } else {
+            if let Some(lost) = assign(&mut self.keys, &id, Some(chord)) {
+                self.key_note = format!("{} saiu de “{lost}”, que ficou sem tecla.", chord.name());
+            }
+            self.waiting = None;
+        }
+        true
+    }
     pub(super) fn animated(&self) -> bool {
         let system = || *self.system_motion.get_or_init(crate::motion::system_allows);
         self.animations.unwrap_or_else(system)
@@ -169,6 +248,10 @@ impl App {
             self.desktop.isometric = isometric;
             self.desktop.crosshair = crosshair;
             self.desktop.print_margin = margin.clamp(0., 50.);
+        }
+        if let Some((on, force)) = self.settings.send_images {
+            self.stage.images = on;
+            self.stage.opacity = force.clamp(5., 100.);
         }
         self.restore_machine();
         self.step = self.settings.step.unwrap_or(self.step).clamp(1., 100.);
@@ -273,6 +356,7 @@ impl App {
             ],
             self.desktop.print_margin,
         ));
+        self.settings.send_images = Some((self.stage.images, self.stage.opacity));
         self.settings.machine_model = Some(self.fleet.setup.model.clone());
         self.settings.step = Some(self.step);
         self.settings.dpi = Some(self.dpi);
@@ -329,162 +413,379 @@ impl App {
         if !self.settings.show {
             return;
         }
-        let mut saved = false;
-        let open = crate::dialog::show(ctx, "Preferências", 430., |ui| {
-            let id = ui.make_persistent_id("aba das preferências");
-            let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-            ui.spacing_mut().item_spacing = egui::vec2(6., 8.);
-            let names = ["Geral", "Padrões", "Exibição", "Ferramentas", "Avançado"];
-            let names: Vec<_> = names.into_iter().enumerate().collect();
-            choice(ui, &mut tab, &names);
-            ui.data_mut(|d| d.insert_temp(id, tab));
-            ui.separator();
-            // Mesma altura em todas as abas, para o botão de salvar não pular.
-            // Em tela baixa o conteúdo rola.
-            let room = (ctx.screen_rect().height() - 190.).min(330.);
-            egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).show(ui, |ui| {
-
-                match tab {
-                    0 => {
-                        title(ui, "Unidade das medidas");
-                        let units = [Unit::Mm, Unit::Cm, Unit::Inch].map(|u| (u, u.label()));
-                        choice(ui, &mut self.settings.unit, &units);
+        let screen = ctx.screen_rect().size();
+        let size = vec2(
+            (screen.x - 60.).min(860.),
+            (screen.y - 130.).clamp(240., 600.),
+        );
+        let open = crate::dialog::show(ctx, "Preferências", size.x, |ui| {
+            let (all, _) = ui.allocate_exact_size(size, Sense::hover());
+            // Em janela estreita, o menu fica só com os desenhos.
+            let narrow = size.x < 640.;
+            let side = if narrow { 48. } else { 204. };
+            let menu = Rect::from_min_size(all.min, vec2(side, size.y));
+            let page = Rect::from_min_max(all.min + vec2(side + 18., 0.), all.max);
+            let mut left = ui.new_child(egui::UiBuilder::new().max_rect(menu).id_salt("menu"));
+            self.preference_menu(&mut left, narrow);
+            ui.painter().vline(
+                menu.right() + 8.,
+                all.y_range(),
+                egui::Stroke::new(1_f32, t(ui).borda),
+            );
+            let mut right = ui.new_child(egui::UiBuilder::new().max_rect(page).id_salt("página"));
+            right.set_clip_rect(page.expand(2.).intersect(ui.clip_rect()));
+            right.spacing_mut().item_spacing = vec2(6., 8.);
+            let tab = self.settings.tab.min(PAGES.len() - 1);
+            if tab == ATALHOS {
+                return self.shortcut_page(&mut right);
+            }
+            egui::ScrollArea::vertical()
+                .id_salt(tab)
+                .auto_shrink([false, false])
+                .show(&mut right, |ui| {
+                    ui.set_width(ui.available_width() - 10.);
+                    self.preference_page(ui, ctx, tab);
+                    crate::theme::follow_focus(ui);
+                });
+        });
+        if self.settings.show && !open {
+            // Nada para confirmar: o que mudou já vale, e aqui vai para o disco.
+            self.run(App::save_preferences);
+        }
+        self.settings.show = open;
+    }
+    fn preference_menu(&mut self, ui: &mut Ui, narrow: bool) {
+        ui.spacing_mut().item_spacing.y = 3.;
+        for (i, (icon, name)) in PAGES.into_iter().enumerate() {
+            let on = self.settings.tab == i;
+            let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::click());
+            #[cfg(test)]
+            crate::ui::marca(ui, &format!("preferências {name}"), r);
+            res.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
+            });
+            let ink = theme::face(ui, r, on, res.hovered() || res.has_focus(), true);
+            let p = ui.painter();
+            let at = if narrow {
+                r.center()
+            } else {
+                r.left_center() + vec2(20., 0.)
+            };
+            crate::icons::paint(p, at, 19., icon, ink);
+            if !narrow {
+                let font = if on {
+                    theme::titulo(13.5)
+                } else {
+                    egui::FontId::proportional(13.5)
+                };
+                let at = r.left_center() + vec2(40., 0.);
+                p.text(at, egui::Align2::LEFT_CENTER, name, font, ink);
+            }
+            let res = if narrow { res.on_hover_text(name) } else { res };
+            if res.clicked() {
+                self.settings.tab = i;
+                self.settings.waiting = None;
+                self.settings.key_note.clear();
+            }
+        }
+    }
+    fn preference_page(&mut self, ui: &mut Ui, ctx: &egui::Context, tab: usize) {
+        ui.label(egui::RichText::new(PAGES[tab].1).font(theme::titulo(18.)));
+        ui.add_space(2.);
+        match tab {
+            0 => {
+                title(ui, "Unidade das medidas");
+                let units = [Unit::Mm, Unit::Cm, Unit::Inch].map(|u| (u, u.label()));
+                choice(ui, &mut self.settings.unit, &units);
+                title(ui, "Exportar");
+                amount(
+                    ui,
+                    "Resolução das imagens",
+                    &mut self.dpi,
+                    72. ..=600.,
+                    "dpi",
+                    0,
+                );
+                title(ui, "Arquivos recentes");
+                let some = !self.settings.recent.is_empty();
+                if bar(ui, "Limpar arquivos recentes", some).clicked() {
+                    self.settings.recent.clear()
+                }
+            }
+            1 => self.sheet_page(ui),
+            2 => {
+                title(ui, "Tema");
+                choice(ui, &mut self.desktop.tema, &theme::TEMAS);
+                title(ui, "Efeitos");
+                let mut glass = self.settings.glass.unwrap_or(true);
+                if ui
+                    .check(&mut glass, "Vidro fosco nos painéis")
+                    .on_hover_text("Desligue em computadores mais lentos")
+                    .changed()
+                {
+                    self.settings.glass = Some(glass);
+                }
+                let mut animated = self.settings.animated();
+                if ui
+                    .check(&mut animated, "Animar painéis, botões e zoom")
+                    .on_hover_text("Sem escolha feita aqui, vale o ajuste de animações do Windows")
+                    .changed()
+                {
+                    self.settings.animations = Some(animated);
+                }
+                title(ui, "Painéis");
+                ui.check(&mut self.settings.inspector_loose, "Inspetor solto");
+                ui.check(&mut self.settings.layers_pinned, "Camadas sempre à vista");
+                if bar(ui, "Restaurar larguras", true)
+                    .on_hover_text("Barras laterais e inspetor voltam à medida original")
+                    .clicked()
+                {
+                    self.settings.rails = None;
+                    self.reset_inspector(ctx);
+                }
+            }
+            3 => {
+                title(ui, "O que aparece");
+                for (value, name) in [
+                    (&mut self.desktop.rulers, "Réguas"),
+                    (&mut self.grid, "Grade"),
+                    (&mut self.desktop.isometric, "Grade isométrica"),
+                    (&mut self.desktop.border, "Limite de corte"),
+                    (&mut self.desktop.print_border, "Margem da impressora"),
+                    (&mut self.desktop.crosshair, "Mira"),
+                ] {
+                    ui.check(value, name);
+                }
+                title(ui, "Grade");
+                amount(
+                    ui,
+                    "Distância entre as linhas",
+                    &mut self.step,
+                    1. ..=100.,
+                    "mm",
+                    1,
+                );
+                ui.horizontal(|ui| {
+                    ui.label("Cor da grade");
+                    crate::shell::color_picker::button(ui, &mut self.desktop.grid_color);
+                });
+            }
+            4 => {
+                let mut keep = self.settings.keep_tool.unwrap_or(false);
+                title(ui, "Depois de desenhar");
+                let options = [
+                    (false, "Voltar para a Seleção"),
+                    (true, "Continuar desenhando"),
+                ];
+                if choice(ui, &mut keep, &options) {
+                    self.settings.keep_tool = Some(keep);
+                }
+                title(ui, "Roda do mouse");
+                ui.check(&mut self.settings.wheel_zoom, "Usar a roda para zoom")
+                    .on_hover_text("Ctrl inverte o modo da roda. Shift desloca na horizontal. Arraste com o botão do meio para mover livremente.");
+                title(ui, "Ímã");
+                ui.check(&mut self.snap, "Prender à grade");
+                ui.check(&mut self.desktop.smart, "Encaixe entre peças");
+                ui.add_enabled_ui(self.desktop.smart, |ui| {
+                    let near = &mut self.desktop.tolerance;
+                    amount(ui, "Distância do encaixe", near, 0.1..=10., "mm", 1);
+                });
+            }
+            5 => {
+                title(ui, "Prévia do corte");
+                ui.check(&mut self.stage.images, "Mostrar imagens");
+                let force = &mut self.stage.opacity;
+                amount(ui, "Força das imagens", force, 5. ..=100., "%", 0);
+                title(ui, "Verificador de Corte");
+                let limits = &mut self.settings.cut_limits;
+                amount(
+                    ui,
+                    "Avisar partes mais finas que",
+                    &mut limits.thin,
+                    0.2..=5.,
+                    "mm",
+                    1,
+                );
+                amount(
+                    ui,
+                    "Avisar cortes menores que",
+                    &mut limits.small,
+                    0.5..=15.,
+                    "mm",
+                    1,
+                );
+            }
+            _ => {
+                let mut on = self.studio_on();
+                if ui.check(&mut on, "Aba Avançado").changed() {
+                    self.switch_studio(on);
+                }
+                crate::ui::note(
+                    ui,
+                    "Editor de imagem em camadas. Desligado, a aba some e as camadas continuam no projeto como peças.",
+                );
+                title(ui, "Janelas");
+                ui.check(&mut self.settings.layers_loose, "Camadas em janela solta");
+            }
+        }
+    }
+    fn sheet_page(&mut self, ui: &mut Ui) {
+        let mut size = self.settings.default_size.unwrap_or([304.8; 2]);
+        title(ui, "Folha dos projetos novos");
+        ui.horizontal(|ui| {
+            let cell = share(ui, 5, 30.);
+            if push(ui, "A atual", true, cell).clicked() {
+                size = self.doc.size;
+            }
+            for (name, paper) in [
+                ("A4", [210., 297.]),
+                ("Carta", [215.9, 279.4]),
+                ("12 × 12", [304.8; 2]),
+            ] {
+                if push(ui, name, true, cell).clicked() {
+                    size = paper;
+                }
+            }
+            if push(ui, "Girar", true, cell).clicked() {
+                size.swap(0, 1);
+            }
+        });
+        let labels = [
+            ("L", "Largura da folha padrão"),
+            ("A", "Altura da folha padrão"),
+        ];
+        pair(ui, self.settings.unit, labels, &mut size, 10. ..=10000.);
+        self.settings.default_size = Some(size);
+        ui.check(
+            &mut self.settings.default_marks,
+            "Começar com marcas de registro",
+        );
+        if self.settings.default_marks && !self.blank_doc().marks {
+            ui.colored_label(t(ui).aviso, "As marcas não cabem nesta folha.");
+        }
+        title(ui, "Formas novas");
+        ui.check(
+            &mut self.settings.outline_only,
+            "Desenhar formas sem preenchimento",
+        );
+        ui.horizontal(|ui| {
+            ui.label("Cor inicial");
+            let mut c = self.settings.default_color.unwrap_or(self.color);
+            if crate::shell::color_picker::button(ui, &mut c).changed() {
+                self.settings.default_color = Some(c);
+            }
+        });
+        if bar(ui, "Restaurar padrões de desenho", true).clicked() {
+            self.settings.default_size = None;
+            self.settings.default_color = None;
+            self.settings.default_marks = false;
+            self.settings.outline_only = false;
+        }
+    }
+    fn shortcut_page(&mut self, ui: &mut Ui) {
+        let set = &mut self.settings;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Atalhos").font(theme::titulo(18.)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let some = !set.keys.is_empty();
+                if push(ui, "Restaurar todos", some, vec2(120., 28.)).clicked() {
+                    set.keys.clear();
+                    set.waiting = None;
+                    set.key_note.clear();
+                }
+                let room = (ui.available_width() - 12.).clamp(90., 230.);
+                ui.add_sized(
+                    vec2(room, 28.),
+                    egui::TextEdit::singleline(&mut set.key_search)
+                        .hint_text("Buscar comando ou tecla")
+                        .vertical_align(egui::Align::Center),
+                );
+            });
+        });
+        let c = t(ui);
+        let hint = if set.waiting.is_some() {
+            "Aperte a nova combinação. Esc cancela e Backspace deixa sem tecla."
+        } else if set.key_note.is_empty() {
+            "Clique em uma tecla para trocar."
+        } else {
+            &set.key_note
+        };
+        ui.label(egui::RichText::new(hint).size(12.).color(c.apoio));
+        let wanted = crate::finder::plain(set.key_search.trim());
+        let chosen = set.keys.clone();
+        let mut group = "";
+        egui::ScrollArea::vertical()
+            .id_salt("atalhos")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - 10.);
+                ui.spacing_mut().item_spacing.y = 2.;
+                for row in crate::keys::rows() {
+                    let shown = row.shown(&chosen);
+                    let hay = crate::finder::plain(&format!("{} {} {shown}", row.group, row.name));
+                    if !hay.contains(&wanted) {
+                        continue;
                     }
-                    1 => {
-                    let mut size = self.settings.default_size.unwrap_or([304.8; 2]);
-                    title(ui, "Folha dos projetos novos");
-                    ui.horizontal(|ui| {
-                        let cell = share(ui, 5, 30.);
-                        if push(ui, "A atual", true, cell).clicked() {
-                            size = self.doc.size;
-                        }
-                        for (name, paper) in [
-                            ("A4", [210., 297.]),
-                            ("Carta", [215.9, 279.4]),
-                            ("12 × 12", [304.8; 2]),
-                        ] {
-                            if push(ui, name, true, cell).clicked() {
-                                size = paper;
+                    if group != row.group {
+                        group = row.group;
+                        ui.add_space(8.);
+                        title(ui, group);
+                    }
+                    let id = row.id();
+                    let mine = chosen.contains_key(&id);
+                    ui.push_id(&id, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_height(30.);
+                            let wide = ui.available_width();
+                            let key = 190_f32.min(wide * 0.45);
+                            let (r, _) =
+                                ui.allocate_exact_size(vec2(wide - key - 42., 30.), Sense::hover());
+                            let mut job = egui::text::LayoutJob::simple_singleline(
+                                row.name.into(),
+                                egui::FontId::proportional(13.),
+                                c.tinta,
+                            );
+                            job.wrap = egui::text::TextWrapping::truncate_at_width(r.width());
+                            let galley = ui.painter().layout_job(job);
+                            let at = r.left_center() - vec2(0., galley.size().y / 2.);
+                            ui.painter().galley(at, galley, c.tinta);
+                            if row.chord.is_none() {
+                                let text = egui::RichText::new(shown).size(12.).color(c.apoio);
+                                ui.add(egui::Label::new(text).truncate());
+                                return;
                             }
-                        }
-                        if push(ui, "Girar", true, cell).clicked() {
-                            size.swap(0, 1);
-                        }
-                    });
-                    let labels = [("L", "Largura da folha padrão"), ("A", "Altura da folha padrão")];
-                    pair(ui, self.settings.unit, labels, &mut size, 10. ..=10000.);
-                    self.settings.default_size = Some(size);
-                    ui.check(
-                        &mut self.settings.default_marks,
-                        "Começar com marcas de registro",
-                    );
-                    if self.settings.default_marks && !self.blank_doc().marks {
-                        ui.colored_label(theme::t(ui).aviso, "As marcas não cabem nesta folha.");
-                    }
-                    ui.check(
-                        &mut self.settings.outline_only,
-                        "Desenhar formas sem preenchimento",
-                    );
-                    ui.horizontal(|ui| {
-                        ui.label("Cor inicial");
-                        let mut c = self.settings.default_color.unwrap_or(self.color);
-                        if crate::shell::color_picker::button(ui, &mut c).changed() {
-                            self.settings.default_color = Some(c);
-                        }
-                    });
-                    if bar(ui, "Restaurar padrões de desenho", true).clicked() {
-                        self.settings.default_size = None;
-                        self.settings.default_color = None;
-                        self.settings.default_marks = false;
-                        self.settings.outline_only = false;
-                    }
-                                    }
-                    2 => {
-                        title(ui, "Tema");
-                        choice(ui, &mut self.desktop.tema, &theme::TEMAS);
-                        let mut glass = self.settings.glass.unwrap_or(true);
-                        if ui
-                            .check(&mut glass, "Vidro fosco nos painéis")
-                            .on_hover_text("Desligue em computadores mais lentos")
-                            .changed()
-                        {
-                            self.settings.glass = Some(glass);
-                        }
-                        let mut animated = self.settings.animated();
-                        if ui
-                            .check(&mut animated, "Animar painéis, botões e zoom")
-                            .on_hover_text("Sem escolha feita aqui, vale o ajuste de animações do Windows")
-                            .changed()
-                        {
-                            self.settings.animations = Some(animated);
-                        }
-                        title(ui, "Na área de desenho");
-                        egui::Grid::new("exibição").num_columns(2).min_col_width(200.).show(ui, |ui| {
-                            for (i, (value, name)) in [
-                                (&mut self.desktop.rulers, "Réguas"),
-                                (&mut self.grid, "Grade"),
-                                (&mut self.desktop.border, "Limite de corte"),
-                                (&mut self.desktop.print_border, "Margem da impressora"),
-                                (&mut self.desktop.crosshair, "Mira"),
-                            ]
-                            .into_iter()
-                            .enumerate()
-                            {
-                                ui.check(value, name);
-                                if i % 2 == 1 {
-                                    ui.end_row();
+                            let wait = set.waiting.as_ref() == Some(&id);
+                            let label = match &shown {
+                                _ if wait => "Aperte a tecla…",
+                                s if s.is_empty() => "Sem tecla",
+                                s => s,
+                            };
+                            let button = crate::ui::option(ui, label, wait || mine);
+                            let res = ui.add_sized(vec2(key, 28.), button);
+                            #[cfg(test)]
+                            crate::ui::marca(ui, &format!("tecla {id}"), res.rect);
+                            if res.clicked() {
+                                set.waiting = (!wait).then(|| id.clone());
+                                set.key_note.clear();
+                            }
+                            if mine {
+                                let size = vec2(28., 28.);
+                                let tip = format!("Voltar para {}", row.usual);
+                                let icon = Icon::Undo;
+                                if crate::shell::edit_sections::icon_tile(
+                                    ui, icon, &tip, true, false, size,
+                                ) {
+                                    let lost = crate::keys::assign(&mut set.keys, &id, row.chord);
+                                    set.key_note = lost.map_or_else(String::new, |l| {
+                                        format!("“{l}” ficou sem tecla.")
+                                    });
                                 }
                             }
                         });
-                        title(ui, "Recursos");
-                        let mut on = self.studio_on();
-                        if ui
-                            .check(&mut on, "Aba Avançado")
-                            .on_hover_text("Editor de imagem em camadas. Desligado, a aba some e as camadas continuam no projeto como peças.")
-                            .changed()
-                        {
-                            self.switch_studio(on);
-                        }
-                        title(ui, "Painéis");
-                        ui.check(&mut self.settings.inspector_loose, "Inspetor solto");
-                        if bar(ui, "Restaurar larguras", true).on_hover_text("Barras laterais e inspetor voltam à medida original").clicked() {
-                            self.settings.rails = None;
-                            self.reset_inspector(ctx);
-                        }
-                    }
-                    3 => {
-                        let mut keep = self.settings.keep_tool.unwrap_or(false);
-                        title(ui, "Depois de desenhar");
-                        let options = [(false, "Voltar para a Seleção"), (true, "Continuar desenhando")];
-                        choice(ui, &mut keep, &options);
-                        self.settings.keep_tool = Some(keep);
-                        ui.separator();
-                        ui.check(&mut self.settings.wheel_zoom, "Usar a roda para zoom")
-                            .on_hover_text("Ctrl inverte o modo da roda. Shift desloca na horizontal. Arraste com o botão do meio para mover livremente.");
-                        ui.check(&mut self.snap, "Prender à grade");
-                        ui.check(&mut self.desktop.smart, "Encaixe entre peças");
-                    }
-                    _ => {
-                        amount(ui, "Resolução ao exportar imagens", &mut self.dpi, 72. ..=600., "dpi", 0);
-                        if bar(ui, "Limpar arquivos recentes", !self.settings.recent.is_empty()).clicked() {
-                            self.settings.recent.clear()
-                        }
-                    }
-                };
-crate::theme::follow_focus(ui);
-});
-            ui.separator();
-            if primary(ui, "Salvar preferências") {
-                self.settings.enabled = true;
-                self.run(App::save_preferences);
-                // A janela fecha e a barra de baixo confirma.
-                saved = self.error.is_none();
-                if saved {
-                    self.message = "Preferências salvas".into();
+                    });
                 }
-            }
-        });
-        self.settings.show = open && !saved;
+                crate::theme::follow_focus(ui);
+            });
     }
 }
 
@@ -609,6 +910,67 @@ fn restore_saved_view_preferences() {
     assert_eq!(restored.settings.maximized, Some(false));
 }
 
+#[test]
+fn a_key_is_changed_by_pressing_it() -> Result<()> {
+    use egui::{Event, Key, Modifiers, PointerButton, RawInput};
+    for size in [vec2(780., 480.), vec2(1366., 768.)] {
+        let ctx = egui::Context::default();
+        crate::ui::style(&ctx);
+        let mut app = App::default();
+        app.new_design();
+        app.settings.show = true;
+        app.settings.tab = ATALHOS;
+        app.settings.key_search = "retangulo".into();
+        let frame = |app: &mut App, events: Vec<Event>| {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Default::default(), size)),
+                events,
+                ..Default::default()
+            };
+            app.filter_input(&ctx, &mut input);
+            let _ = ctx.run(input, |ctx| app.render(ctx));
+        };
+        let key = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        for _ in 0..4 {
+            frame(&mut app, vec![]);
+        }
+        let place = |name: &str| crate::ui::marcado(&ctx, name).with_context(|| name.to_owned());
+        let pos = place("tecla desenhar/Retângulo")?.center();
+        for pressed in [true, false] {
+            frame(&mut app, vec![Event::PointerMoved(pos)]);
+            frame(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+        assert!(app.settings.waiting.is_some());
+        frame(&mut app, vec![key(Key::Q, Modifiers::NONE)]);
+        assert!(app.settings.waiting.is_none());
+        assert_eq!(app.settings.keys["desenhar/Retângulo"], "Q");
+        app.settings.show = false;
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![key(Key::R, Modifiers::NONE)]);
+        assert!(app.tool == Tool::Select);
+        frame(&mut app, vec![key(Key::Q, Modifiers::NONE)]);
+        assert!(app.tool == Tool::Rect);
+        let saved = serde_json::to_vec(&app.settings)?;
+        let back: Settings = serde_json::from_slice(&saved)?;
+        assert_eq!(back.keys, app.settings.keys);
+    }
+    Ok(())
+}
+
 /// Preferências como a versão 0.2 gravava, com todos os campos preenchidos.
 #[cfg(test)]
 const LEGACY: &str = r#"{
@@ -663,6 +1025,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "inspector_width",
         "layers_loose",
         "layers_pinned",
+        "send_images",
         "studio",
     ];
     assert_eq!(added, ours);

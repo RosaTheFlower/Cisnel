@@ -114,7 +114,7 @@ pub struct Setup {
     #[serde(default)]
     deduplicate_cuts: bool,
     #[serde(default)]
-    mirror_x: bool,
+    pub(crate) mirror_x: bool,
     #[serde(default)]
     stages: Vec<Stage>,
     #[serde(default)]
@@ -203,7 +203,12 @@ impl Fleet {
     pub fn busy(&self) -> bool {
         !self.runs.is_empty() || self.status_task.as_ref().is_some_and(|t| !t.is_finished())
     }
-    fn launch(&mut self, ctx: &egui::Context, batch: Batch, simulate: bool) -> Result<()> {
+    pub(crate) fn launch(
+        &mut self,
+        ctx: &egui::Context,
+        batch: Batch,
+        simulate: bool,
+    ) -> Result<()> {
         self.dispatch(ctx, &[batch], simulate)
     }
     fn prepare(
@@ -473,7 +478,7 @@ struct CutPreset {
     optimize_travel: bool,
     #[serde(default)]
     deduplicate_cuts: bool,
-    mirror_x: bool,
+    pub(crate) mirror_x: bool,
     stages: Vec<Stage>,
     #[serde(default)]
     holder_profiles: [Option<HolderProfile>; 2],
@@ -940,6 +945,14 @@ enum GroupBy {
     LayerColor,
 }
 impl Setup {
+    /// Sem etapas, filtros nem espelhamento: só os ajustes da ficha.
+    pub(crate) fn plain(&mut self) {
+        self.stages.clear();
+        self.mirror_x = false;
+        self.action = Action::Cut;
+        self.layer = None;
+        self.color = None;
+    }
     pub(crate) fn has_cut_overrides(&self) -> bool {
         !self.stages.is_empty() || self.holder_profiles.iter().any(Option::is_some)
     }
@@ -1227,6 +1240,10 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         ],
     })
 }
+/// O componente que fala com a máquina está nesta cópia do programa.
+pub(crate) fn driver_ready() -> bool {
+    crate::components::root("plotter-libs/usb").is_some()
+}
 fn driver(request: &impl Serialize) -> Result<serde_json::Value> {
     let target = crate::components::root("plotter-libs/usb")
         .context("Componente opcional de comunicação com a plotter indisponível")?;
@@ -1401,6 +1418,9 @@ fn simulate_parts(parts: &mut [Job]) -> Result<String> {
     }
     Ok(reports.join(" • Pausa para troca • "))
 }
+fn paths(answer: &serde_json::Value) -> usize {
+    answer["paths"].as_u64().unwrap_or(0) as usize
+}
 fn simulate_job(payload: &mut Job) -> Result<String> {
     let real = std::mem::replace(&mut payload.link, "Sim".into());
     let preview = driver(payload);
@@ -1411,15 +1431,20 @@ fn simulate_job(payload: &mut Job) -> Result<String> {
         "O simulador não gerou comandos"
     );
     Ok(format!(
-        "Simulação concluída • {} caminhos • {} pontos • {} bytes",
-        preview["paths"], preview["points"], preview["bytes"]
+        "Corte conferido • {} • {}",
+        crate::ui::count(paths(&preview), "caminho", "caminhos"),
+        crate::ui::count(
+            preview["points"].as_u64().unwrap_or(0) as usize,
+            "ponto",
+            "pontos"
+        )
     ))
 }
 fn send_job(payload: &Job) -> Result<String> {
     let actual = driver(payload)?;
     Ok(format!(
-        "Equipamento pronto • {} caminhos processados",
-        actual["paths"]
+        "Equipamento pronto • {}",
+        crate::ui::count(paths(&actual), "caminho cortado", "caminhos cortados")
     ))
 }
 fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::borrow::Cow<'a, Doc> {
@@ -1481,7 +1506,7 @@ impl App {
         ))
     }
 
-    fn batch(&self) -> Batch {
+    pub(crate) fn batch(&self) -> Batch {
         Batch {
             name: self
                 .settings
@@ -1497,29 +1522,6 @@ impl App {
             },
             setup: self.fleet.setup.clone(),
         }
-    }
-    fn test_batch(&self) -> Batch {
-        let mut batch = self.batch();
-        batch.name = "Teste de corte".into();
-        batch.setup.stages.clear();
-        batch.setup.mirror_x = false;
-        batch.setup.action = Action::Cut;
-        batch.setup.layer = None;
-        batch.setup.color = None;
-        batch.doc.marks = false;
-        batch.doc.shapes = vec![Shape::new(
-            "Teste de corte",
-            vec![
-                vec![[10., 8.], [13., 13.], [7., 13.], [10., 8.]],
-                Bounds {
-                    min: [5., 5.],
-                    max: [15., 15.],
-                }
-                .rect(),
-            ],
-            TEAL,
-        )];
-        batch
     }
     pub fn send_options(&mut self, ui: &mut egui::Ui) {
         if ui
@@ -1537,19 +1539,6 @@ impl App {
                 ),
             );
         }
-        ui.collapsing("Teste de corte", |ui| {
-            note(ui, "Triângulo em quadrado de 10 mm, a 5 mm do topo e da esquerda. Usa os ajustes de corte atuais, sem marcas.");
-            ui.horizontal(|ui| {
-                let size = share(ui, 2, 30.);
-                if push(ui, "Simular teste", true, size).clicked() {
-                    self.run(|a| a.fleet.launch(ui.ctx(), a.test_batch(), true));
-                }
-                let live = self.fleet.setup.link != "Sim";
-                if push(ui, "Enviar teste", live, size).clicked() {
-                    self.run(|a| a.fleet.launch(ui.ctx(), a.test_batch(), false));
-                }
-            });
-        });
     }
     pub fn plotter_panel(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("Predefinições de corte", |ui| {
@@ -2660,7 +2649,7 @@ mod tests {
                 let Finish::Simulated(result) = run.task.join().unwrap()? else {
                     panic!("Resultado inesperado para simulação");
                 };
-                assert!(result.contains("Simulação concluída"), "{result}");
+                assert!(result.contains("Corte conferido"), "{result}");
             }
         }
         Ok(())

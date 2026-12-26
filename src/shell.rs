@@ -23,7 +23,7 @@ pub(crate) mod utilities;
 use crate::icons::Icon;
 use crate::sections::{GROUPS, SECTIONS};
 use crate::theme::{self, t};
-use crate::ui::{heading, note, primary, rgb};
+use crate::ui::{heading, note, rgb};
 use egui::{Align, Button, Color32, Frame, Layout, Margin, RichText, Stroke, Ui, vec2};
 pub struct Desktop {
     /// Chave da seção dentro do painel. Nunca o rótulo.
@@ -38,6 +38,8 @@ pub struct Desktop {
     pub reveal: u8,
     pub view_turns: u8,
     pub line_color: Color,
+    /// Novas formas cheias nascem sem contorno.
+    pub line_off: bool,
     pub line_pt: f32,
     pub line_dashed: bool,
     pub paper: Color,
@@ -72,6 +74,7 @@ impl Default for Desktop {
             reveal: 0,
             view_turns: 0,
             line_color: [200, 30, 60],
+            line_off: false,
             line_pt: 0.,
             line_dashed: false,
             paper: [255; 3],
@@ -107,7 +110,10 @@ pub(crate) fn submenu(ui: &mut Ui, name: &str, build: impl FnOnce(&mut Ui)) {
 /// Linha de menu com o atalho à direita. Fecha o menu ao ser escolhida.
 fn item(ui: &mut Ui, label: &str, keys: &str, enabled: bool) -> bool {
     let chosen = ui
-        .add_enabled(enabled, Button::new(label).shortcut_text(keys))
+        .add_enabled(
+            enabled,
+            Button::new(label).shortcut_text(crate::keys::shown(keys)),
+        )
         .clicked();
     if chosen {
         ui.close_menu();

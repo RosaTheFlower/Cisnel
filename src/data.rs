@@ -165,6 +165,7 @@ impl Table {
                     continue;
                 };
                 s.raster = Some(raster);
+                s.undyed = None;
             } else if let Some(old) = &s.text
                 && let Some(value) = self.fill(&old.content, index)?
             {

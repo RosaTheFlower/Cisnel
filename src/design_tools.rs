@@ -162,6 +162,7 @@ fn tool(app: &mut App, ui: &mut Ui, rect: Rect, group: &[(Tool, &'static str)]) 
                 let left = r.left_center() + vec2(38., 0.);
                 p.text(left, egui::Align2::LEFT_CENTER, name, font.clone(), ink);
                 let right = r.right_center() - vec2(8., 0.);
+                let keys = crate::keys::shown(keys);
                 p.text(right, egui::Align2::RIGHT_CENTER, keys, font, t(ui).apoio);
                 if res.clicked() {
                     app.select_tool(candidate);
@@ -273,9 +274,12 @@ fn button(
             ui.painter()
                 .line_segment([at + vec2(-1.5, y), at + vec2(1.5, 0.)], line);
         }
-        response.on_hover_text(format!("{label} • segundo clique mostra as variações"))
+        response.on_hover_text(format!(
+            "{} • segundo clique mostra as variações",
+            crate::keys::tip(label)
+        ))
     } else {
-        response.on_hover_text(label)
+        response.on_hover_text(crate::keys::tip(label))
     }
 }
 

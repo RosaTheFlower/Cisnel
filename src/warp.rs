@@ -355,14 +355,19 @@ pub(crate) fn warp_image(s: &Shape, map: &dyn Fn(Pt) -> Pt) -> Result<Shape> {
         }
     }
     let end = [b.min[0] + w as f64 / scale, b.min[1] + h as f64 / scale];
-    raster_shape(
-        s,
-        &out,
-        Bounds {
-            min: b.min,
-            max: end,
-        },
-    )
+    let frame = Bounds {
+        min: b.min,
+        max: end,
+    };
+    let mut made = raster_shape(s, &out, frame)?;
+    if let Some(plain) = &s.undyed {
+        // As cores guardadas deformam junto, para poderem voltar depois.
+        let mut twin = s.clone();
+        twin.raster = Some(plain.clone());
+        twin.undyed = None;
+        made.undyed = warp_image(&twin, map)?.raster;
+    }
+    Ok(made)
 }
 
 #[cfg(test)]

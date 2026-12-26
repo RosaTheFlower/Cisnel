@@ -56,12 +56,13 @@ pub(super) fn solid(shape: &mut Shape, color: Option<Color>) {
         return;
     }
     if shape.raster.is_some() && color.is_none() {
-        // Sem cor, uma imagem deixaria de existir.
+        // Sem cor, a imagem volta a mostrar as dela.
+        shape.undye();
         return;
     }
     // A stroke-only path stores its stroke in color. A filled one uses edge.
     if let Some(c) = color {
-        if !shape.fill {
+        if !shape.fill && shape.raster.is_none() {
             shape.appearance.edge = Some(shape.color);
         }
         shape.color = c;
@@ -160,6 +161,10 @@ pub(crate) fn samples(ui: &mut Ui, now: Color) -> Option<Color> {
         i => swatch(i),
     };
     grid(ui, SWATCHES, color, Some(Some(now))).and_then(color)
+}
+/// A mesma grade, com o quadrado riscado na frente.
+pub(crate) fn samples_or_none(ui: &mut Ui, now: Option<Color>) -> Option<Option<Color>> {
+    grid(ui, SWATCHES, swatch, Some(now)).map(swatch)
 }
 /// Paleta completa em grade. Devolve `Some(None)` ao escolher "sem cor".
 pub(super) fn palette_grid(ui: &mut Ui, current: Option<Color>) -> Option<Option<Color>> {
@@ -375,11 +380,16 @@ impl App {
             .map(|&i| &self.doc.shapes[i])
             .find(|s| fillable(s));
         let image = selected.is_some_and(|s| s.raster.is_some());
-        let filled = selected.map_or(!self.settings.outline_only, |s| s.fill);
-        let current = selected.filter(|s| s.fill).map_or(self.color, |s| {
-            let own = s.raster.as_ref().and_then(|r| r.outline_ready());
-            own.map_or(s.color, |o| o.color)
+        // Uma imagem só tem cor quando a pessoa pintou por cima dela.
+        let filled = selected.map_or(!self.settings.outline_only, |s| {
+            if image { s.undyed.is_some() } else { s.fill }
         });
+        let current = selected
+            .filter(|s| s.fill || image)
+            .map_or(self.color, |s| {
+                let own = s.raster.as_ref().and_then(|r| r.outline_ready());
+                own.map_or(s.color, |o| o.color)
+            });
         let initial = selected.map_or(100, |s| {
             if image {
                 s.appearance.opacity
@@ -431,6 +441,9 @@ impl App {
                 ui.add_enabled_ui(selected.is_some(), |ui| {
                     amount(ui, "Opacidade", &mut opacity, 0. ..=100., "%", 0);
                 });
+                if image && filled && bar(ui, "Voltar às cores da imagem", true).clicked() {
+                    chosen = Some(None);
+                }
                 title(ui, "Escolher outra cor");
                 let mut color = rgb(current);
                 if super::color_strip::spectrum(ui, &mut color) {
@@ -545,8 +558,23 @@ impl App {
         let mut start = if first.fill { first.color } else { self.color };
         let mut end = first.appearance.gradient.unwrap_or([255; 3]);
         let mut angle = first.appearance.gradient_angle;
-        let mut radial = first.appearance.radial_gradient.is_some();
-        let mut changed = false;
+        let kind = match &first.appearance {
+            a if a.gradient.is_none() => 0,
+            a => 1 + usize::from(a.radial_gradient.is_some()),
+        };
+        let mut wanted = kind;
+        let kinds = [(0, "Sem degradê"), (1, "Reto"), (2, "Redondo")];
+        choice(ui, &mut wanted, &kinds);
+        if kind > 0 && wanted == 0 {
+            self.change(|s| {
+                if s.raster.is_none() || !s.undye() {
+                    solid(s, Some(s.color));
+                }
+            });
+            return;
+        }
+        let radial = wanted == 2;
+        let mut changed = wanted != kind;
         ui.horizontal(|ui| {
             ui.label("Início");
             changed |= color_button(ui, &mut start).changed();
@@ -554,11 +582,10 @@ impl App {
             ui.label("Fim");
             changed |= color_button(ui, &mut end).changed();
         });
-        changed |= choice(ui, &mut radial, &[(false, "Linear"), (true, "Radial")]);
         if !radial {
             changed |= amount(ui, "Ângulo", &mut angle, 0. ..=360., "°", 0);
         }
-        if bar(ui, "Aplicar degradê", true).clicked() || changed {
+        if changed {
             self.change(|s| {
                 if !s.fill {
                     solid(s, Some(start));
@@ -599,10 +626,7 @@ impl App {
     ) {
         if self.sel.is_empty() {
             if let Some(fill) = chosen {
-                self.settings.outline_only = fill.is_none();
-                if let Some(c) = fill {
-                    self.color = c;
-                }
+                self.set_new_fill(fill);
             }
             return;
         }
@@ -689,6 +713,20 @@ mod tests {
         app.apply_fill_edit(Some(Some(TEAL)), None, true);
         assert_eq!(app.color, TEAL);
         assert!(!app.settings.outline_only);
+    }
+
+    #[test]
+    fn a_new_shape_always_keeps_contour_or_fill() {
+        let mut app = App::default();
+        app.set_new_fill(Some(TEAL));
+        app.set_new_edge(None);
+        assert_eq!((app.new_edge(), app.settings.outline_only), (None, false));
+        app.set_new_fill(None);
+        assert!(app.new_edge().is_some() && app.settings.outline_only);
+        app.set_new_edge(None);
+        assert_eq!((app.new_edge(), app.settings.outline_only), (None, false));
+        app.set_new_edge(Some(INK));
+        assert_eq!(app.new_edge(), Some(INK));
     }
 
     #[test]

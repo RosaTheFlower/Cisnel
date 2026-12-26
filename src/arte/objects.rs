@@ -616,6 +616,7 @@ impl Lower<'_> {
             .picture()
         };
         s.raster = Some(Arc::new(raster));
+        s.undyed = None;
         s.angle = 0.;
         s.curves.clear();
         s.paths = vec![
@@ -801,6 +802,7 @@ pub fn mixed(below: &[Shape], s: &Shape, size: Pt, dpi: u32) -> Option<Shape> {
     out.appearance.opacity = 100;
     out.appearance.shadow = None;
     out.raster = Some(Arc::new(Picture::from_pixels(top)));
+    out.undyed = None;
     Some(out)
 }
 /// Grava e lê com cuidado: um projeto adulterado não pode derrubar o programa.

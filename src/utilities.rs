@@ -361,6 +361,16 @@ impl App {
 
     fn precise_ui(&mut self, ui: &mut Ui) {
         let on = self.picked();
+        if !self.live_on("mover exato") {
+            self.util.shift = [0.; 2];
+        }
+        if !self.live_on("escala exata") {
+            self.util.scale = [100.; 2];
+        }
+        if !self.live_on("inclinação exata") {
+            self.util.shear = [0.; 2];
+        }
+        let was = (self.util.shift, self.util.scale, self.util.shear);
         ui.strong("Mover por");
         row(
             ui,
@@ -376,7 +386,7 @@ impl App {
             -10000. ..=10000.,
             " mm",
         );
-        self.go(ui, "Mover", on, |a| {
+        self.live("mover exato", on && self.util.shift != was.0, |a| {
             let d = a.util.shift;
             a.change(|s| s.translate(d));
             Ok(())
@@ -385,7 +395,7 @@ impl App {
         ui.strong("Escala");
         row(ui, "Largura", &mut self.util.scale[0], 1. ..=10000., "%");
         row(ui, "Altura", &mut self.util.scale[1], 1. ..=10000., "%");
-        self.go(ui, "Aplicar escala", on, |a| {
+        self.live("escala exata", on && self.util.scale != was.1, |a| {
             let b = a.bbox().context("Selecione uma peça")?;
             let (c, k) = (a.pivot(b), a.util.scale.map(|v| v / 100.));
             a.change(|s| s.transform(|p| std::array::from_fn(|i| c[i] + (p[i] - c[i]) * k[i])));
@@ -395,12 +405,15 @@ impl App {
         ui.strong("Inclinar");
         row(ui, "Horizontal", &mut self.util.shear[0], -80. ..=80., "°");
         row(ui, "Vertical", &mut self.util.shear[1], -80. ..=80., "°");
-        self.go(ui, "Aplicar inclinação", on, |a| {
+        self.live("inclinação exata", on && self.util.shear != was.2, |a| {
             let b = a.bbox().context("Selecione uma peça")?;
             let (c, d) = (a.pivot(b), a.util.shear);
             a.change(|s| shape_lab::shear(s, c, d));
             Ok(())
         });
+        let last = ["mover exato", "escala exata", "inclinação exata"];
+        let last = last.into_iter().find(|k| self.live_on(k));
+        self.live_foot(ui, last.unwrap_or("mover exato"));
         ui.separator();
         ui.strong("Centro de giro, escala e inclinação");
         for (y, up) in [(0., "em cima"), (0.5, "no meio"), (1., "embaixo")] {
@@ -425,6 +438,12 @@ impl App {
 
     fn warp_ui(&mut self, ui: &mut Ui) {
         let modes = ["Modelo", "Malha", "Perspectiva", "Cone"];
+        if !self.live_on("deformar") {
+            self.util.template.1 = 0.;
+            self.util.mesh.1 = even_mesh(self.util.mesh.0);
+            self.util.quad = State::default().quad;
+        }
+        let was = self.warp_state();
         choice(ui, &mut self.util.warp_mode, &numbered(modes));
         match self.util.warp_mode {
             0 => {
@@ -476,18 +495,29 @@ impl App {
             _ => warp::Warp::Cone(self.util.cone),
         };
         self.warp_preview(ui, &w);
-        let on = self.picked();
-        self.go(ui, "Aplicar distorção", on, |a| {
-            let items = warp::apply(&a.chosen(), &w)?;
-            a.replace(items);
-            a.util.mesh.1 = even_mesh(a.util.mesh.0);
-            a.util.quad = State::default().quad;
+        let moved = self.picked() && self.warp_state() != was;
+        let idle = matches!(w, warp::Warp::Template(_, 0.));
+        self.live("deformar", moved, |a| {
+            if !idle {
+                let items = warp::apply(&a.chosen(), &w)?;
+                a.replace(items);
+            }
             Ok(())
         });
+        self.live_foot(ui, "deformar");
         note(
             ui,
             "Textos viram contornos. Imagens são redesenhadas. Desfazer volta ao original.",
         );
+    }
+    /// Tudo que muda a deformação, para saber quando refazer.
+    fn warp_state(&self) -> String {
+        let u = &self.util;
+        let cone = (u.warp_mode == 3).then_some(u.cone);
+        format!(
+            "{} {:?} {:?} {:?} {cone:?}",
+            u.warp_mode, u.template, u.mesh, u.quad
+        )
     }
     fn warp_preview(&mut self, ui: &mut Ui, w: &warp::Warp) {
         let side = ui.available_width().min(280.);
@@ -495,7 +525,9 @@ impl App {
         let p = ui.painter_at(area);
         let c = t(ui);
         p.rect_filled(area, theme::RAIO, c.elevado);
-        let Some(b) = self.bbox() else {
+        // A miniatura mostra a peça de antes. A página mostra o resultado.
+        let source = self.live_source("deformar");
+        let Some(b) = bounds(&source) else {
             p.text(
                 area.center(),
                 egui::Align2::CENTER_CENTER,
@@ -525,8 +557,8 @@ impl App {
                     }
                 }
                 let mut budget = 6000usize;
-                for &i in &self.sel {
-                    for path in &self.doc.shapes[i].paths {
+                for s in &source {
+                    for path in s.art_paths().iter() {
                         let skip = (path.len() / 400).max(1);
                         budget = budget.saturating_sub(path.len() / skip);
                         if budget == 0 {
@@ -592,6 +624,8 @@ impl App {
             ui,
             "Selecione a figura, unida em uma só peça. O cartão dobra ao meio e a figura fica em pé.",
         );
+        let state = |u: &State| format!("{:?} {} {} {:?}", u.pop_up, u.score, u.card, u.card_size);
+        let was = state(&self.util);
         let o = &mut self.util.pop_up;
         row(ui, "Distância do fundo", &mut o.depth, 2. ..=200., " mm");
         entry(ui, "Tiras de apoio", &mut o.strips, 1.0..=20., "", 0);
@@ -632,7 +666,8 @@ impl App {
             );
         }
         let on = self.picked();
-        self.go(ui, "Criar cartão", on, |a| {
+        let moved = was != state(&self.util);
+        self.go_live(ui, "cartão", "Criar cartão", on, moved, |a| {
             let mut o = a.util.pop_up.clone();
             if a.util.score {
                 o.perforation = 0.;
@@ -664,6 +699,7 @@ impl App {
     fn puzzle_ui(&mut self, ui: &mut Ui) {
         note(ui, "Selecione uma imagem ou forma fechada.");
         let frame = self.bbox();
+        let was = self.util.puzzle;
         let p = &mut self.util.puzzle;
         entry(ui, "Colunas", &mut p.0, 1.0..=60., "", 0);
         entry(ui, "Linhas", &mut p.1, 1.0..=60., "", 0);
@@ -682,20 +718,29 @@ impl App {
             ));
         }
         let on = self.sel.len() == 1;
-        self.go(ui, "Criar quebra-cabeça", on, |a| {
-            let (cols, rows, size, seed) = a.util.puzzle;
-            let target = a.chosen().remove(0);
-            let items = shape_lab::puzzle(&target, cols, rows, size, seed)?;
-            a.checkpoint();
-            let steps = a.undo.len();
-            // A forma original deixa de cortar: a borda nova assume o corte.
-            a.doc.shapes[a.sel[0]].action = Action::Print;
-            a.insert_group(items, None);
-            a.undo.truncate(steps);
-            Ok(())
-        });
+        let moved = was != self.util.puzzle;
+        self.go_live(
+            ui,
+            "quebra-cabeça",
+            "Criar quebra-cabeça",
+            on,
+            moved,
+            |a| {
+                let (cols, rows, size, seed) = a.util.puzzle;
+                let target = a.chosen().remove(0);
+                let items = shape_lab::puzzle(&target, cols, rows, size, seed)?;
+                a.checkpoint();
+                let steps = a.undo.len();
+                // A forma original deixa de cortar: a borda nova assume o corte.
+                a.doc.shapes[a.sel[0]].action = Action::Print;
+                a.insert_group(items, None);
+                a.undo.truncate(steps);
+                Ok(())
+            },
+        );
     }
     fn flexi_ui(&mut self, ui: &mut Ui) {
+        let was = self.util.flexi;
         let f = &mut self.util.flexi;
         ui.horizontal_wrapped(|ui| {
             for (i, name) in shape_lab::FLEXI.iter().enumerate() {
@@ -738,7 +783,9 @@ impl App {
         });
         let editable = self.sel.len() == 1
             && shape_lab::FLEXI.contains(&self.doc.shapes[self.sel[0]].name.as_str());
-        self.go(ui, "Atualizar a forma selecionada", editable, |a| {
+        // Com uma forma destas selecionada, os controles mudam a própria forma.
+        let moved = editable && (was.0, was.2, was.3) != (kind, points, depth);
+        self.live("forma pronta", moved, |a| {
             let old = a.chosen().remove(0);
             let new = shape_lab::flexi(kind, old.bbox(), points, depth, old.color)?;
             let mut s = old;
@@ -754,6 +801,7 @@ impl App {
             ui,
             "Selecione o objeto e a linha. A linha é a peça de trás.",
         );
+        let was = self.util.path;
         entry(ui, "Cópias", &mut self.util.path.0, 1.0..=500., "", 0);
         ui.check(&mut self.util.path.1, "Girar junto com a linha");
         row(
@@ -764,7 +812,8 @@ impl App {
             " mm",
         );
         let on = self.sel.len() > 1;
-        self.go(ui, "Distribuir na linha", on, |a| {
+        let moved = was != self.util.path;
+        self.go_live(ui, "na linha", "Distribuir na linha", on, moved, |a| {
             a.sel.sort_unstable();
             let mut items = a.chosen();
             let guide = items.remove(0).drawn().into_owned();
@@ -800,6 +849,7 @@ impl App {
         });
     }
     fn shadow_ui(&mut self, ui: &mut Ui) {
+        let was = format!("{:?}", self.util.shadow);
         let s = &mut self.util.shadow;
         choice(ui, &mut s.5, &numbered(["Simples", "Longa", "Desfocada"]));
         row(ui, "Horizontal", &mut s.0[0], -500. ..=500., " mm");
@@ -815,7 +865,8 @@ impl App {
             crate::shell::color_picker::button(ui, &mut s.4);
         });
         let on = self.picked();
-        self.go(ui, "Criar sombra", on, |a| {
+        let moved = was != format!("{:?}", self.util.shadow);
+        self.go_live(ui, "sombra solta", "Criar sombra", on, moved, |a| {
             let (offset, spread, blur, opacity, color, mode) = a.util.shadow;
             a.sel.sort_unstable();
             let items = a
@@ -1030,6 +1081,7 @@ impl App {
         }
     }
     fn emboss_ui(&mut self, ui: &mut Ui) {
+        let was = self.util.emboss;
         let e = &mut self.util.emboss;
         choice(
             ui,
@@ -1046,7 +1098,8 @@ impl App {
             "O alto relevo é gravado pelo verso. As linhas saem espelhadas na página.",
         );
         let on = self.picked();
-        self.go(ui, "Criar relevo", on, |a| {
+        let moved = was != self.util.emboss;
+        self.go_live(ui, "relevo", "Criar relevo", on, moved, |a| {
             let (raised, fill, step, angle) = a.util.emboss;
             let mut items = Vec::new();
             for s in a.chosen() {
@@ -1667,12 +1720,6 @@ mod tests {
                 ),
                 ("Sombra", "Criar sombra", vec![rect(20., 20., 30., 30.)], 1),
                 ("Relevo", "Criar relevo", vec![rect(20., 20., 30., 30.)], 1),
-                (
-                    "Deformar",
-                    "Aplicar distorção",
-                    vec![rect(20., 20., 60., 30.)],
-                    1,
-                ),
             ] {
                 let mut b = Bench::new(size);
                 b.app.doc.shapes = art;
@@ -1690,6 +1737,60 @@ mod tests {
                 b.app.history(false);
                 assert!(b.app.doc == after, "{section}");
             }
+        }
+        Ok(())
+    }
+
+    /// Mexer no controle muda a peça na hora, e Cancelar volta em um clique.
+    #[test]
+    fn controls_change_the_piece_without_a_confirm_button() -> Result<()> {
+        for (panel, section, control) in [
+            (Panel::Utility, Some("Deformar"), "Curva Aumentar"),
+            (Panel::Warp, None, "Curvar Aumentar"),
+            (
+                Panel::Design,
+                Some(sections::PARALELA),
+                "Distância Aumentar",
+            ),
+            (Panel::Effects, None, ""),
+        ] {
+            let mut b = Bench::new(vec2(1366., 900.));
+            b.app.doc.shapes = vec![photo()?];
+            b.app.sel = vec![0];
+            b.app.panel_to(panel);
+            b.app.desktop.section = section;
+            let before = b.app.doc.clone();
+            let press = |b: &mut Bench, name: &str| {
+                for _ in 0..3 {
+                    b.frame(vec![]);
+                }
+                let pos = crate::ui::marcado(&b.ctx, name).expect(name).center();
+                for pressed in [true, false] {
+                    b.frame(vec![Event::PointerMoved(pos)]);
+                    b.frame(vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::default(),
+                    }]);
+                }
+                b.frame(vec![]);
+            };
+            if section == Some(sections::PARALELA) {
+                b.click("Por fora");
+            }
+            if control.is_empty() {
+                // O primeiro controle do efeito aberto.
+                let kind = crate::image_effects::EFFECTS[0].1[0].0;
+                (0..20).for_each(|_| press(&mut b, &format!("{kind} Aumentar")));
+            } else {
+                press(&mut b, control);
+                press(&mut b, control);
+            }
+            assert!(b.app.doc != before, "{control}");
+            assert_eq!(b.app.undo.len(), 1, "{control}");
+            b.click("Cancelar");
+            assert!(b.app.doc == before && b.app.undo.is_empty(), "{control}");
         }
         Ok(())
     }

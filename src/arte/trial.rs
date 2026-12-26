@@ -9,7 +9,7 @@ use super::{Art, Layer, compose};
 use crate::App;
 use crate::shell::edit_sections::{amount, push, share};
 use crate::theme::{self, t};
-use crate::ui::{Check, note, primary};
+use crate::ui::{Check, note};
 use anyhow::{Context, ensure};
 use eframe::egui::{self, Color32, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use std::{sync::Arc, thread::JoinHandle};
@@ -375,6 +375,8 @@ impl App {
             self.put_trial(done, t.id, t.on_mask);
         }
         let mut end = None;
+        // Fechar no X mantém o resultado. Cancelar volta atrás.
+        let mut stay = true;
         let screen = ctx.screen_rect();
         egui::Window::new(t.what.name())
             .id(egui::Id::new("filtro em prova"))
@@ -382,6 +384,7 @@ impl App {
             .resizable(false)
             .default_pos(pos2(screen.right() - 620., 150.))
             .default_width(280.)
+            .open(&mut stay)
             .show(ctx, |ui| {
                 crate::shell::chrome(ui);
                 ui.set_width(280.);
@@ -405,9 +408,6 @@ impl App {
                         ui.add(egui::Spinner::new().size(14.));
                     }
                 });
-                if primary(ui, "Aplicar") {
-                    end = Some(0);
-                }
                 ui.horizontal(|ui| {
                     let live = matches!(t.what, What::Effect(_)) && !t.on_mask;
                     let size = share(ui, if live { 2 } else { 1 }, 30.);
@@ -423,6 +423,9 @@ impl App {
                     }
                 });
             });
+        if !stay {
+            end = end.or(Some(0));
+        }
         if t.dirty && t.job.is_none() {
             t.dirty = false;
             if t.show {
@@ -452,7 +455,10 @@ impl App {
             ui.set_min_width(220.);
             if let Some(w) = self.arte.last_filter {
                 let again = egui::Button::new(format!("Repetir {}", w.name()));
-                if ui.add(again.shortcut_text("Ctrl+F")).clicked() {
+                if ui
+                    .add(again.shortcut_text(crate::keys::shown("Ctrl+F")))
+                    .clicked()
+                {
                     chosen = Some(w);
                 }
                 ui.separator();

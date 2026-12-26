@@ -42,9 +42,22 @@ const fn on(
         name,
         short,
         group,
-        on_rail: !short.is_empty(),
+        on_rail: true,
         icon,
     }
+}
+/// Seção que só entra no índice quando há lugar. Sem ele, fica no botão Mais.
+const fn extra(
+    id: &'static str,
+    panel: Panel,
+    key: Option<&'static str>,
+    names: [&'static str; 2],
+    group: &'static str,
+    icon: Icon,
+) -> Section {
+    let mut s = on(id, panel, key, names[0], names[1], group, icon);
+    s.on_rail = false;
+    s
 }
 const PAGINA: &str = "Página";
 const APARENCIA: &str = "Aparência";
@@ -65,7 +78,7 @@ pub(crate) static SECTIONS: [Section; 25] = [
     on("contorno", Paint, Some(CONTORNO), "Contorno", "Contorno", APARENCIA, Icon::Outline),
     on("texto", Text, None, "Texto", "Texto", APARENCIA, Icon::Lettering),
     on("ajustes", Effects, None, "Ajustes e sombra", "Ajustes", APARENCIA, Icon::Adjust),
-    on("por_cor", Paint, Some(POR_COR), "Selecionar pela cor", "", APARENCIA, Icon::ByColor),
+    extra("por_cor", Paint, Some(POR_COR), ["Selecionar pela cor", "Por cor"], APARENCIA, Icon::ByColor),
     on("posicao", Design, None, "Posição e tamanho", "Posição", FORMA, Icon::Position),
     on("combinar", Design, Some(COMBINAR), "Combinar formas", "Combinar", FORMA, Icon::Combine),
     on("paralela", Design, Some(PARALELA), "Borda paralela", "Borda", FORMA, Icon::Parallel),
@@ -77,12 +90,12 @@ pub(crate) static SECTIONS: [Section; 25] = [
     on("camadas", Layers, None, "Camadas", "Camadas", PRODUCAO, Icon::Layers),
     on("encaixe", Pro, None, "Encaixe e strass", "Encaixe", PRODUCAO, Icon::Nest),
     on("cartao", Utility, Some(CARTAO), CARTAO, "Cartão", PRODUCAO, Icon::Card),
-    on("mais", Utility, None, "Mais ferramentas", "Mais", PRODUCAO, Icon::Toolbox),
-    on("montagem", Media, None, "Montagem da folha", "", PRODUCAO, Icon::Mounting),
-    on("dividir", Tiles, None, "Dividir em folhas", "", PRODUCAO, Icon::Split),
-    on("dados", Data, None, "Dados variáveis", "", PRODUCAO, Icon::Table),
-    on("strass", Rhinestones, None, "Padrões de strass", "", PRODUCAO, Icon::Gems),
-    on("curvar", Warp, None, "Curvar e simplificar", "", PRODUCAO, Icon::Bend),
+    on("mais", Utility, None, "Mais ferramentas", "Outras", PRODUCAO, Icon::Toolbox),
+    extra("montagem", Media, None, ["Montagem da folha", "Montagem"], PRODUCAO, Icon::Mounting),
+    extra("dividir", Tiles, None, ["Dividir em folhas", "Dividir"], PRODUCAO, Icon::Split),
+    extra("dados", Data, None, ["Dados variáveis", "Dados"], PRODUCAO, Icon::Table),
+    extra("strass", Rhinestones, None, ["Padrões de strass", "Strass"], PRODUCAO, Icon::Gems),
+    extra("curvar", Warp, None, ["Curvar e simplificar", "Curvar"], PRODUCAO, Icon::Bend),
 ];
 
 /// Seção do painel e da chave. Uma utilidade sem seção própria pertence a "Mais ferramentas".
