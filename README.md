@@ -1,159 +1,228 @@
-# Cisnel
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/topo-claro.png">
+  <img src="docs/imagens/topo-escuro.png" alt="Cisnel. Editor vetorial e de corte para Windows, em português, livre e sem internet." width="100%">
+</picture>
 
-Editor vetorial e de corte para Windows, em português, escrito em Rust. Desenha, prepara impressão com marcas e envia o corte para plotters compatíveis.
+<p align="center">
+  <a href="https://github.com/RosaTheFlower/Cisnel/releases"><b>Baixar</b></a> &nbsp;•&nbsp;
+  <a href="docs/MANUAL.md"><b>Manual</b></a> &nbsp;•&nbsp;
+  <a href="#atalhos"><b>Atalhos</b></a> &nbsp;•&nbsp;
+  <a href="docs/COMPILAR.md"><b>Compilar</b></a> &nbsp;•&nbsp;
+  <a href="TERMOS.md"><b>Termos</b></a>
+</p>
+
+O Cisnel desenha, prepara a impressão com marcas de registro e envia o corte para plotters de mesa. Serve para adesivos, etiquetas, convites, caixas, topos de bolo, cartões, strass e o que mais couber na folha.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/inicio-claro.png">
+  <img src="docs/imagens/inicio-escuro.png" alt="Tela de Início do Cisnel, com projetos abertos, folhas prontas e arquivos recentes" width="100%">
+</picture>
+
+## Por que ele existe
+
+Fazer um adesivo costuma pedir vários programas: um para tirar o fundo da foto, outro para desenhar, outro para converter o arquivo e mais um para cortar. O Cisnel nasceu para juntar esse caminho em um lugar só, em português, sem conta, sem assinatura e sem mandar o trabalho de ninguém para a internet.
+
+Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os seus arquivos continuam abrindo.
+
+## O que ele tem de diferente
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-imagem.svg" width="40" alt=""><br>
+      <b>Imagem é peça</b><br>
+      Em um PNG, a parte transparente não conta. Seleção, borda, faca e corte seguem o desenho, sem o quadrado em volta.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-encaixe.svg" width="40" alt=""><br>
+      <b>Encaixe pelo formato</b><br>
+      Arruma as peças pelo contorno real, gira e testa várias arrumações para gastar menos folha.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-verificador.svg" width="40" alt=""><br>
+      <b>Verificador de corte</b><br>
+      Acha contorno aberto, linha repetida, parte fina demais e corte fora da folha antes de gastar material.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-fundo.svg" width="40" alt=""><br>
+      <b>Remover fundo</b><br>
+      Uma rede neural recorta a figura no seu computador. Também recorta arte de cor lisa.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-avancado.svg" width="40" alt=""><br>
+      <b>Pintura em camadas</b><br>
+      A aba Avançado pinta, retoca e aplica efeitos. Cada camada volta ao desenho como uma peça solta.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-pranchetas.svg" width="40" alt=""><br>
+      <b>Várias pranchetas</b><br>
+      Muitas páginas no mesmo projeto, com um mapa para organizar e exportar todas.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-conversor.svg" width="40" alt=""><br>
+      <b>Conversor de arquivos</b><br>
+      Troca o formato de um ou de muitos arquivos, sem gravar por cima.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-formatos.svg" width="40" alt=""><br>
+      <b>Abre muita coisa</b><br>
+      SVG, DXF, PDF, PSD, ORA, STUDIO3, PLT, bordado e imagens.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-privado.svg" width="40" alt=""><br>
+      <b>Tudo fica com você</b><br>
+      Sem conta, sem anúncio, sem rastreador e sem acesso à internet.
+    </td>
+  </tr>
+</table>
+
+## Veja funcionando
+
+**A borda segue o desenho do PNG, não o quadrado dele.**
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/borda-claro.png">
+  <img src="docs/imagens/borda-escuro.png" alt="Borda paralela em volta de um cisne em PNG, seguindo o contorno do desenho" width="100%">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Encaixe de Peças</b><br>
+      Neste exemplo, 12 peças que ocupavam 297 mm de altura passam a usar 75 mm.<br><br>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/imagens/encaixe-claro.png">
+        <img src="docs/imagens/encaixe-escuro.png" alt="Janela Encaixe de Peças com doze peças arrumadas no alto da folha" width="100%">
+      </picture>
+    </td>
+    <td width="50%" valign="top">
+      <b>Verificador de Corte</b><br>
+      Clique em um aviso para ir até ele. O que tem conserto seguro ganha o botão Corrigir.<br><br>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/imagens/verif-claro.png">
+        <img src="docs/imagens/verif-escuro.png" alt="Janela Verificador de Corte com seis avisos" width="100%">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+**A aba Avançado pinta em camadas, e as camadas são peças do desenho.**
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/av-claro.png">
+  <img src="docs/imagens/av-escuro.png" alt="Aba Avançado com pincel, camadas e um cisne" width="100%">
+</picture>
+
+## Do arquivo ao corte
+
+1. **Abra ou desenhe.** Arraste o arquivo para a janela, cole com <kbd>Ctrl</kbd> + <kbd>V</kbd> ou escolha uma folha pronta no Início.
+2. **Prepare.** Remova o fundo, crie a borda e encaixe as peças.
+3. **Imprima**, se for o caso, com as marcas de registro ligadas e sempre em 100%.
+4. **Confira.** Rode o Verificador de Corte e a simulação.
+5. **Corte um teste** em uma sobra do mesmo material e só depois produza.
+
+## Antes de usar para valer
+
+> [!IMPORTANT]
+> **O corte físico ainda não foi validado.** A simulação cobre as CAMEO 1 a 5, com as variantes Plus, Pro e Alpha, e as Portrait 1 a 4. Faça sempre um corte de teste. O que falta conferir está em [ROADMAP.md](ROADMAP.md).
+
+- Precisa de Windows 10 ou 11, de 64 bits. É um arquivo só, sem instalação.
+- O EXE não tem assinatura digital paga, e o Windows pode avisar que não conhece o programa. Baixe só da página de [Releases](https://github.com/RosaTheFlower/Cisnel/releases).
+- PDF, AI, EPS e CDR como contorno pedem o Inkscape ou o Ghostscript instalados. Para usar um PDF como imagem, o Conversor basta.
+- Projetos são salvos em `.cisnel`. Gravar em STUDIO3 é experimental.
+
+## Atalhos
+
+<table>
+<tr><td valign="top">
+
+**Projeto**
+
+| Tecla | O que faz |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>N</kbd> | Novo |
+| <kbd>Ctrl</kbd> + <kbd>O</kbd> | Abrir |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> | Inserir na página |
+| <kbd>Ctrl</kbd> + <kbd>S</kbd> | Salvar |
+| <kbd>Ctrl</kbd> + <kbd>P</kbd> | Imprimir |
+| <kbd>Ctrl</kbd> + <kbd>I</kbd> | Enviar para a máquina |
+| <kbd>Ctrl</kbd> + <kbd>W</kbd> | Fechar aba |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd> | Buscar função |
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> | Preferências |
+
+</td><td valign="top">
+
+**Editar**
+
+| Tecla | O que faz |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Desfazer |
+| <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Refazer |
+| <kbd>Ctrl</kbd> + <kbd>D</kbd> | Duplicar |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Colar no mesmo lugar |
+| <kbd>Ctrl</kbd> + <kbd>G</kbd> | Agrupar |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>G</kbd> | Separar grupo |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | Unir formas |
+| <kbd>Ctrl</kbd> + <kbd>E</kbd> | Juntar forma vazada |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Encher a folha |
+
+</td><td valign="top">
+
+**Ferramentas**
+
+| Tecla | O que faz |
+|---|---|
+| <kbd>V</kbd> | Seleção |
+| <kbd>A</kbd> | Editar pontos |
+| <kbd>R</kbd> | Retângulo |
+| <kbd>E</kbd> | Elipse |
+| <kbd>P</kbd> | Polilinha |
+| <kbd>C</kbd> | Curva |
+| <kbd>F</kbd> | Lápis |
+| <kbd>T</kbd> | Texto |
+| <kbd>K</kbd> | Faca |
+| <kbd>Shift</kbd> + <kbd>E</kbd> | Borracha |
+
+</td></tr>
+</table>
+
+Segure <kbd>Espaço</kbd> e arraste para mover a vista. As setas movem 1 mm e, com <kbd>Shift</kbd>, 10 mm. <kbd>Ctrl</kbd> com uma seta copia para aquele lado. A lista completa está em **Ajuda → Atalhos de teclado…**.
+
+## Formatos
+
+| Abre | Grava |
+|---|---|
+| `.cisnel`, SVG, SVGZ, DXF, PLT e HPGL | `.cisnel`, SVG, DXF e PLT |
+| PNG, JPEG, WebP, TIFF, BMP e GIF | PNG, JPEG, WebP, TIFF e BMP |
+| PDF, AI, EPS e CDR | PDF e EPS |
+| PSD e ORA, com camadas | PSD e ORA, pelo Avançado |
+| STUDIO3 | STUDIO3, experimental |
+| Bordado em PES, DST, EXP, JEF e XXX | |
+
+Os limites de cada um estão no [Manual](docs/MANUAL.md#formatos-e-limites).
+
+## Para quem programa
+
+O Cisnel é escrito em Rust, com [egui](https://github.com/emilk/egui) na interface. Com o Rust 1.97 e as [ferramentas do Windows no `PATH`](docs/COMPILAR.md):
+
+```powershell
+git clone https://github.com/RosaTheFlower/Cisnel.git
+cd Cisnel
+cargo run --release --locked
+```
+
+Achou um problema? Abra uma [issue](https://github.com/RosaTheFlower/Cisnel/issues) com a versão, o que você fez e o que apareceu. Se puder, anexe um arquivo que repita o caso. Para mandar código, rode antes `cargo fmt`, `cargo clippy` e `cargo test`.
+
+## Licença, termos e créditos
+
+Copyright © 2026 Rosa ([RosaTheFlower](https://github.com/RosaTheFlower)). Software livre sob a [GPL-3.0](LICENSE) ou posterior, sem garantia. O módulo que fala com a máquina, `src/plotter.py` e `src/usbprint.py`, segue a [GPL-2.0](licencas/GPL-2.0.txt) ou posterior, porque estende o [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette).
+
+- [TERMOS.md](TERMOS.md): termos de uso e privacidade.
+- [CREDITOS.md](CREDITOS.md): quem fez o que o Cisnel usa.
+- [licencas](licencas/): textos completos e endereços do código-fonte.
 
 **Programa independente.** O Cisnel não tem vínculo com os fabricantes das máquinas. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.
-
-## Compatibilidade
-
-**Máquinas:** CAMEO 1 a 5, variantes Plus, Pro e Alpha, e Portrait 1 a 4, pelo driver livre [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette). A simulação cobre os modelos do driver. **Corte físico ainda não validado:** faça um teste antes.
-
-**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, PSD, ORA, bordado e imagens. A gravação de STUDIO3 é experimental.
-
-## Usar
-
-O programa abre na tela inicial. Escolha um formato pronto, um projeto recente ou **Abrir arquivo…**. Também dá para arrastar um arquivo para a janela ou colar com Ctrl+V uma imagem, um arquivo de arte ou um SVG copiado em outro programa.
-
-- Projetos são salvos em `.cisnel`. Os antigos, `.rustcut` e `.srust`, abrem e salvam igual. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
-- Cada projeto abre em uma aba, com histórico e zoom próprios. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
-- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. As seções que não estão no índice ficam no menu **Painéis**.
-- **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
-- O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
-- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** guarda unidade, folha padrão, encaixe, roda do mouse, larguras das barras, animações e o vidro fosco das janelas e menus, que pode ser desligado. Sem escolha sua, as animações seguem o ajuste do Windows.
-- O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
-- Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
-
-## Desenhar
-
-- **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro.
-- **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
-- **Combinar formas** une, subtrai, interseciona, divide e cria formas vazadas. **Borda paralela** cria contornos por fora ou por dentro, com prévia.
-- **Nós e caminhos** edita pontos e curvas. A **Faca** corta em reta, livre, retângulo e elipse. A **Borracha** pode ser redonda ou quadrada.
-- **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
-- **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade.
-- **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
-- **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
-- **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
-- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, formas prontas, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
-- **Camadas** organiza, oculta, trava e renomeia peças e grupos. Arraste uma linha para mudar a ordem. **Sempre à vista** deixa o painel ao lado do desenho.
-- **Pranchetas:** um projeto pode ter várias páginas na mesma tela. Clique em uma para trabalhar nela, arraste o nome para mudá-la de lugar e solte uma peça em outra prancheta para passá-la adiante. Ao enviar ou imprimir com mais de uma, o programa pergunta qual.
-
-## Avançado
-
-A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Quem não usa pode desligá-la em **Extensões → Desligar o Avançado** ou nas Preferências.
-
-**As camadas são as peças do Desenhar.** Ao voltar para lá, cada camada pintada é uma peça solta: mova, gire, redimensione e ordene como qualquer outra. Ela sai na impressão, não é cortada e, de volta ao Avançado, continua com máscara e efeitos. Formas e textos do Desenhar também aparecem como camadas e seguem editáveis. Para pintar em cima de uma, use **Camada → Transformar em pintura**.
-
-- **Pintar:** pincel com pontas prontas, variações, simetria e firmeza da mão. Há também borracha, borracha mágica e de cor, balde, degradê em cinco formas, formas, carimbo e pincel do histórico.
-- **Retocar:** corretor automático e com origem, tirar olho vermelho, preencher pelo contexto, borrar, desfocar, dar nitidez, clarear, escurecer, esponja de cor e empurrar a pintura.
-- **Selecionar:** retângulo, oval, laço livre, de pontos e magnético, varinha, pincel de seleção, por cor e **Figura principal**, que usa a mesma rede do Remover fundo. Uma seleção pode virar linha de corte.
-- **Camadas:** grupos, máscaras, 27 misturas, opacidade, trava e camada presa à de baixo. Arraste para mudar a ordem. O painel fica preso ao lado ou em janela solta.
-- **Ajustes** mudam a cor do que está embaixo sem mexer na pintura: níveis, curvas, matiz, exposição, temperatura e outros. Com uma seleção, valem só dentro dela.
-- **Efeitos e filtros:** sombras, brilhos, relevo, desfoques, distorções e estilos artísticos, com prévia. São 45 efeitos, que podem ficar presos à camada, e 16 filtros aplicados direto.
-- **Transformar** (Ctrl+T) muda tamanho, giro e posição, inclina, distorce, põe em perspectiva e deforma por uma malha.
-- **Texto** é escrito na página e continua editável nas duas abas.
-- **Recortar** muda o tamanho da prancheta. **Ver** abre o histórico e o histograma.
-- Abre e grava **PSD** e **ORA** com as camadas. A resolução de fábrica é 150 dpi e muda no menu com o nome da prancheta.
-
-## Imprimir e cortar
-
-1. Em **Folha e base**, escolha a máquina, a base e o tamanho.
-2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo.
-3. Imprima pelo Cisnel ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o preenchimento impresso, nunca o corte.
-4. Em **Enviar → Conexão**, escolha USB ou Bluetooth e conecte. Sem máquina, use a simulação.
-5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas.
-6. Clique em **Simular**. Depois, faça um corte de teste antes de produzir.
-
-- **Todos os ajustes** traz etapas por camada ou cor, pausa para trocar ferramenta, passadas, ordem dos cortes, espelhamento e predefinições em `.srcut`.
-- As lâminas rotativa e kraft desenham laços e ganchos fora da peça. Eles também cortam, então deixe espaço entre as peças. Ainda não foram testadas em máquina.
-- A **fila** guarda cópias dos projetos com a configuração de cada máquina. Toda folha passa pela simulação antes do envio. Filas são salvas em `.srqueue`.
-- **Montagem da folha** repete a arte em grade, encaixa peças e cria linhas de depilação. **Dividir em folhas** corta trabalhos grandes em partes, com sobreposição e mapa de montagem.
-- **Dados variáveis** lê CSV ou TSV e gera etiquetas, abas, fila ou arquivos, com até 500 registros por lote. Escreva `{nome}` no texto para usar a coluna `nome`.
-- **Encaixe e strass** aproveita a folha e distribui pedras. Padrões são salvos em `.srgems`.
-- **Foto da folha** corrige a perspectiva de uma foto e pode calibrar a câmera, ou usar um scanner WIA. Confira a escala antes de cortar.
-
-## Extensões
-
-**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. O resultado troca a imagem, entra como cópia ou vira PNG transparente, e também pode criar o contorno de corte. Tudo roda no computador, sem internet.
-
-**Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez.
-
-**Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem sem programa de fora. Para tirar contornos de um PDF, ou converter EPS e CDR, valem o Inkscape e o Ghostscript.
-
-## Biblioteca
-
-Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por nome, pasta e palavra-chave, filtros salvos, favoritos, coleções e ações em lote. Renomear, mover e duplicar mantêm junto o arquivo auxiliar do STUDIO3. A biblioteca é local.
-
-## Formatos e limites
-
-| Formato | Abrir | Gravar | Limites |
-|---|---|---|---|
-| `.cisnel` | Sim | Sim | É o formato do projeto. Projetos antigos em `.rustcut` e `.srust` abrem igual |
-| SVG, SVGZ | Sim | SVG | Efeitos e máscaras complexos podem mudar |
-| DXF | Sim | Sim | Linhas, arcos, polilinhas, elipses, splines e blocos no plano. Sem unidade no arquivo, vale mm |
-| PDF, AI, EPS, CDR | Pelo Inkscape. EPS e AI em PostScript também usam o Ghostscript | PDF e EPS | Transparência pode virar imagem no EPS |
-| STUDIO3 | Sim | Experimental | Ver abaixo |
-| PES, DST, EXP, JEF, XXX | Sim | Não | Cada fio vira uma camada |
-| PNG, JPEG, BMP, WebP, TIFF | Sim | Sim | Recorte de até 64 megapixels |
-| GIF | Sim | Não | |
-| PSD, ORA | Sim | Pelo Avançado | RGB ou cinza, 8 ou 16 bits, gravado em 8. Camadas, grupos, máscaras, formas, efeitos e ajustes comuns do PSD entram editáveis. O que não tem par aqui aparece em um aviso. Ao gravar, efeitos e máscaras vão aplicados na pintura |
-| PLT, HPGL | Parcial | PLT | 40 unidades por milímetro |
-
-**STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Os efeitos de furos, ziguezague, linhas concêntricas e preenchimento são refeitos pelos parâmetros guardados. Os demais são avisados pelo nome. A gravação leva curvas, cores lisas, tracejado, quinas, grupos, camadas e imagens. Textos viram contornos, e degradê e sombra só ficam no arquivo ao lado. Ao gravar, o Cisnel cria ao lado um arquivo `.studio3.cisnel.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
-
-**Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale os dois se precisar de PDF, AI, EPS ou CDR. O Cisnel os procura em `C:\Program Files`.
-
-O que ainda falta validar está em [ROADMAP.md](ROADMAP.md).
-
-## Compilar
-
-Precisa de Windows 10 ou mais novo, de 64 bits, e do [Rust](https://rustup.rs/) estável, 1.97 ou mais novo. Os scripts foram feitos para a versão GNU do Rust e baixam o que ela precisa. Para câmera, bordado e envio, instale também o [Python 3.13](https://www.python.org/) de 64 bits, com o inicializador `py`.
-
-```powershell
-rustup default stable-x86_64-pc-windows-gnu
-./build.ps1
-./target/release/cisnel.exe
-```
-
-Os componentes são opcionais e ficam em `target`. Cada pacote baixado como arquivo é conferido por SHA-256.
-
-| Opção | Traz |
-|---|---|
-| `-WithDriver` | Driver inkscape-silhouette, PyUSB, libusb e Bluetooth |
-| `-WithVision` | OpenCV e NumPy |
-| `-WithEmbroidery` | pyembroidery |
-| `-WithConverter` | Inkscape |
-| `-Test` | Roda a suíte de testes |
-
-Para gerar um único EXE que funciona em outro computador, sem instalar nada:
-
-```powershell
-./build.ps1 -WithDriver -WithVision -WithEmbroidery -WithConverter
-./package-portable.ps1             # target/Cisnel.exe, completo
-./package-portable.ps1 -Publico    # target/publico/Cisnel.exe, sem Inkscape e Ghostscript
-./test-portable.ps1                # confere o EXE completo sem internet
-./entregar.ps1 9                    # aproveita o pacote, gera o EXE e copia para C:\Shared\v9
-```
-
-`-ReusePayload` aproveita o `target/portable.zip` existente. Defina `$env:CISNEL_FONTE` com o endereço do código-fonte antes de gerar um EXE para distribuir.
-
-Testes:
-
-```powershell
-cargo fmt --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --release
-py -3.13 -B src/test_usbprint.py
-```
-
-Testes que dependem de um componente ausente são pulados. Para conferir a leitura com os seus arquivos STUDIO3, indique a pasta em `$env:CISNEL_STUDIO3_SAMPLES` e rode a suíte. Nenhum teste envia trabalho para uma máquina.
-
-`cargo build --locked --release --no-default-features` compila sem a rede neural do Remover fundo. O recorte pelas cores continua.
-
-## Licença e créditos
-
-Copyright © 2026 Rosa (RosaTheFlower).
-
-O Cisnel é software livre, sob a [GPL-3.0](LICENSE) ou posterior, sem garantia. O módulo de comunicação com a máquina, `src/plotter.py` e `src/usbprint.py`, segue a [GPL-2.0](licencas/GPL-2.0.txt) ou posterior, porque estende o inkscape-silhouette.
-
-[CREDITOS.md](CREDITOS.md) lista o trabalho de outras pessoas usado aqui. Os textos das licenças ficam em [licencas](licencas/), com os endereços do código-fonte em [FONTES.md](licencas/FONTES.md). O programa mostra tudo em **Ajuda → Sobre o Cisnel**.

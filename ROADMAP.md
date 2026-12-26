@@ -10,7 +10,11 @@
 | Várias máquinas ao mesmo tempo | Só simulado | Enviar uma fila para duas máquinas com folhas de teste |
 | Câmera e scanner reais | Testados com imagens sintéticas | Calibrar com fotos do padrão impresso e medir uma folha conhecida |
 | Escala impressa | Documento conferido, papel não | Imprimir a página de calibração e medir os quadrados de 25 mm |
-| Computador limpo | Não testado nesta versão | Rodar `test-portable.ps1` e abrir o EXE em um Windows sem Python nem Inkscape |
+| Computador limpo | Não testado nesta versão | Abrir o EXE em um Windows sem Python nem Inkscape |
+| Novidades da 0.10.0 no Windows | Início, imagens pelo desenho, Encaixe e Verificador foram testados só no Linux, com mouse simulado | Usar cada um no Windows e conferir a tela em 125% e 150% |
+| Encaixe em corte real | A distância entre as peças é conferida por conta. Nada foi cortado | Encaixar, cortar em papel e medir o espaço entre as peças |
+| Verificador com arquivos reais | Testado com desenhos feitos para isso | Rodar nos projetos do dia a dia e anotar aviso que sobra ou que falta |
+| Contorno de fotos com transparência suave | A borda fica onde a transparência passa da metade. Sombras claras ficam de fora | Aplicar borda em PNGs com sombra e brilho |
 | Conversores instalados | Escolha da versão testada, conversão não | Abrir PDF e EPS no EXE público com Inkscape e Ghostscript instalados |
 | STUDIO3 gravado aqui | 226 amostras regravadas e lidas de volta sem mudança, também por um leitor de outro projeto nas de curvas. No programa de origem, só três páginas simples abriram, na versão anterior | Abrir lá um arquivo com tracejado, grupos, camadas e imagem |
 | Efeitos de STUDIO3 | Quatro refeitos e comparados com a prévia. Na amostra de furos, o espaço da prévia é 6,4 mm e o do arquivo é 6,8 mm. Vale o do arquivo | Conferir um furo impresso. Conseguir arquivos com outros efeitos |

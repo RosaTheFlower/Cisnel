@@ -1,0 +1,53 @@
+# Compilar o Cisnel
+
+Precisa de Windows 10 ou mais novo, de 64 bits, e do [Rust](https://rustup.rs/) estável, 1.97 ou mais novo.
+
+## O programa
+
+A versão GNU do Rust precisa do `dlltool`, do `as`, do `ar` e do `ranlib`. Eles vêm no [w64devkit](https://github.com/skeeto/w64devkit/releases). Extraia em uma pasta e ponha a subpasta `bin` no `PATH` do terminal.
+
+```powershell
+rustup default stable-x86_64-pc-windows-gnu
+$env:Path = "C:\w64devkit\bin;$env:Path"
+cargo build --release --locked
+./target/release/cisnel.exe
+```
+
+Isso já dá o editor completo, com desenho, Avançado, extensões, impressão e simulação. Para compilar sem a rede neural do Remover fundo, some `--no-default-features`. O recorte pelas cores continua.
+
+## Componentes opcionais
+
+Câmera, bordado e envio para a máquina usam [Python 3.13](https://www.python.org/) de 64 bits. O programa procura estas pastas dentro de `target`:
+
+```powershell
+# Câmera e foto da folha
+py -3.13 -m pip install --only-binary=:all: --target target/vision-libs opencv-python-headless==4.12.0.88 numpy==2.2.6
+
+# Bordado
+py -3.13 -m pip install --only-binary=:all: --no-deps --target target/embroidery-libs pyembroidery==1.5.1
+
+# Envio para a máquina, por USB e Bluetooth
+py -3.13 -m pip install --only-binary=:all: --target target/plotter-libs pyusb==1.3.1 libusb-package==1.0.30.1 bleak==3.1.0
+Copy-Item target/plotter-libs/libusb_package/libusb-1.0.dll target/plotter-libs/libusb-1.0.dll
+curl.exe -fsSL https://codeload.github.com/fablabnbg/inkscape-silhouette/zip/308df83e4e2fb90bfd009b256c8d450971620552 -o target/transport.zip
+tar.exe -xf target/transport.zip -C target
+```
+
+PDF, AI, EPS e CDR usam o [Inkscape](https://inkscape.org/) e o [Ghostscript](https://ghostscript.com/) instalados em `C:\Program Files`.
+
+## Testes
+
+```powershell
+cargo fmt --check
+cargo clippy --locked --release --all-targets --all-features -- -D warnings
+cargo test --locked --release
+py -3.13 -B src/test_usbprint.py
+```
+
+Testes que dependem de um componente ausente são pulados. Para conferir a leitura com os seus arquivos STUDIO3, indique a pasta em `$env:CISNEL_STUDIO3_SAMPLES`. Nenhum teste envia trabalho para uma máquina.
+
+## O EXE único
+
+O `Cisnel.exe` publicado leva os componentes em um ZIP, gravado como recurso do executável. Os scripts que montam esse pacote ficam fora do repositório e acompanham cada versão, em um ZIP ao lado do EXE na página de [Releases](https://github.com/RosaTheFlower/Cisnel/releases).
+
+Quem distribuir uma versão mudada deve definir `$env:CISNEL_FONTE` com o endereço do próprio código antes de compilar. Ele aparece em **Ajuda → Sobre o Cisnel**.
