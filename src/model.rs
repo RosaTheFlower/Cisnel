@@ -337,6 +337,11 @@ pub fn bounds<'a>(items: impl IntoIterator<Item = &'a Shape>) -> Option<Bounds> 
     }
     b
 }
+pub(crate) fn path_bounds(path: &Path) -> Option<Bounds> {
+    let &p = path.first()?;
+    let one = Bounds { min: p, max: p };
+    Some(path.iter().fold(one, |b, &p| b.with(p)))
+}
 pub fn distance(a: Pt, b: Pt) -> f64 {
     (b[0] - a[0]).hypot(b[1] - a[1])
 }
@@ -458,11 +463,16 @@ impl Shape {
         });
     }
     pub fn polygons(&self) -> MultiPolygon<f64> {
-        let mut out = MultiPolygon(vec![]);
         let paths = self.art_paths();
-        for p in paths.iter().filter(|p| closed(p)) {
-            let poly = Polygon::new(LineString::from(p.clone()), vec![]);
-            out = out.xor(&poly);
+        // Milhares de pedras soltas não entram na conta: só o que se toca precisa dela.
+        let (alone, mixed) = crate::combine::apart(paths.iter().filter(|p| closed(p)));
+        let mut out = MultiPolygon(alone);
+        if !mixed.is_empty() {
+            let made = MultiPolygon(mixed).union_with_fill_rule(
+                &MultiPolygon::<f64>(vec![]),
+                geo::algorithm::bool_ops::FillRule::EvenOdd,
+            );
+            out.0.extend(made.0);
         }
         out
     }

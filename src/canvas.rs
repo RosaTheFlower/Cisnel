@@ -664,6 +664,22 @@ fn radial_texture(ctx: &egui::Context, s: &Shape, end: Color) -> egui::TextureId
     });
     id
 }
+/// Só os pontos que se distinguem na tela. Milhares de pedras pequenas têm muitos por ponto
+/// de tela, e desenhar todos deixa a vista pesada.
+fn seen(points: impl Iterator<Item = Pos2>) -> Vec<Pos2> {
+    let mut out: Vec<Pos2> = vec![];
+    let mut last = None;
+    for p in points {
+        if out.last().is_none_or(|q| q.distance_sq(p) > 0.5) {
+            out.push(p);
+            last = None;
+        } else {
+            last = Some(p);
+        }
+    }
+    out.extend(last);
+    out
+}
 /// Uma peça com a textura dela, quando é imagem.
 fn paint_shape(
     p: &egui::Painter,
@@ -2586,14 +2602,10 @@ impl App {
                     std::borrow::Cow::Borrowed(&shape.paths[..])
                 };
                 for path in lines.iter().filter(|path| path.len() > 1) {
-                    p.add(egui::Shape::line(
-                        path.iter()
-                            .map(|&pt| {
-                                view.screen(self.fleet.setup.output_point(pt, self.doc.size[0]))
-                            })
-                            .collect(),
-                        stroke,
-                    ));
+                    let points = path.iter().map(|&pt| {
+                        view.screen(self.fleet.setup.output_point(pt, self.doc.size[0]))
+                    });
+                    p.add(egui::Shape::line(seen(points), stroke));
                 }
             }
             let (cut_doc, cut_setup) = self.stage_view();
@@ -2619,7 +2631,7 @@ impl App {
                     .or_insert_with(|| on_screen(shape))
                 {
                     p.add(egui::Shape::line(
-                        path[..n].iter().copied().chain([end]).map(screen).collect(),
+                        seen(path[..n].iter().copied().chain([end]).map(screen)),
                         Stroke::new(1.7_f32, holder_color(holder)),
                     ));
                 }

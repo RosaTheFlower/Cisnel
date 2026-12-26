@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use geo::Buffer;
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Pattern {
     orientation: usize,
@@ -256,7 +255,7 @@ impl Pattern {
         } else {
             for s in source {
                 let mut paths = s.paths.clone();
-                let poly = if mode == 1 {
+                let mut poly = if mode == 1 {
                     ensure!(
                         paths.iter().all(closed),
                         "Feche os caminhos para preencher o interior."
@@ -265,7 +264,7 @@ impl Pattern {
                 } else {
                     None
                 };
-                for level in 0..=10000 {
+                for _ in 0..=10000 {
                     if paths.is_empty() {
                         break;
                     }
@@ -297,8 +296,10 @@ impl Pattern {
                             offset -= len;
                         }
                     }
-                    let Some(region) = &poly else { break };
-                    paths = rings(&region.buffer(-((level + 1) as f64) * pitch));
+                    // Cada volta parte da anterior: encolher duas vezes dá o mesmo que uma só.
+                    let Some(region) = &mut poly else { break };
+                    *region = crate::production::shrink(region, pitch);
+                    paths = rings(region);
                 }
             }
         }
@@ -435,5 +436,36 @@ fn stones_are_counted_by_size() -> Result<()> {
     let totals = count_stones(&[&small, &big, &square]);
     assert_eq!(totals.values().copied().collect::<Vec<_>>(), [40, 26]);
     assert_eq!(totals.keys().copied().collect::<Vec<_>>(), [300, 500]);
+    Ok(())
+}
+#[test]
+fn a_full_sheet_of_stones_is_measured_piece_by_piece() -> Result<()> {
+    use geo::Area;
+    let base = Shape::new("Q", vec![Bounds::between([0.; 2], [100.; 2]).rect()], INK);
+    let grid = crate::production::stone_grid(std::slice::from_ref(&base), 3., 1., false)?;
+    assert_eq!(grid.paths.len(), 25 * 25);
+    // Cada pedra é um polígono de 24 lados, e nenhuma toca a outra.
+    let one = 24. * 0.5 * 1.5 * 1.5 * (std::f64::consts::TAU / 24.).sin();
+    let area = grid.polygons();
+    assert_eq!(area.0.len(), 625);
+    assert!((area.unsigned_area() / (625. * one) - 1.).abs() < 1e-9);
+    // Sobrepostas, a área em comum some no preenchimento e soma na união.
+    let mut two = grid.clone();
+    two.paths.truncate(2);
+    let step = two.paths[0][0][0] - two.paths[1][0][0];
+    for p in &mut two.paths[1] {
+        p[0] += step + 1.5;
+    }
+    let (odd, all) = (
+        two.polygons().unsigned_area(),
+        combine::solid(&two).unsigned_area(),
+    );
+    assert!(odd < all && all < 2. * one && (all - odd - (2. * one - all)).abs() < 1e-6);
+    // Um vazado dentro da forma também fica sem pedras.
+    let mut ring = base;
+    ring.paths.push(Bounds::between([30.; 2], [70.; 2]).rect());
+    let ring = crate::production::stone_grid(&[ring], 3., 1., false)?;
+    let hole = Bounds::between([30.; 2], [70.; 2]);
+    assert!(ring.paths.iter().flatten().all(|p| !hole.contains(*p)));
     Ok(())
 }

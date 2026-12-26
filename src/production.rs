@@ -801,8 +801,25 @@ impl App {
     }
 }
 
+/// A área menos uma margem em volta. Primeiro sai o detalhe menor que um centésimo de
+/// milímetro, que em um recorte de imagem são milhares de pontos.
+pub(crate) fn shrink(area: &geo::MultiPolygon<f64>, by: f64) -> geo::MultiPolygon<f64> {
+    use geo::{Buffer, Simplify};
+    area.simplify(0.01).buffer(-by)
+}
+/// Onde a linha horizontal `y` cruza as bordas da área, da esquerda para a direita.
+fn crossings(area: &geo::MultiPolygon<f64>, y: f64) -> Vec<f64> {
+    let mut out: Vec<f64> = (area.iter())
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+        .flat_map(|l| l.lines())
+        .filter(|l| (l.start.y > y) != (l.end.y > y))
+        .map(|l| l.start.x + (y - l.start.y) * l.dx() / l.dy())
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out
+}
+
 pub(crate) fn stone_grid(shapes: &[Shape], diameter: f64, gap: f64, hex: bool) -> Result<Shape> {
-    use geo::{Buffer, Contains, Point};
     let b = bounds(shapes).ok_or_else(|| anyhow::anyhow!("Selecione uma peça"))?;
     let r = diameter / 2.;
     let step = diameter + gap;
@@ -813,18 +830,20 @@ pub(crate) fn stone_grid(shapes: &[Shape], diameter: f64, gap: f64, hex: bool) -
         cols.saturating_mul(rows).saturating_mul(shapes.len()) <= 500000,
         "Reduza a seleção ou aumente o espaçamento"
     );
-    let regions: Vec<_> = shapes.iter().map(|s| s.polygons().buffer(-r)).collect();
+    let regions: Vec<_> = shapes.iter().map(|s| shrink(&s.polygons(), r)).collect();
     let mut paths = vec![];
     for row in 0..rows {
         let y = b.min[1] + r + 0.00001 + dy * row as f64;
+        let inside: Vec<Vec<f64>> = regions.iter().map(|m| crossings(m, y)).collect();
         for col in 0..cols {
             let x = b.min[0]
                 + r
                 + 0.00001
                 + step * (col as f64 + if hex && row % 2 == 1 { 0.5 } else { 0. });
-            if regions
+            // Com um número ímpar de bordas à esquerda, o ponto está dentro.
+            if inside
                 .iter()
-                .any(|region| region.contains(&Point::new(x, y)))
+                .any(|xs| xs.partition_point(|&edge| edge < x) % 2 == 1)
             {
                 ensure!(paths.len() < 10000, "Limite de 10.000 pedras");
                 paths.push(radial(

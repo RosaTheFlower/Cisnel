@@ -3,6 +3,7 @@
 //! cada trecho volta a ser a curva de onde ele saiu, com os mesmos nós.
 use crate::curves::{Contour, Node};
 use crate::model::{Path, Pt, Shape, closed, distance, rings};
+use geo::orient::{Direction, Orient};
 use geo::{Area, BooleanOps, BoundingRect, Contains, LineString, MultiPolygon, Polygon};
 use kurbo::{ParamCurve, ParamCurveNearest, PathSeg};
 use std::collections::HashMap;
@@ -10,15 +11,72 @@ use std::collections::HashMap;
 /// Sobras menores que isto são ruído da conta, em mm².
 const DUST: f64 = 1e-4;
 
+/// Separa os contornos simples que não encostam em nenhum outro. Eles já são o resultado de
+/// qualquer soma, e o resto volta para a conta de áreas.
+pub(crate) fn apart<'a>(
+    paths: impl Iterator<Item = &'a Path>,
+) -> (Vec<Polygon<f64>>, Vec<Polygon<f64>>) {
+    let list: Vec<(&Path, crate::model::Bounds)> = paths
+        .filter_map(|p| Some((p, crate::model::path_bounds(p)?)))
+        .collect();
+    let mut order: Vec<usize> = (0..list.len()).collect();
+    order.sort_by(|&a, &b| list[a].1.min[0].total_cmp(&list[b].1.min[0]));
+    let mut free = vec![true; list.len()];
+    let mut open: Vec<usize> = vec![];
+    for i in order {
+        let b = list[i].1;
+        open.retain(|&j| list[j].1.max[0] >= b.min[0]);
+        for &j in &open {
+            let o = list[j].1;
+            if o.max[1] >= b.min[1] && o.min[1] <= b.max[1] {
+                (free[i], free[j]) = (false, false);
+            }
+        }
+        open.push(i);
+    }
+    let (mut alone, mut mixed) = (vec![], vec![]);
+    for ((path, _), free) in list.into_iter().zip(free) {
+        let poly = Polygon::new(LineString::from(path.clone()), vec![]);
+        if free && convex(path) {
+            if poly.unsigned_area() > 1e-12 {
+                alone.push(poly.orient(Direction::Default));
+            }
+        } else {
+            mixed.push(poly);
+        }
+    }
+    (alone, mixed)
+}
+/// Contorno que dá uma volta só, sempre para o mesmo lado: não pode cruzar a si mesmo.
+fn convex(path: &Path) -> bool {
+    let n = path.len() - 1;
+    let (mut total, mut side) = (0., 0.);
+    for i in 0..n {
+        let [a, b, c] = [path[i], path[i + 1], path[(i + 2) % n]];
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        let turn = (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]);
+        if turn * side < 0. {
+            return false;
+        }
+        if turn != 0. {
+            side = turn;
+        }
+        total += turn;
+    }
+    (f64::abs(total) - std::f64::consts::TAU).abs() < 1e-6
+}
+
 /// Área que a peça cobre de verdade. Duas letras que se encostam somam, e o miolo de um "o"
 /// continua vazado. Linhas abertas não têm área.
 pub(crate) fn solid(s: &Shape) -> MultiPolygon<f64> {
     let paths = s.art_paths();
-    let mut all: Vec<(Polygon<f64>, f64, geo::Rect<f64>)> = paths
-        .iter()
-        .filter(|p| closed(p))
-        .filter_map(|p| {
-            let poly = Polygon::new(LineString::from(p.clone()), vec![]);
+    let (alone, mixed) = apart(paths.iter().filter(|p| closed(p)));
+    if mixed.is_empty() {
+        return MultiPolygon(alone);
+    }
+    let mut all: Vec<(Polygon<f64>, f64, geo::Rect<f64>)> = mixed
+        .into_iter()
+        .filter_map(|poly| {
             let (area, room) = (poly.signed_area(), poly.bounding_rect()?);
             (area.abs() > 1e-9).then_some((poly, area, room))
         })
@@ -70,7 +128,9 @@ pub(crate) fn solid(s: &Shape) -> MultiPolygon<f64> {
             )]));
         }
     }
-    unite(out)
+    let mut made = unite(out);
+    made.0.extend(alone);
+    made
 }
 /// Soma de muitas áreas, de duas em duas, para as contas ficarem pequenas.
 pub(crate) fn unite(mut list: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> {

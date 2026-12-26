@@ -757,7 +757,13 @@ fn source_groups<'a>(
 ) -> impl Iterator<Item = (Stage, Vec<(&'a Shape, &'a Path)>)> {
     let mut all = output::cut_paths(doc);
     // Uma peça ao lado da folha espera a vez dela e não vai para a máquina.
-    all.retain(|(s, _)| on_sheet(s, doc.size));
+    // A medida vale para a peça inteira, então é feita uma vez por peça e não por caminho.
+    let mut seen = std::collections::HashMap::new();
+    all.retain(|(s, _)| {
+        *seen
+            .entry(std::ptr::from_ref(*s))
+            .or_insert_with(|| on_sheet(s, doc.size))
+    });
     let stages = config.plan(doc);
     let profiles = config.holder_profiles.clone();
     stages
