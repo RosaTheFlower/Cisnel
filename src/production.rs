@@ -508,6 +508,7 @@ impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.end_recovery();
         let _ = self.save_preferences();
+        self.leave_update();
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         self.filter_input(ctx, input);
@@ -535,6 +536,8 @@ impl eframe::App for App {
             } else {
                 self.confirm_exit = true
             }
+            // Quem desistiu de fechar não quer o programa abrindo sozinho depois.
+            self.restart &= self.confirm_exit;
         }
         motion::apply(ctx, self.settings.animated());
         self.tick_work(ctx);

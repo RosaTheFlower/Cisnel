@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.11.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.12.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -20,6 +20,7 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
 - O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** tem um menu ao lado com Geral, Folha nova, Aparência, Área de desenho, Mouse e ferramentas, Enviar, Atalhos e Avançado. O que você muda já fica guardado. Sem escolha sua, as animações seguem o ajuste do Windows.
 - Em **Preferências → Atalhos**, clique em uma tecla e aperte a nova. Se ela já era de outro comando, o programa avisa e aquele fica sem tecla. Dá para voltar um atalho ou todos ao padrão. Recortar, copiar e colar não mudam.
+- **Atualizações:** ao abrir, o programa vê se há uma versão nova e pergunta se quer instalar. Ele baixa, confere o arquivo, fecha e abre na versão nova, sem mexer em projetos e preferências. **Não procurar mais** desliga o aviso. Em **Preferências → Geral** dá para ligar de novo ou usar **Procurar agora…**, que também está no menu **Ajuda**.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
 - Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
 
@@ -27,7 +28,8 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 
 **Imagens são peças como as outras.** Em um PNG, a parte transparente não conta: clique, seleção, alinhamento, borda, faca, borracha, combinação de formas, sombra e corte seguem só o que está desenhado. **Criar contorno da imagem** transforma essa borda em uma forma solta. Uma foto sem transparência continua valendo pelo retângulo dela. Use **Remover fundo** para soltar a figura.
 
-- **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro.
+- **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
+- **Lápis** segue o caminho do mouse, sem prender à grade, e vira uma curva editável com as quinas da mão. **Lápis suave** também tira o tremor. Os dois continuam selecionados depois de cada traço. Tecle V para voltar à Seleção.
 - **Selecionar:** arraste em volta. Uma peça entra quando pelo menos metade dela está dentro, e um grupo conta inteiro. Vale também para o laço.
 - **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** deixa uma cópia no lugar.
 - **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
@@ -84,7 +86,7 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 
 **Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. Ao fechar, o recorte fica na imagem, e **Cancelar** descarta. Ele também entra como cópia, vira PNG transparente ou cria o contorno de corte. Tudo roda no computador, sem internet.
 
-**Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez.
+**Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez. Excluir tira só a folha. As peças ficam onde estavam e passam para a prancheta em uso. Enquanto estiverem fora de uma folha, elas não vão para a máquina.
 
 **Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem sem programa de fora. Para tirar contornos de um PDF, ou converter EPS e CDR, valem o Inkscape e o Ghostscript.
 

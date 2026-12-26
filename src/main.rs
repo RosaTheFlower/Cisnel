@@ -68,6 +68,7 @@ mod thumbs;
 mod tiles;
 mod typography;
 mod ui;
+mod update;
 mod vision;
 mod warp;
 mod window_icon;
@@ -221,6 +222,9 @@ impl Content {
     }
 }
 struct App {
+    update: update::Update,
+    /// Ao fechar para trocar de versão, o programa abre de novo.
+    restart: bool,
     work: work::Work,
     /// Vista mostrada, que alcança `zoom` e `pan` aos poucos.
     glide: canvas::Glide,
@@ -430,6 +434,8 @@ impl Default for App {
             materials: import::materials(),
             machine: String::new(),
             confirm_exit: false,
+            update: Default::default(),
+            restart: false,
             smart: Default::default(),
             pressing: false,
             held: false,
@@ -1031,7 +1037,7 @@ impl App {
     }
 }
 fn main() -> eframe::Result {
-    let _runtime = components::Session;
+    let runtime = components::Session;
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verificar-portatil")) {
         let result = portable_check::verify();
         let log = std::env::temp_dir().join(format!("Cisnel-{}.log", std::process::id()));
@@ -1042,7 +1048,7 @@ fn main() -> eframe::Result {
         if let Ok(mut file) = fs::File::create_new(log) {
             let _ = std::io::Write::write_all(&mut file, report.as_bytes());
         }
-        drop(_runtime);
+        drop(runtime);
         std::process::exit(i32::from(result.is_err()));
     }
     let mut app = App::default();
@@ -1072,7 +1078,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([780., 480.]),
         ..Default::default()
     };
-    eframe::run_native(
+    let closed = eframe::run_native(
         "Cisnel",
         opts,
         Box::new(move |cc| {
@@ -1086,9 +1092,13 @@ fn main() -> eframe::Result {
                 app.run(|a| a.open(file.into()));
             }
             app.run(App::start_recovery);
+            app.greet_updates(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
-    )
+    );
+    drop(runtime);
+    update::finish();
+    closed
 }
 fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("Pasta inválida")?)?;

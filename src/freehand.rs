@@ -107,10 +107,10 @@ fn blur(line: &[Pt], sigma: f64) -> Path {
         .map(|i| {
             let r = reach.min(i).min(last - i);
             let (mut sum, mut total) = ([0.; 2], 0.);
-            for j in i - r..=i + r {
-                let d = (j as f64 - i as f64) / sigma;
+            for (j, &p) in line[i - r..=i + r].iter().enumerate() {
+                let d = (j as f64 - r as f64) / sigma;
                 let w = (-d * d / 2.).exp();
-                sum = along(sum, line[j], w);
+                sum = along(sum, p, w);
                 total += w;
             }
             sum.map(|v| v / total)

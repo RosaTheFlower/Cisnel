@@ -1,11 +1,11 @@
 # Termos de uso e privacidade
 
-Valem para o Cisnel a partir da versão 0.11.0. Última mudança: 26 de dezembro de 2026.
+Valem para o Cisnel a partir da versão 0.12.0. Última mudança: 26 de dezembro de 2026.
 
 ## Em poucas linhas
 
 - O Cisnel é gratuito e livre. Você pode usar, estudar, mudar e passar adiante, também no trabalho.
-- Ele não pede conta, não mostra anúncio e não envia nada para a internet.
+- Ele não pede conta, não mostra anúncio e não envia o seu trabalho para a internet.
 - O que você cria é seu.
 - Ele vem sem garantia. Confira medidas e faça um corte de teste antes de produzir.
 
@@ -30,7 +30,9 @@ Quem distribuir o Cisnel, igual ou mudado, precisa manter os avisos, entregar o 
 
 ## Privacidade
 
-- O Cisnel não coleta dados, não tem rastreador e não faz acessos à internet.
+- O Cisnel não coleta dados e não tem rastreador.
+- Ao abrir, ele consulta a página de versões do projeto no GitHub para saber se há uma mais nova. É o único acesso à internet. Como em qualquer página, o GitHub recebe o endereço de internet do computador e o nome do programa. Nenhum dado seu, projeto ou número de identificação vai junto.
+- Você pode desligar essa consulta no próprio aviso ou em Preferências, na página Geral, e procurar só quando quiser. Nada é baixado sem você pedir.
 - O Remover fundo e a Figura principal rodam no seu computador. Suas fotos não saem dele.
 - O programa procura máquinas por USB ou Bluetooth só quando você pede.
 - Para apagar tudo o que o programa guardou, feche-o e apague a pasta Cisnel dos dados locais.

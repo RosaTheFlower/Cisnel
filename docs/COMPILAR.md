@@ -51,3 +51,14 @@ Testes que dependem de um componente ausente são pulados. Para conferir a leitu
 O `Cisnel.exe` publicado leva os componentes em um ZIP, gravado como recurso do executável. Os scripts que montam esse pacote ficam fora do repositório e acompanham cada versão, em um ZIP ao lado do EXE na página de [Releases](https://github.com/RosaTheFlower/Cisnel/releases).
 
 Quem distribuir uma versão mudada deve definir `$env:CISNEL_FONTE` com o endereço do próprio código antes de compilar. Ele aparece em **Ajuda → Sobre o Cisnel**.
+
+## Publicar uma versão
+
+O aviso de atualização lê a última versão da página de Releases. Para ele funcionar:
+
+1. O repositório precisa ser público. Em um repositório privado, o programa não enxerga as versões.
+2. A tag segue o número do `Cargo.toml`, como `v0.12.0`. Rascunho e pré-lançamento não são oferecidos.
+3. O arquivo se chama `Cisnel.exe`. Uma cópia com Inkscape e Ghostscript vai junto como `Cisnel-completo.exe` e é oferecida a quem já usa a completa.
+4. O texto da versão aparece no aviso, em **O que mudou**.
+
+O programa confere o tamanho e o SHA-256 que o GitHub informa. Uma cópia feita com `CISNEL_FONTE` procura as versões no projeto indicado ali.

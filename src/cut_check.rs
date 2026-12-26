@@ -31,6 +31,7 @@ pub enum Kind {
     Overlap,
     Heavy,
     Open,
+    Beside,
 }
 /// Quanto o achado importa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,7 +45,7 @@ impl Kind {
         match self {
             Self::Outside | Self::OnMark | Self::AlmostClosed | Self::Crossing => Weight::Bad,
             Self::Repeated | Self::Thin | Self::Small | Self::Overlap => Weight::Watch,
-            Self::Heavy | Self::Open => Weight::Hint,
+            Self::Heavy | Self::Open | Self::Beside => Weight::Hint,
         }
     }
     pub fn name(self) -> &'static str {
@@ -59,6 +60,7 @@ impl Kind {
             Self::Overlap => "Peças que se cruzam",
             Self::Heavy => "Traço com pontos demais",
             Self::Open => "Linha com pontas soltas",
+            Self::Beside => "Peça ao lado da folha",
         }
     }
     /// O que acontece no material, em uma frase.
@@ -74,6 +76,7 @@ impl Kind {
             Self::Overlap => "Uma peça corta a outra.",
             Self::Heavy => "A máquina engasga e o corte treme.",
             Self::Open => "Não solta uma peça. Certo para vinco e depilação.",
+            Self::Beside => "Fica de fora deste envio.",
         }
     }
 }
@@ -258,6 +261,10 @@ pub fn check(doc: &Doc, limits: Limits) -> Vec<Issue> {
                 fixable: fixable && own && !s.locked,
             });
         };
+        if !crate::plotter::on_sheet(&shape, doc.size) {
+            add(Kind::Beside, None, shape.bbox().center(), 0., false);
+            continue;
+        }
         let mut solid = vec![];
         for (j, p) in shape.paths.iter().enumerate().filter(|(_, p)| p.len() > 1) {
             let b = span(p);
@@ -445,6 +452,8 @@ mod tests {
             kinds(&doc(vec![vec![rect(180., 10., 40., 40.)]])),
             [Outside]
         );
+        // Ao lado da folha, um aviso só, mesmo com defeito de corte.
+        assert_eq!(kinds(&doc(vec![vec![rect(400., 10., 2., 2.)]])), [Beside]);
         assert_eq!(kinds(&doc(vec![vec![rect(10., 10., 2., 2.)]])), [Small]);
         assert_eq!(kinds(&doc(vec![vec![rect(10., 10., 60., 0.6)]])), [Thin]);
         // Haltere: duas bolas ligadas por um fio de 0,5 mm.

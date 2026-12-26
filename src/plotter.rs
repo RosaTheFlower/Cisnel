@@ -743,7 +743,7 @@ fn concave_cut_order() {
 }
 
 /// Se alguma parte da peça está na folha.
-fn on_sheet(s: &Shape, size: Pt) -> bool {
+pub(crate) fn on_sheet(s: &Shape, size: Pt) -> bool {
     let b = s.bbox();
     (0..2).all(|k| {
         let (low, high) = (b.min[k], b.max[k]);
@@ -2594,8 +2594,10 @@ mod tests {
             shapes: vec![q(20.), q(140.)],
             ..Default::default()
         };
-        let mut setup = Setup::default();
-        setup.mat = "no_mat".into();
+        let setup = Setup {
+            mat: "no_mat".into(),
+            ..Default::default()
+        };
         assert_eq!(preview_passes(&doc, &setup).len(), 1);
         assert_eq!(job(&doc, &setup, true)?.stages[0].paths.len(), 1);
         // Pela metade ela ainda é da folha, e o envio avisa.

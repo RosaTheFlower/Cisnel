@@ -84,6 +84,7 @@ impl App {
             &mut self.desktop.help,
             &mut self.desktop.keys,
             &mut self.pages.map,
+            &mut self.update.open,
         ]
         .into_iter()
         .any(std::mem::take)

@@ -39,6 +39,15 @@ fn payload() -> Option<&'static [u8]> {
     }
 }
 
+/// Se o pacote traz a pasta `family`, sem extrair nada.
+pub(crate) fn has(family: &str) -> bool {
+    let Some(data) = payload() else {
+        return false;
+    };
+    let folder = format!("{family}/");
+    zip::ZipArchive::new(std::io::Cursor::new(data))
+        .is_ok_and(|zip| zip.file_names().any(|n| n.starts_with(&folder)))
+}
 /// Texto guardado no pacote, sem extrair nada para o disco.
 pub(crate) fn text(name: &str) -> Option<String> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(payload()?)).ok()?;

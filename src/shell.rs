@@ -548,6 +548,10 @@ impl App {
         if item(ui, "Atalhos de teclado…", "", true) {
             self.desktop.keys = true;
         }
+        if item(ui, "Procurar atualizações…", "", true) {
+            let ctx = ui.ctx().clone();
+            self.look_for_update(&ctx, true);
+        }
         if item(ui, "Sobre o Cisnel", "", true) {
             self.desktop.about = true;
         }
@@ -897,6 +901,7 @@ impl App {
         self.preferences_window(ctx);
         self.shortcuts_window(ctx);
         self.about_windows(ctx);
+        self.update_window(ctx);
     }
 }
 

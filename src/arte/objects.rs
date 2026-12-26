@@ -972,6 +972,23 @@ mod tests {
         assert!((l.effects[0].v[1] - 6.).abs() < 0.2);
     }
     #[test]
+    fn a_picture_far_from_the_sheet_survives_both_tabs() {
+        // Sobra de uma prancheta excluída, a três folhas de distância.
+        let img = image::RgbaImage::from_pixel(60, 40, image::Rgba([200, 30, 30, 255]));
+        let base = Shape::new("Foto", vec![], INK);
+        let b = Bounds::between([310., 5.], [350., 32.]);
+        let doc = Doc {
+            size: [100.; 2],
+            shapes: vec![crate::images::raster_shape(&base, &img, b).unwrap()],
+            ..Doc::default()
+        };
+        let back = lifted(&doc).settled().into_owned();
+        assert_eq!(back.shapes.len(), 1);
+        assert!(back.shapes[0].raster == doc.shapes[0].raster);
+        let (a, b) = (back.shapes[0].bbox(), doc.shapes[0].bbox());
+        assert!((a.min[0] - b.min[0]).abs() < 0.2 && (a.max[1] - b.max[1]).abs() < 0.2);
+    }
+    #[test]
     fn blends_and_adjustments_look_the_same_when_printed() {
         let mut art = Art::new(100);
         square(

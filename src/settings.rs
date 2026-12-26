@@ -73,6 +73,8 @@ pub struct Settings {
     pub(super) fill_palettes: std::collections::BTreeMap<String, Vec<Color>>,
     pub(super) recent_fills: Vec<Color>,
     pub(super) recent_fonts: Vec<String>,
+    /// Procurar versão nova ao abrir o programa.
+    pub(crate) updates: Option<bool>,
     pub(super) panels: std::collections::BTreeMap<String, [f32; 4]>,
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
@@ -164,6 +166,10 @@ impl Settings {
     pub(super) fn animated(&self) -> bool {
         let system = || *self.system_motion.get_or_init(crate::motion::system_allows);
         self.animations.unwrap_or_else(system)
+    }
+    /// Sem escolha feita, o programa procura versões novas.
+    pub(crate) fn seeks(&self) -> bool {
+        self.updates.unwrap_or(true)
     }
     pub fn outline_defaults() -> Self {
         Self {
@@ -506,6 +512,7 @@ impl App {
                     "dpi",
                     0,
                 );
+                self.update_settings(ui);
                 title(ui, "Arquivos recentes");
                 let some = !self.settings.recent.is_empty();
                 if bar(ui, "Limpar arquivos recentes", some).clicked() {
@@ -1027,6 +1034,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "layers_pinned",
         "send_images",
         "studio",
+        "updates",
     ];
     assert_eq!(added, ours);
     app.desktop.tema = Tema::Pluma;

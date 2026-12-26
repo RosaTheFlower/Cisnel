@@ -12,6 +12,11 @@ const CREDITOS: &str = include_str!("../CREDITOS.md");
 const TERMOS: &str = include_str!("../TERMOS.md");
 /// Onde está o código desta versão. Quem distribuir uma versão mudada define `CISNEL_FONTE`.
 const FONTE: &str = "https://github.com/RosaTheFlower/Cisnel";
+pub(crate) fn source() -> &'static str {
+    option_env!("CISNEL_FONTE")
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(FONTE)
+}
 
 /// Letras por linha na aba Licenças: cabe em uma janela de 780 de largura.
 const COLUNAS: usize = 96;
@@ -48,7 +53,7 @@ fn quebrar(text: &str) -> Vec<String> {
 }
 
 /// Tira as marcas do Markdown. Cada linha de tabela vira uma frase, com o nome na frente.
-fn simples(text: &str) -> Vec<(bool, String)> {
+pub(crate) fn simples(text: &str) -> Vec<(bool, String)> {
     let mut out = vec![];
     let mut head: Vec<String> = vec![];
     for line in text.lines().filter(|l| !l.starts_with("```")) {
@@ -113,9 +118,7 @@ fn programa(ui: &mut Ui) {
     ui.label("Programa independente. O Cisnel não tem vínculo com os fabricantes das máquinas. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.");
     ui.label("Antes de produzir, confira medidas, força e lâmina em um corte de teste.");
     title(ui, "Código-fonte");
-    let url = option_env!("CISNEL_FONTE")
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(FONTE);
+    let url = source();
     ui.horizontal(|ui| {
         ui.add(egui::Label::new(url).truncate());
         if ui.link("Copiar endereço").clicked() {

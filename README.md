@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/imagens/topo-claro.png">
-  <img src="docs/imagens/topo-escuro.png" alt="Cisnel. Editor vetorial e de corte para Windows, em português, livre e sem internet." width="100%">
+  <img src="docs/imagens/topo-escuro.png" alt="Cisnel. Editor vetorial e de corte para Windows, em português e livre." width="100%">
 </picture>
 
 <p align="center">
@@ -75,7 +75,7 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
     <td width="33%" valign="top">
       <img src="docs/imagens/c-privado.svg" width="40" alt=""><br>
       <b>Tudo fica com você</b><br>
-      Sem conta, sem anúncio, sem rastreador e sem acesso à internet.
+      Sem conta, sem anúncio e sem rastreador. A internet só serve para procurar versão nova, e isso pode ser desligado.
     </td>
   </tr>
 </table>
