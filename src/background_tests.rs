@@ -954,6 +954,7 @@ fn opening_cut_can_be_undone() -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(session.recipe.automatic && session.undo.len() == 1);
+    assert_eq!(session.recipe.islands, 0., "pontos e acentos ficam");
     session.history(true);
     assert!(!session.recipe.automatic);
     let mut command = None;

@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.12.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.13.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -18,7 +18,7 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - **Toda mudança vale na hora.** Mexa no controle e veja a peça mudar. **Cancelar** volta ao que era, e Ctrl+Z desfaz o ajuste inteiro de uma vez.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
-- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**. **Editar → Preferências…** tem um menu ao lado com Geral, Folha nova, Aparência, Área de desenho, Mouse e ferramentas, Enviar, Atalhos e Avançado. O que você muda já fica guardado. Sem escolha sua, as animações seguem o ajuste do Windows.
+- O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**, com uma passagem suave. **Editar → Preferências…** tem um menu ao lado com Geral, Folha nova, Aparência, Área de desenho, Mouse e ferramentas, Enviar, Atalhos e Avançado. O que você muda já fica guardado. Sem escolha sua, as animações seguem o ajuste do Windows.
 - Em **Preferências → Atalhos**, clique em uma tecla e aperte a nova. Se ela já era de outro comando, o programa avisa e aquele fica sem tecla. Dá para voltar um atalho ou todos ao padrão. Recortar, copiar e colar não mudam.
 - **Atualizações:** ao abrir, o programa vê se há uma versão nova e pergunta se quer instalar. Ele baixa, confere o arquivo, fecha e abre na versão nova, sem mexer em projetos e preferências. **Não procurar mais** desliga o aviso. Em **Preferências → Geral** dá para ligar de novo ou usar **Procurar agora…**, que também está no menu **Ajuda**.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
@@ -28,21 +28,25 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 
 **Imagens são peças como as outras.** Em um PNG, a parte transparente não conta: clique, seleção, alinhamento, borda, faca, borracha, combinação de formas, sombra e corte seguem só o que está desenhado. **Criar contorno da imagem** transforma essa borda em uma forma solta. Uma foto sem transparência continua valendo pelo retângulo dela. Use **Remover fundo** para soltar a figura.
 
-- **Formas:** retângulo, retângulo arredondado, elipse, polígono, estrela, arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
+- **Formas prontas:** são 33, como estrela, polígono, triângulo, coração, flor, engrenagem, seta, nuvem, balão, etiqueta e moldura. O botão das formas mostra todas em um quadro. Pontas, lados, profundidade e cantos mudam em **Formas prontas**, antes ou depois de desenhar, enquanto você não editar os nós.
+- **Desenhar à mão livre ou por linhas:** arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
 - **Lápis** segue o caminho do mouse, sem prender à grade, e vira uma curva editável com as quinas da mão. **Lápis suave** também tira o tremor. Os dois continuam selecionados depois de cada traço. Tecle V para voltar à Seleção.
 - **Selecionar:** arraste em volta. Uma peça entra quando pelo menos metade dela está dentro, e um grupo conta inteiro. Vale também para o laço.
 - **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** deixa uma cópia no lugar.
 - **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
 - **Réguas** (Ctrl+R) aparecem no Desenhar e no Avançado, na unidade das Preferências.
 - **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
-- **Combinar formas** une, subtrai, interseciona, divide e cria formas vazadas. **Borda paralela** cria contornos por fora ou por dentro.
+- **Combinar formas** trabalha com duas peças ou mais, e as curvas continuam curvas. **Unir** faz uma peça só com a cor da que está na frente, e em um texto junta as letras que se encostam. **Interseccionar** deixa o que todas têm em comum. **Subtrair** usa as peças da frente para cortar a de trás. **Manter sobreposição** guarda as partes cobertas. **Subtrair tudo** faz cada peça cortar as de trás. **Dividir** separa cada pedaço. **Furar onde se cruzam** vaza o cruzamento. Um grupo conta como uma peça. **Borda paralela** cria contornos por fora ou por dentro.
+- **Vincular:** arraste um texto, uma imagem ou outra peça sobre uma forma, segure **U** e solte. A peça fica dentro da forma, reduzida se não couber, e acompanha tudo o que você fizer com ela. Com as duas selecionadas, **U** também vincula. Sem a tecla, arrastar só move. **Shift+U** desvincula e mantém as mudanças. As duas teclas podem ser trocadas nos Atalhos.
+- **Papel de fundo:** uma imagem vinculada a uma forma, ou unida com ela, vira o papel dela. A seção está sempre à vista e funciona com uma peça vinculada ou unida. Ela muda tamanho, ângulo, posição e opacidade do papel, troca a imagem e a transforma em padrão, lado a lado, em tijolo ou espelhado. **Mexer no papel pelo desenho** mostra as alças. Esc termina.
+- **Padrões:** em **Preenchimento → Textura** há 17 padrões, com as cores que você quiser, e também dá para usar uma imagem sua. Um padrão não estica com a forma: ela cresce e aparece mais papel.
 - **Nós e caminhos** edita pontos e curvas. A **Faca** corta em reta, livre, retângulo e elipse. A **Borracha** pode ser redonda ou quadrada.
 - **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
 - **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade. O quadrado riscado tira a cor ou o contorno. Uma imagem pintada volta às cores dela.
 - **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
 - **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
 - **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
-- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, formas prontas, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
+- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
 - **Camadas** organiza, oculta, trava e renomeia peças e grupos. Arraste uma linha para mudar a ordem. **Sempre à vista** deixa o painel ao lado do desenho.
 - **Pranchetas:** um projeto pode ter várias páginas na mesma tela. Clique em uma para trabalhar nela, arraste o nome para mudá-la de lugar e solte uma peça em outra prancheta para passá-la adiante. Ao enviar ou imprimir com mais de uma, o programa pergunta qual.
 
@@ -84,11 +88,11 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 
 ## Extensões
 
-**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural e **Arte ou cor lisa** usa as cores do fundo. Se errar, risque o que manter ou apagar. Ao fechar, o recorte fica na imagem, e **Cancelar** descarta. Ele também entra como cópia, vira PNG transparente ou cria o contorno de corte. Tudo roda no computador, sem internet.
+**Extensões → Remover fundo…** recorta a figura de uma foto. **Foto** usa uma rede neural. **Arte ou cor lisa** é para logotipos, ícones e desenhos em fundo liso: a borda sai limpa, o miolo das letras fica vazado e os detalhes claros desenhados por cima continuam. **Fundo que aparece dentro da figura** muda essa escolha. O programa reconhece o tipo ao abrir e já recorta. **Desfazer o automático**, ou Ctrl+Z, volta para a imagem inteira. Se errar, risque o que manter ou apagar. Ao fechar, o recorte fica na imagem, e **Cancelar** descarta. Ele também entra como cópia, vira PNG transparente ou cria o contorno de corte. Tudo roda no computador, sem internet.
 
 **Extensões → Mapa de Pranchetas…** cria, duplica, exclui, renomeia, move, alinha e espaça as páginas do projeto, e exporta todas de uma vez. Excluir tira só a folha. As peças ficam onde estavam e passam para a prancheta em uso. Enquanto estiverem fora de uma folha, elas não vão para a máquina.
 
-**Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem sem programa de fora. Para tirar contornos de um PDF, ou converter EPS e CDR, valem o Inkscape e o Ghostscript.
+**Extensões → Conversor de Arquivos…** troca o formato de um ou vários arquivos: PDF, imagens, SVG, DXF, projetos e outros para PNG, JPEG, WebP, TIFF, PDF, SVG e mais. Escolhe páginas, resolução e pasta, junta imagens em um PDF e nunca grava por cima. PDF e AI viram imagem ou contornos sem programa de fora. EPS pede o Ghostscript, e CDR pede o Inkscape.
 
 **Extensões → Encaixe de Peças…** arruma os desenhos para gastar menos folha. Ele usa o formato real de cada peça, gira, faz cópias e abre pranchetas novas quando falta espaço. O resultado entra na folha na hora, e **Cancelar** traz tudo de volta.
 
@@ -105,7 +109,9 @@ Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por no
 | `.cisnel` | Sim | Sim | É o formato do projeto. Projetos antigos em `.rustcut` e `.srust` abrem igual |
 | SVG, SVGZ | Sim | SVG | Efeitos e máscaras complexos podem mudar |
 | DXF | Sim | Sim | Linhas, arcos, polilinhas, elipses, splines e blocos no plano. Sem unidade no arquivo, vale mm |
-| PDF, AI, EPS, CDR | Pelo Inkscape. EPS e AI em PostScript também usam o Ghostscript | PDF e EPS | Transparência pode virar imagem no EPS |
+| PDF, AI | Sim | PDF | Abre a primeira página, com curvas, cores, degradês, imagens e recortes. O texto vira contorno, uma peça por linha. Misturas e máscaras entram como imagem dentro da forma. As outras páginas saem pelo Conversor |
+| EPS | Pelo Ghostscript, como AI em PostScript | Sim | Transparência pode virar imagem |
+| CDR | Pelo Inkscape | Não | |
 | STUDIO3 | Sim | Experimental | Ver abaixo |
 | PES, DST, EXP, JEF, XXX | Sim | Não | Cada fio vira uma camada |
 | PNG, JPEG, BMP, WebP, TIFF | Sim | Sim | Recorte de até 64 megapixels |
@@ -115,6 +121,6 @@ Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por no
 
 **STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Os efeitos de furos, ziguezague, linhas concêntricas e preenchimento são refeitos pelos parâmetros guardados. Os demais são avisados pelo nome. A gravação leva curvas, cores lisas, tracejado, quinas, grupos, camadas e imagens. Textos viram contornos, e degradê e sombra só ficam no arquivo ao lado. Ao gravar, o Cisnel cria ao lado um arquivo `.studio3.cisnel.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
 
-**Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale os dois se precisar de PDF, AI, EPS ou CDR. O Cisnel os procura em `C:\Program Files`.
+**Conversores.** O pacote completo leva Inkscape e Ghostscript. No pacote público, instale o Ghostscript se precisar de EPS e o Inkscape se precisar de CDR. O Cisnel os procura em `C:\Program Files`.
 
 O que ainda falta validar está em [ROADMAP.md](../ROADMAP.md).

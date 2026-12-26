@@ -146,10 +146,16 @@ impl Session {
     fn keys(&mut self, ctx: &egui::Context, popup: bool, command: &mut Option<Command>) {
         let (undo, redo, escape, less, more, swap) = ctx.input(|i| {
             let ctrl = i.modifiers.command || i.modifiers.ctrl;
-            let z = ctrl && i.key_pressed(Key::Z);
+            // Vale o Ctrl do instante da tecla: um toque rápido cabe inteiro em um quadro.
+            let chord = |want: Key, held: bool| {
+                i.events.iter().any(|e| {
+                    matches!(e, egui::Event::Key { key, pressed: true, modifiers: m, .. }
+                        if *key == want && (m.command || m.ctrl) && m.shift == held)
+                })
+            };
             (
-                z && !i.modifiers.shift,
-                z && i.modifiers.shift || ctrl && i.key_pressed(Key::Y),
+                chord(Key::Z, false),
+                chord(Key::Z, true) || chord(Key::Y, false),
                 i.key_pressed(Key::Escape),
                 i.key_pressed(Key::OpenBracket),
                 i.key_pressed(Key::CloseBracket),
@@ -329,6 +335,7 @@ impl Session {
     fn automatic_tab(&mut self, ui: &mut Ui) {
         self.switch(ui);
         ui.add_enabled_ui(self.recipe.automatic, |ui| {
+            let art = self.recipe.hints.art;
             let hints = &mut self.recipe.hints;
             if net::READY {
                 title(ui, "Tipo de imagem");
@@ -364,6 +371,9 @@ impl Session {
                         (Gaps::Keep, "Manter", "Só o fundo de fora sai"),
                     ],
                 );
+            }
+            if art != self.recipe.hints.art {
+                self.recipe.islands = if art { Recipe::default().islands } else { 0. };
             }
             title(ui, "Errou em algum lugar? Risque na foto");
             choice(

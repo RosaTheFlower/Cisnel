@@ -30,11 +30,6 @@ pub(crate) const SECTIONS: &[(&str, &str, Icon)] = &[
         Icon::Puzzle,
     ),
     (
-        "Formas prontas",
-        "Coração, seta, engrenagem, balão e outras",
-        Icon::Star,
-    ),
-    (
         "Peças ao longo de uma linha",
         "Distribui cópias sobre uma linha",
         Icon::Along,
@@ -82,7 +77,6 @@ pub(crate) struct State {
     card: bool,
     card_size: Pt,
     puzzle: (usize, usize, f64, u64),
-    flexi: (usize, Pt, usize, f64),
     path: (usize, bool, f64),
     shadow: (Pt, f64, f64, u8, Color, usize),
     shear: Pt,
@@ -125,7 +119,6 @@ impl Default for State {
             card: true,
             card_size: [150., 100.],
             puzzle: (6, 4, 0.2, 1),
-            flexi: (0, [50., 50.], 8, 0.5),
             path: (8, true, 0.),
             shadow: ([3., 3.], 0., 2., 40, [0; 3], 0),
             shear: [0.; 2],
@@ -340,7 +333,6 @@ impl App {
             "Deformar" => self.warp_ui(ui),
             sections::CARTAO => self.pop_up_ui(ui),
             "Quebra-cabeça" => self.puzzle_ui(ui),
-            "Formas prontas" => self.flexi_ui(ui),
             "Peças ao longo de uma linha" => self.path_ui(ui),
             "Sombra" => self.shadow_ui(ui),
             "Textura" => self.texture_ui(ui),
@@ -734,63 +726,6 @@ impl App {
                 Ok(())
             },
         );
-    }
-    fn flexi_ui(&mut self, ui: &mut Ui) {
-        let was = self.util.flexi;
-        let f = &mut self.util.flexi;
-        ui.horizontal_wrapped(|ui| {
-            for (i, name) in shape_lab::FLEXI.iter().enumerate() {
-                let (r, res) = ui.allocate_exact_size(Vec2::splat(34.), Sense::click());
-                let on = f.0 == i;
-                let ink = theme::face(ui, r, on, res.hovered(), true);
-                let frame = Bounds::between([0.; 2], [22.; 2]);
-                if let Ok(s) = shape_lab::flexi(i, frame, f.2, f.3, INK) {
-                    for path in &s.paths {
-                        let line = path
-                            .iter()
-                            .map(|q| r.min + vec2(6. + q[0] as f32, 6. + q[1] as f32))
-                            .collect();
-                        ui.painter()
-                            .add(egui::Shape::line(line, Stroke::new(1.5_f32, ink)));
-                    }
-                }
-                if res.on_hover_text(*name).clicked() {
-                    f.0 = i;
-                }
-            }
-        });
-        ui.strong(shape_lab::FLEXI[f.0]);
-        row(ui, "Largura", &mut f.1[0], 0.5..=5000., " mm");
-        row(ui, "Altura", &mut f.1[1], 0.5..=5000., " mm");
-        if matches!(f.0, 3 | 9 | 12 | 13) {
-            entry(ui, "Pontas ou voltas", &mut f.2, 3.0..=60., "", 0);
-        }
-        amount(ui, "Proporção", &mut f.3, 0.02..=0.98, "", 2);
-        let (kind, size, points, depth) = *f;
-        self.go(ui, "Inserir na página", true, |a| {
-            let c = a.doc.size.map(|v| v / 2.);
-            let frame = Bounds::between(
-                [c[0] - size[0] / 2., c[1] - size[1] / 2.],
-                [c[0] + size[0] / 2., c[1] + size[1] / 2.],
-            );
-            let s = shape_lab::flexi(kind, frame, points, depth, a.color)?;
-            a.add(vec![s], false);
-            Ok(())
-        });
-        let editable = self.sel.len() == 1
-            && shape_lab::FLEXI.contains(&self.doc.shapes[self.sel[0]].name.as_str());
-        // Com uma forma destas selecionada, os controles mudam a própria forma.
-        let moved = editable && (was.0, was.2, was.3) != (kind, points, depth);
-        self.live("forma pronta", moved, |a| {
-            let old = a.chosen().remove(0);
-            let new = shape_lab::flexi(kind, old.bbox(), points, depth, old.color)?;
-            let mut s = old;
-            s.name = new.name;
-            s.curves = new.curves;
-            s.paths = new.paths;
-            a.replace(vec![s]);
-            Ok(())
-        });
     }
     pub(crate) fn path_ui(&mut self, ui: &mut Ui) {
         note(
@@ -1585,7 +1520,6 @@ mod tests {
                     1,
                 ),
                 ("Quebra-cabeça", "Criar quebra-cabeça", vec![photo()?], 1),
-                ("Formas prontas", "Inserir na página", vec![], 0),
                 (
                     "Peças ao longo de uma linha",
                     "Distribuir na linha",

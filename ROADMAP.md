@@ -13,13 +13,17 @@
 | Computador limpo | Não testado nesta versão | Abrir o EXE em um Windows sem Python nem Inkscape |
 | Novidades da 0.10.0 no Windows | Início, imagens pelo desenho, Encaixe e Verificador foram testados só no Linux, com mouse simulado | Usar cada um no Windows e conferir a tela em 125% e 150% |
 | Novidades da 0.11.0 no Windows | Ajustes em tempo real, atalhos trocados, réguas do Avançado, Preferências e a nova prévia de Enviar foram testados só no Linux, com mouse simulado | Usar cada um no Windows. Trocar um atalho em teclado ABNT2 e conferir ponto e vírgula |
+| Novidades da 0.13.0 no Windows | Vincular, Papel de fundo, Formas prontas, recorte de logotipos, PDF e troca de tema foram testados só no Linux, com mouse simulado | Usar cada um no Windows, com projetos do dia a dia |
+| PDFs do dia a dia | 19 PDFs foram comparados com a página pronta por conta, e três deles vistos lado a lado. Peças meio transparentes no mesmo grupo mostram o cruzamento, que no PDF não aparece | Abrir PDFs e AIs seus e comparar com outro leitor |
+| Recorte de logotipos | Medido em cinco logotipos feitos para o teste, também depois de JPEG. Sombra suave em volta do logotipo não foi medida | Recortar logotipos de clientes e olhar as bordas sobre um fundo escuro |
+| Strass e corte | A grade com 8.838 pedras sai em centésimos de segundo e a prévia do Enviar voltou a responder. Nada foi cortado | Cortar uma grade pequena e conferir o encaixe das pedras |
 | Botão Teste em máquina | A forma e os ajustes enviados são conferidos por conta e na simulação. Nada foi cortado | Mandar cada forma em uma sobra e ver se ela sai onde a prévia mostra |
 | Atualização no Windows | O caminho inteiro foi testado no Linux com um servidor local: procurar, baixar, conferir, trocar e abrir. No Windows e com uma versão publicada, não | Publicar uma versão de teste e atualizar uma cópia anterior a ela, também com um projeto sem salvar |
 | Lápis no Windows | Traços testados com mouse simulado | Escrever à mão com mouse e com caneta, em 100% e com zoom |
 | Encaixe em corte real | A distância entre as peças é conferida por conta. Nada foi cortado | Encaixar, cortar em papel e medir o espaço entre as peças |
 | Verificador com arquivos reais | Testado com desenhos feitos para isso | Rodar nos projetos do dia a dia e anotar aviso que sobra ou que falta |
 | Contorno de fotos com transparência suave | A borda fica onde a transparência passa da metade. Sombras claras ficam de fora | Aplicar borda em PNGs com sombra e brilho |
-| Conversores instalados | Escolha da versão testada, conversão não | Abrir PDF e EPS no EXE público com Inkscape e Ghostscript instalados |
+| Conversores instalados | Escolha da versão testada, conversão não | Abrir EPS com o Ghostscript e CDR com o Inkscape no EXE público |
 | STUDIO3 gravado aqui | 226 amostras regravadas e lidas de volta sem mudança, também por um leitor de outro projeto nas de curvas. No programa de origem, só três páginas simples abriram, na versão anterior | Abrir lá um arquivo com tracejado, grupos, camadas e imagem |
 | Efeitos de STUDIO3 | Quatro refeitos e comparados com a prévia. Na amostra de furos, o espaço da prévia é 6,4 mm e o do arquivo é 6,8 mm. Vale o do arquivo | Conferir um furo impresso. Conseguir arquivos com outros efeitos |
 | Desempenho com arquivos grandes | 6.000 peças: abre em 0,03 s e desenha a 30 quadros por segundo, sem placa de vídeo | Medir no Windows com imagens grandes. O teste `time_a_large_project` mostra os tempos |

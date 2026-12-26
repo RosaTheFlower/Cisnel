@@ -24,7 +24,7 @@ const OTHER_WORDS: &[(&str, &str)] = &[
     ),
     (
         "Formas prontas",
-        "estrela triangulo coracao flor seta engrenagem nuvem balao pontas lados",
+        "estrela triangulo coracao flor seta engrenagem nuvem balao espiral moldura pontas lados",
     ),
     ("Contorno", "linha traco espessura borda cor"),
     ("Texto", "letra fonte escrever palavra"),

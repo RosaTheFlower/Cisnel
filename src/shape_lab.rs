@@ -1,43 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Geradores de formas: prontas, quebra-cabeça, cartão, sombra e peças em linha.
+//! Geradores de formas: quebra-cabeça, cartão, sombra e peças em linha.
 use crate::curves::{Contour, Node};
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use geo::{BooleanOps, Buffer, LineString, MultiLineString, MultiPolygon, Polygon};
 use std::f64::consts::{PI, TAU};
 
-pub const FLEXI: &[&str] = &[
-    "Coração",
-    "Seta",
-    "Seta dupla",
-    "Engrenagem",
-    "Cruz",
-    "Lua",
-    "Anel",
-    "Balão de fala",
-    "Gota",
-    "Flor",
-    "Etiqueta",
-    "Faixa",
-    "Explosão",
-    "Espiral",
-    "Trapézio",
-    "Paralelogramo",
-    "Setor",
-    "Moldura",
-];
-
 fn node(point: Pt, incoming: Option<Pt>, outgoing: Option<Pt>) -> Node {
     Node {
         point,
         incoming,
         outgoing,
-    }
-}
-fn corners(points: Vec<Pt>) -> Contour {
-    Contour {
-        nodes: points.into_iter().map(Node::corner).collect(),
-        closed: true,
     }
 }
 /// Arco por Béziers de até 45°, do ângulo `from` ao `to`, em radianos.
@@ -67,236 +40,6 @@ pub(crate) fn circle(center: Pt, r: Pt) -> Contour {
         closed: true,
     }
 }
-/// Forma no quadrado unitário, ajustada ao retângulo. `depth` vai de 0 a 1.
-pub fn flexi(kind: usize, frame: Bounds, points: usize, depth: f64, color: Color) -> Result<Shape> {
-    let name = FLEXI.get(kind).context("Forma desconhecida")?;
-    ensure!(
-        frame.size().iter().all(|v| *v > 0.1),
-        "Informe largura e altura maiores que zero"
-    );
-    let d = depth.clamp(0.02, 0.98);
-    let n = points.clamp(3, 60);
-    let mut curves = match kind {
-        0 => {
-            let dip = 0.12 + 0.3 * d;
-            vec![Contour {
-                nodes: vec![
-                    node([0.5, dip], Some([0.42, dip - 0.2]), Some([0.58, dip - 0.2])),
-                    node([1., 0.3], Some([1., 0.02]), Some([1., 0.58])),
-                    node([0.5, 1.], Some([0.68, 0.8]), Some([0.32, 0.8])),
-                    node([0., 0.3], Some([0., 0.58]), Some([0., 0.02])),
-                ],
-                closed: true,
-            }]
-        }
-        1 | 2 => {
-            let (t, head) = (0.5 - d * 0.45, 0.35);
-            let mut p = vec![
-                [1. - head, t],
-                [1. - head, 0.],
-                [1., 0.5],
-                [1. - head, 1.],
-                [1. - head, 1. - t],
-            ];
-            if kind == 1 {
-                p.extend([[0., 1. - t], [0., t]]);
-            } else {
-                p.extend([[head, 1. - t], [head, 1.], [0., 0.5], [head, 0.], [head, t]]);
-            }
-            vec![corners(p)]
-        }
-        3 | 12 => {
-            let inner = 0.5 * (1. - d * if kind == 3 { 0.5 } else { 0.8 });
-            let at = |r: f64, a: f64| [0.5 + r * a.cos(), 0.5 + r * a.sin()];
-            let mut p = Vec::new();
-            for i in 0..n {
-                let a = TAU * i as f64 / n as f64 - PI / 2.;
-                let s = TAU / n as f64;
-                if kind == 3 {
-                    p.extend([
-                        at(inner, a - s * 0.3),
-                        at(0.5, a - s * 0.18),
-                        at(0.5, a + s * 0.18),
-                        at(inner, a + s * 0.3),
-                    ]);
-                } else {
-                    p.extend([at(0.5, a), at(inner, a + s / 2.)]);
-                }
-            }
-            let mut out = vec![corners(p)];
-            if kind == 3 {
-                out.push(circle([0.5; 2], [inner * 0.4; 2]));
-            }
-            out
-        }
-        4 => {
-            let t = 0.5 - d * 0.45;
-            let u = 1. - t;
-            vec![corners(vec![
-                [t, 0.],
-                [u, 0.],
-                [u, t],
-                [1., t],
-                [1., u],
-                [u, u],
-                [u, 1.],
-                [t, 1.],
-                [t, u],
-                [0., u],
-                [0., t],
-                [t, t],
-            ])]
-        }
-        5 => {
-            let mut outer = arc_nodes([0.5; 2], [0.5; 2], PI / 2., PI * 1.5);
-            let inner = arc_nodes([0.5; 2], [0.5 * (1. - d); 2], PI * 1.5, PI / 2.);
-            outer.last_mut().unwrap().outgoing = inner[0].outgoing;
-            outer[0].incoming = inner.last().unwrap().incoming;
-            outer.extend(inner[1..inner.len() - 1].iter().copied());
-            vec![Contour {
-                nodes: outer,
-                closed: true,
-            }]
-        }
-        6 => vec![
-            circle([0.5; 2], [0.5; 2]),
-            circle([0.5; 2], [0.5 * (1. - d); 2]),
-        ],
-        7 => {
-            let r = 0.15 * d.max(0.1) * 2.;
-            let base = 0.76;
-            let mut nodes = Vec::new();
-            for (c, from) in [([1. - r, r], -PI / 2.), ([1. - r, base - r], 0.)] {
-                nodes.extend(arc_nodes(c, [r; 2], from, from + PI / 2.));
-            }
-            nodes.extend([[0.45, base], [0.2, 1.], [0.27, base]].map(Node::corner));
-            for (c, from) in [([r, base - r], PI / 2.), ([r, r], PI)] {
-                nodes.extend(arc_nodes(c, [r; 2], from, from + PI / 2.));
-            }
-            vec![Contour {
-                nodes,
-                closed: true,
-            }]
-        }
-        8 => {
-            let w = 0.25 + 0.25 * d;
-            vec![Contour {
-                nodes: vec![
-                    node([0.5, 0.], None, None),
-                    node(
-                        [0.5 + w, 0.66],
-                        Some([0.5 + w, 0.45]),
-                        Some([0.5 + w, 0.88]),
-                    ),
-                    node(
-                        [0.5, 1.],
-                        Some([0.5 + w * 0.6, 1.]),
-                        Some([0.5 - w * 0.6, 1.]),
-                    ),
-                    node(
-                        [0.5 - w, 0.66],
-                        Some([0.5 - w, 0.88]),
-                        Some([0.5 - w, 0.45]),
-                    ),
-                ],
-                closed: true,
-            }]
-        }
-        9 => {
-            let at = |r: f64, a: f64| [0.5 + r * a.cos(), 0.5 + r * a.sin()];
-            let (inner, s) = (0.5 * (1. - d * 0.7), TAU / n as f64);
-            let nodes = (0..n)
-                .flat_map(|i| {
-                    let a = s * i as f64 - PI / 2.;
-                    let out = inner + (0.5 - inner) * 1.33;
-                    // Uma pétala entre dois vales, com as alças para fora.
-                    [node(
-                        at(inner, a - s / 2.),
-                        Some(at(out, a - s / 2. - s * 0.12)),
-                        Some(at(out, a - s / 2. + s * 0.12)),
-                    )]
-                })
-                .collect();
-            vec![Contour {
-                nodes,
-                closed: true,
-            }]
-        }
-        10 => vec![
-            corners(vec![
-                [0.25 * d + 0.05, 0.],
-                [1., 0.],
-                [1., 1.],
-                [0.25 * d + 0.05, 1.],
-                [0., 0.5],
-            ]),
-            circle([0.25 * d + 0.08, 0.5], [0.05, 0.05]),
-        ],
-        11 => {
-            let e = 0.25 * d;
-            vec![corners(vec![
-                [0., 0.],
-                [1., 0.],
-                [1. - e, 0.5],
-                [1., 1.],
-                [0., 1.],
-                [e, 0.5],
-            ])]
-        }
-        13 => {
-            let turns = n as f64 / 3.;
-            let steps = (turns * 48.).ceil() as usize;
-            let path: Path = (0..=steps)
-                .map(|i| {
-                    let t = i as f64 / steps as f64;
-                    let (s, c) = (t * turns * TAU).sin_cos();
-                    [0.5 + 0.5 * t * c, 0.5 + 0.5 * t * s]
-                })
-                .collect();
-            vec![Contour::from_path(&path)]
-        }
-        14 => {
-            let e = 0.45 * d;
-            vec![corners(vec![[e, 0.], [1. - e, 0.], [1., 1.], [0., 1.]])]
-        }
-        15 => {
-            let e = 0.6 * d;
-            vec![corners(vec![[e, 0.], [1., 0.], [1. - e, 1.], [0., 1.]])]
-        }
-        16 => {
-            let mut nodes = arc_nodes([0.5; 2], [0.5; 2], -PI / 2., -PI / 2. + TAU * d);
-            nodes.push(Node::corner([0.5; 2]));
-            vec![Contour {
-                nodes,
-                closed: true,
-            }]
-        }
-        _ => {
-            let e = 0.45 * d;
-            vec![
-                corners(vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.]]),
-                corners(vec![[e, e], [1. - e, e], [1. - e, 1. - e], [e, 1. - e]]),
-            ]
-        }
-    };
-    // Ajusta o contorno real ao retângulo pedido.
-    let real = bounds([&Shape::from_curves("", curves.clone(), color)]).context("Forma vazia")?;
-    for c in &mut curves {
-        for n in &mut c.nodes {
-            n.transform(|p| {
-                std::array::from_fn(|i| {
-                    frame.min[i] + (p[i] - real.min[i]) * frame.size()[i] / real.size()[i].max(1e-9)
-                })
-            });
-        }
-    }
-    let mut shape = Shape::from_curves(name, curves, color);
-    if kind == 13 {
-        shape.fill = false;
-    }
-    Ok(shape)
-}
-
 /// Dente entre dois pontos. `sign` escolhe o lado.
 fn tab(a: Pt, b: Pt, sign: f64, size: f64, shift: f64) -> Vec<Node> {
     let l = distance(a, b).max(1e-9);
@@ -745,27 +488,6 @@ mod tests {
             vec![Bounds::between([x, y], [x + w, y + h]).rect()],
             INK,
         )
-    }
-
-    #[test]
-    fn flexible_shapes_fill_the_requested_frame() -> Result<()> {
-        let frame = Bounds::between([10., 20.], [60., 90.]);
-        for (kind, name) in FLEXI.iter().enumerate() {
-            for (points, depth) in [(3, 0.1), (8, 0.5), (24, 0.95)] {
-                let s = flexi(kind, frame, points, depth, INK)?;
-                let b = s.bbox();
-                for i in 0..2 {
-                    assert!((b.min[i] - frame.min[i]).abs() < 0.05, "{name}");
-                    assert!((b.max[i] - frame.max[i]).abs() < 0.05, "{name}");
-                }
-                assert!(s.curves.iter().all(Contour::valid));
-                if kind != 13 {
-                    assert!(s.polygons().unsigned_area() > 50., "{name}");
-                }
-            }
-        }
-        assert!(flexi(99, frame, 5, 0.5, INK).is_err());
-        Ok(())
     }
 
     #[test]

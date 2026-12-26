@@ -322,6 +322,10 @@ impl Session {
             match self.loading.take().unwrap().join() {
                 Ok(Ok(Picture { sizes: photo, art })) => {
                     self.recipe.hints.art = art && net::READY;
+                    if art {
+                        // Em um logotipo a mancha pequena é um ponto do i ou um acento.
+                        self.recipe.islands = 0.;
+                    }
                     self.first = self.recipe.clone();
                     // O recorte que roda sozinho ao abrir também é um passo: desfazer volta
                     // para a imagem inteira.

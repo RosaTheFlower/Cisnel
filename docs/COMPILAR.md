@@ -33,7 +33,7 @@ curl.exe -fsSL https://codeload.github.com/fablabnbg/inkscape-silhouette/zip/308
 tar.exe -xf target/transport.zip -C target
 ```
 
-PDF, AI, EPS e CDR usam o [Inkscape](https://inkscape.org/) e o [Ghostscript](https://ghostscript.com/) instalados em `C:\Program Files`.
+O próprio programa lê PDF e AI. EPS usa o [Ghostscript](https://ghostscript.com/) e CDR usa o [Inkscape](https://inkscape.org/), instalados em `C:\Program Files`.
 
 ## Testes
 
@@ -57,7 +57,7 @@ Quem distribuir uma versão mudada deve definir `$env:CISNEL_FONTE` com o endere
 O aviso de atualização lê a última versão da página de Releases. Para ele funcionar:
 
 1. O repositório precisa ser público. Em um repositório privado, o programa não enxerga as versões.
-2. A tag segue o número do `Cargo.toml`, como `v0.12.0`. Rascunho e pré-lançamento não são oferecidos.
+2. A tag segue o número do `Cargo.toml`, como `v0.13.0`. Rascunho e pré-lançamento não são oferecidos.
 3. O arquivo se chama `Cisnel.exe`. Uma cópia com Inkscape e Ghostscript vai junto como `Cisnel-completo.exe` e é oferecida a quem já usa a completa.
 4. O texto da versão aparece no aviso, em **O que mudou**.
 

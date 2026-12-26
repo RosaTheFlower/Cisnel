@@ -37,7 +37,7 @@ const fn kind(name: &'static str, knobs: &'static [Knob], make: Make) -> Kind {
     Kind { name, knobs, make }
 }
 /// O projeto guarda a posição nesta lista: uma forma nova entra sempre no fim.
-pub(crate) const KINDS: [Kind; 28] = [
+pub(crate) const KINDS: [Kind; 31] = [
     kind(
         "Estrela",
         &[
@@ -415,6 +415,75 @@ pub(crate) const KINDS: [Kind; 28] = [
             s,
         )]
     }),
+    kind(
+        "Faixa",
+        &[knob("Recorte das pontas", 0., 45., 12., "%")],
+        |v, s| {
+            let e = v[0] / 100.;
+            let list = [
+                [0., 0.],
+                [1., 0.],
+                [1. - e, 0.5],
+                [1., 1.],
+                [0., 1.],
+                [e, 0.5],
+            ];
+            scaled(&list, s, 0.)
+        },
+    ),
+    kind(
+        "Moldura",
+        &[
+            knob("Espessura", 2., 90., 24., "%"),
+            knob("Arredondar pontas", 0., 100., 0., "%"),
+        ],
+        |v, [w, h]| {
+            // A mesma largura dos quatro lados, também em uma moldura comprida.
+            let e = w.min(h) / 2. * v[0] / 100.;
+            let r = (w.min(h) / 2. * v[1] / 100.).max(0.);
+            let ring = |b: Bounds, r: f64| {
+                let [x, y] = b.min;
+                let [u, v] = b.max;
+                if r > 1e-4 {
+                    rounded(b, r)
+                } else {
+                    soften(&[[x, y], [u, y], [u, v], [x, v]], 0.)
+                }
+            };
+            vec![
+                ring(Bounds::between([0.; 2], [w, h]), r),
+                ring(Bounds::between([e; 2], [w - e, h - e]), r - e),
+            ]
+        },
+    ),
+    kind("Espiral", &[knob("Voltas", 1., 20., 4., "")], |v, s| {
+        let turns = v[0].round().max(1.);
+        let steps = turns as usize * 8;
+        let part = turns * TAU / steps as f64;
+        let nodes = (0..=steps)
+            .map(|i| {
+                let turn = part * i as f64;
+                let r = turn / (turns * TAU);
+                let here = polar(turn, r, s);
+                // A alça é um terço do passo na direção em que a espiral anda ali.
+                let grow = 1. / (turns * TAU);
+                let (sin, cos) = turn.sin_cos();
+                let go = [
+                    s[0] / 2. * (grow * sin + r * cos) * part / 3.,
+                    -s[1] / 2. * (grow * cos - r * sin) * part / 3.,
+                ];
+                Node {
+                    point: here,
+                    incoming: (i > 0).then_some([here[0] - go[0], here[1] - go[1]]),
+                    outgoing: (i < steps).then_some([here[0] + go[0], here[1] + go[1]]),
+                }
+            })
+            .collect();
+        vec![Contour {
+            nodes,
+            closed: false,
+        }]
+    }),
 ];
 pub(crate) const STAR: u8 = 0;
 pub(crate) const POLYGON: u8 = 1;
@@ -687,9 +756,11 @@ mod tests {
                 let f = Figure::new(i as u8, values, b);
                 assert!(f.valid(), "{}", kind.name);
                 let s = f.shape([0; 3]);
-                assert!(s.fill && of(&s).is_some(), "{} {values:?}", kind.name);
+                assert!(of(&s).is_some(), "{} {values:?}", kind.name);
+                // Só a espiral é uma linha aberta.
+                assert_eq!(s.fill, kind.name != "Espiral", "{}", kind.name);
                 let area = s.polygons().unsigned_area();
-                assert!(area > 1., "{} {values:?} {area}", kind.name);
+                assert!(area > 1. || !s.fill, "{} {values:?} {area}", kind.name);
                 let r = s.bbox();
                 for k in 0..2 {
                     assert!(

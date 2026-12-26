@@ -20,6 +20,7 @@ pub(crate) fn draw(p: &egui::Painter, r: Rect, kind: u8, ink: Color32) {
         "Semicírculo" => [SIDE, SIDE * 0.52],
         "Meia-lua" => [SIDE * 0.62, SIDE],
         "Seta" | "Seta dupla" => [SIDE, SIDE * 0.8],
+        "Faixa" => [SIDE, SIDE * 0.55],
         _ => [SIDE; 2],
     };
     let from = size.map(|v| (SIDE - v) / 2.);
