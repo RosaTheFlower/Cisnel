@@ -20,10 +20,17 @@ pub enum Tema {
 }
 pub const TEMAS: [(Tema, &str); 2] = [(Tema::Carbono, "Preto"), (Tema::Pluma, "Branco")];
 impl Tema {
+    #[cfg(test)]
     pub fn cores(self) -> &'static Cores {
         match self {
             Self::Carbono => &ESCURO,
             Self::Pluma => &CLARO,
+        }
+    }
+    fn step(self) -> usize {
+        match self {
+            Self::Carbono => 0,
+            Self::Pluma => STEPS,
         }
     }
     pub fn next(self) -> Self {
@@ -36,7 +43,13 @@ impl Tema {
 thread_local! {
     static NOW: Cell<Tema> = const { Cell::new(Tema::Carbono) };
     static VIDRO: Cell<bool> = const { Cell::new(false) };
+    /// Onde a tela está entre o Preto, 0, e o Branco, `STEPS`.
+    static STEP: Cell<usize> = const { Cell::new(0) };
+    static MOVING: Cell<bool> = const { Cell::new(false) };
 }
+/// Passos da passagem de um tema para o outro, e quanto ela dura em segundos.
+const STEPS: usize = 18;
+const PASSAGE: f64 = 0.3;
 
 pub struct Cores {
     /// Fundo das faixas.
@@ -75,6 +88,38 @@ pub struct Cores {
     pub solta: Color32,
     /// Bico, luz e sombra da marca.
     pub marca: [Color32; 3],
+}
+impl Cores {
+    /// Cada cor no caminho entre as duas, na parte `k`.
+    fn toward(&self, to: &Self, k: f32) -> Self {
+        let mix = |a: Color32, b: Color32| a.lerp_to_gamma(b, k);
+        Self {
+            janela: mix(self.janela, to.janela),
+            painel: mix(self.painel, to.painel),
+            elevado: mix(self.elevado, to.elevado),
+            borda: mix(self.borda, to.borda),
+            contorno: mix(self.contorno, to.contorno),
+            borda_forte: mix(self.borda_forte, to.borda_forte),
+            tinta: mix(self.tinta, to.tinta),
+            apoio: mix(self.apoio, to.apoio),
+            primaria: mix(self.primaria, to.primaria),
+            sobre_primaria: mix(self.sobre_primaria, to.sobre_primaria),
+            tinta_ativa: mix(self.tinta_ativa, to.tinta_ativa),
+            ativo: mix(self.ativo, to.ativo),
+            area: mix(self.area, to.area),
+            base: mix(self.base, to.base),
+            base_tinta: mix(self.base_tinta, to.base_tinta),
+            suporte1: mix(self.suporte1, to.suporte1),
+            suporte2: mix(self.suporte2, to.suporte2),
+            giro: mix(self.giro, to.giro),
+            erro: mix(self.erro, to.erro),
+            aviso: mix(self.aviso, to.aviso),
+            ok: mix(self.ok, to.ok),
+            vidro: mix(self.vidro, to.vidro),
+            solta: mix(self.solta, to.solta),
+            marca: std::array::from_fn(|i| mix(self.marca[i], to.marca[i])),
+        }
+    }
 }
 const fn cor(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
@@ -165,16 +210,33 @@ pub fn t(ui: &Ui) -> &'static Cores {
     pick(ui.visuals().dark_mode)
 }
 fn pick(dark: bool) -> &'static Cores {
-    if dark { &ESCURO } else { &CLARO }
+    match dark {
+        _ if MOVING.get() => current(),
+        true => &ESCURO,
+        false => &CLARO,
+    }
+}
+/// As cores deste quadro. No meio da troca de tema elas são uma mistura dos dois.
+fn current() -> &'static Cores {
+    static BETWEEN: std::sync::OnceLock<Vec<Cores>> = std::sync::OnceLock::new();
+    match STEP.get() {
+        0 => &ESCURO,
+        STEPS => &CLARO,
+        n => &BETWEEN.get_or_init(|| {
+            (0..=STEPS)
+                .map(|n| ESCURO.toward(&CLARO, n as f32 / STEPS as f32))
+                .collect()
+        })[n.min(STEPS)],
+    }
 }
 /// Fundo das faixas e dos painéis presos à borda.
 pub fn faixa() -> Color32 {
-    let c = NOW.get().cores();
+    let c = current();
     if VIDRO.get() { c.vidro } else { c.janela }
 }
 /// Fundo de janela solta e de menu.
 pub fn solta() -> Color32 {
-    let c = NOW.get().cores();
+    let c = current();
     if VIDRO.get() { c.solta } else { c.painel }
 }
 /// Fundo da área de desenho, que com o vidro é o próprio fundo da janela.
@@ -182,7 +244,7 @@ pub fn area() -> Color32 {
     if VIDRO.get() {
         Color32::TRANSPARENT
     } else {
-        NOW.get().cores().area
+        current().area
     }
 }
 pub fn vidro() -> bool {
@@ -201,7 +263,7 @@ pub fn titulo(size: f32) -> FontId {
 }
 
 fn visuals(tema: Tema) -> Visuals {
-    let c = tema.cores();
+    let c = current();
     let dark = tema != Tema::Pluma;
     let mut v = if dark {
         Visuals::dark()
@@ -295,14 +357,48 @@ pub fn style(ctx: &egui::Context) {
         // Quem liga o movimento é a janela de verdade, em `motion::apply`.
         style.animation_time = 0.;
     });
+    STEP.set(Tema::default().step());
+    MOVING.set(false);
     dress(ctx, Tema::default(), false);
 }
-/// Escolhe o tema e se os painéis são de vidro.
+/// Escolhe o tema e se os painéis são de vidro. Trocar de tema passa de um para o outro aos
+/// poucos, a não ser que as animações estejam desligadas.
 pub fn apply(ctx: &egui::Context, tema: Tema, glass: bool) {
-    let key = egui::Id::new("tema vestido");
-    if ctx.data(|d| d.get_temp(key)) != Some((tema, glass)) || NOW.get() != tema {
-        dress(ctx, tema, glass);
+    let (key, way) = (
+        egui::Id::new("tema vestido"),
+        egui::Id::new("troca de tema"),
+    );
+    let last = ctx.data(|d| d.get_temp::<(Tema, bool)>(key));
+    let end = tema.step();
+    let now = ctx.input(|i| i.time);
+    if last != Some((tema, glass)) || NOW.get() != tema {
         ctx.data_mut(|d| d.insert_temp(key, (tema, glass)));
+        // Na abertura do programa não há de onde partir.
+        let from = STEP.get();
+        if last.is_some_and(|l| l.0 != tema) && from != end && motion::on(ctx) {
+            ctx.data_mut(|d| d.insert_temp(way, (from, now)));
+            MOVING.set(true);
+        } else {
+            MOVING.set(false);
+            ctx.data_mut(|d| d.remove::<(usize, f64)>(way));
+            STEP.set(end);
+        }
+        dress(ctx, tema, glass);
+        ctx.request_repaint();
+    }
+    if let Some((from, start)) = ctx.data(|d| d.get_temp::<(usize, f64)>(way)) {
+        let k = ((now - start) / PASSAGE).clamp(0., 1.);
+        let k = egui::emath::easing::cubic_in_out(k as f32);
+        let step = from as f32 + (end as f32 - from as f32) * k;
+        let step = step.round() as usize;
+        if step != STEP.get() {
+            STEP.set(step);
+            dress(ctx, tema, glass);
+        }
+        if k >= 1. {
+            MOVING.set(false);
+            ctx.data_mut(|d| d.remove::<(usize, f64)>(way));
+        }
         ctx.request_repaint();
     }
 }
@@ -552,4 +648,34 @@ fn every_sign_in_the_texts_has_a_drawing() {
             }
         }
     }
+}
+
+#[test]
+fn the_theme_changes_little_by_little_and_at_once_without_motion() {
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let frame = |time: f64, tema| {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut seen = Color32::TRANSPARENT;
+        let _ = ctx.run(input, |ctx| {
+            apply(ctx, tema, false);
+            seen = of(ctx).painel;
+        });
+        seen
+    };
+    motion::apply(&ctx, true);
+    assert_eq!(frame(1., Tema::Carbono), ESCURO.painel);
+    let light: Vec<u8> = (0..=6)
+        .map(|i| frame(2. + f64::from(i) * PASSAGE / 6., Tema::Pluma).r())
+        .collect();
+    assert!(
+        light.is_sorted() && light[3] > 60 && light[3] < 200,
+        "{light:?}"
+    );
+    assert_eq!(frame(3., Tema::Pluma), CLARO.painel);
+    motion::apply(&ctx, false);
+    assert_eq!(frame(4., Tema::Carbono), ESCURO.painel);
 }

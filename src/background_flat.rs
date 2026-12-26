@@ -116,8 +116,9 @@ fn solve(mut m: [[f64; 3]; 3], mut r: [f64; 3]) -> Option<[f32; 3]> {
         for j in 0..3 {
             if j != i {
                 let k = m[j][i] / m[i][i];
-                for c in i..3 {
-                    m[j][c] -= k * m[i][c];
+                let line = m[i];
+                for (v, p) in m[j].iter_mut().zip(line) {
+                    *v -= k * p;
                 }
                 r[j] -= k * r[i];
             }
