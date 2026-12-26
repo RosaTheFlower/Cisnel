@@ -171,10 +171,16 @@ fn describe(before: &Doc, after: &Doc) -> String {
     if b > a {
         let name = after.shapes.last().map_or("", |s| s.name.as_str());
         let short: String = name.lines().next().unwrap_or("").chars().take(22).collect();
-        return format!("Adicionar {} peça(s) • {short}", b - a);
+        return format!(
+            "Adicionar {} • {short}",
+            crate::ui::count(b - a, "peça", "peças")
+        );
     }
     if a > b {
-        return format!("Remover ou unir {} peça(s)", a - b);
+        return format!(
+            "Remover ou unir {}",
+            crate::ui::count(a - b, "peça", "peças")
+        );
     }
     let changed: Vec<_> = before
         .shapes
@@ -209,7 +215,10 @@ fn describe(before: &Doc, after: &Doc) -> String {
     } else {
         "Transformar"
     };
-    format!("{what} • {} peça(s)", changed.len())
+    format!(
+        "{what} • {}",
+        crate::ui::count(changed.len(), "peça", "peças")
+    )
 }
 fn row(
     ui: &mut Ui,
@@ -325,7 +334,7 @@ impl App {
             }
             return;
         };
-        if ui.small_button("‹ Todas as ferramentas").clicked() {
+        if crate::shell::edit_sections::act(ui, "‹ Todas as ferramentas").clicked() {
             self.desktop.section = None;
             return;
         }
@@ -758,9 +767,9 @@ impl App {
         self.go(ui, "Distribuir na linha", on, |a| {
             a.sel.sort_unstable();
             let mut items = a.chosen();
-            let guide = items.remove(0);
+            let guide = items.remove(0).drawn().into_owned();
             ensure!(
-                guide.raster.is_none() && guide.paths.len() == 1,
+                guide.paths.len() == 1,
                 "A linha guia precisa ser um só traço. Envie a linha para trás."
             );
             let (n, turn, shift) = a.util.path;
@@ -803,7 +812,7 @@ impl App {
         amount(ui, "Opacidade", &mut s.3, 1. ..=100., "%", 0);
         ui.horizontal(|ui| {
             ui.label("Cor");
-            ui.color_edit_button_srgb(&mut s.4);
+            crate::shell::color_picker::button(ui, &mut s.4);
         });
         let on = self.picked();
         self.go(ui, "Criar sombra", on, |a| {
@@ -879,7 +888,7 @@ impl App {
                 amount(ui, label, v, -200. ..=200., "mm", 1);
             }
             amount(ui, "Altura do padrão", &mut t.stretch, 10. ..=400., "%", 0);
-            if ui.button("Restaurar").clicked() {
+            if crate::shell::edit_sections::act(ui, "Restaurar").clicked() {
                 *t = Default::default();
             }
         });
@@ -949,14 +958,18 @@ impl App {
     fn magnet_ui(&mut self, ui: &mut Ui) {
         ui.check(&mut self.util.keep, "Recortar o fundo da imagem");
         if let Some(m) = &self.util.magnet {
-            ui.label(format!("{} ponto(s) marcados", m.anchors.len()));
+            ui.label(crate::ui::count(
+                m.anchors.len(),
+                "ponto marcado",
+                "pontos marcados",
+            ));
             note(
                 ui,
                 "Clique ao longo da borda. Clique no primeiro ponto ou use Enter para fechar. Backspace volta um ponto.",
             );
             let ready = m.anchors.len() > 2;
             self.go(ui, "Concluir contorno", ready, App::finish_magnet);
-            if ui.button("Cancelar").clicked() {
+            if crate::shell::edit_sections::act(ui, "Cancelar").clicked() {
                 self.util.magnet = None;
                 self.tool = Tool::Select;
             }
@@ -1243,12 +1256,16 @@ impl App {
             let shapes = a.chosen();
             let text = a.util.letters.clone();
             let n = font_maker::assign(&mut a.util.maker, &shapes, &text)?;
-            a.message = format!("{n} letra(s) na fonte");
+            a.message = format!("{} na fonte", crate::ui::count(n, "letra", "letras"));
             a.util.letters.clear();
             Ok(())
         });
         ui.separator();
-        ui.label(format!("{} letra(s) prontas", self.util.maker.glyphs.len()));
+        ui.label(crate::ui::count(
+            self.util.maker.glyphs.len(),
+            "letra pronta",
+            "letras prontas",
+        ));
         let mut remove = None;
         ui.horizontal_wrapped(|ui| {
             for c in self.util.maker.glyphs.keys() {
@@ -1389,7 +1406,10 @@ impl App {
         ui.label(if found.is_empty() {
             "Nenhum erro encontrado".to_owned()
         } else {
-            format!("{} palavra(s) para conferir", found.len())
+            format!(
+                "{} para conferir",
+                crate::ui::count(found.len(), "palavra", "palavras")
+            )
         });
         let mut action = None;
         for (n, (i, r, tips)) in found.into_iter().enumerate() {
@@ -1409,7 +1429,7 @@ impl App {
                             action = Some((i, r.clone(), Some(tip)));
                         }
                     }
-                    if ui.small_button("Ignorar").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Ignorar").clicked() {
                         action = Some((i, r.clone(), None));
                     }
                 });
@@ -1704,10 +1724,10 @@ mod tests {
         b.app.sel = vec![0];
         b.app.change(|s| s.translate([3., 0.]));
         b.app.open_utility("Histórico");
-        b.click("3. Adicionar 1 peça(s) • R");
+        b.click("3. Adicionar 1 peça • R");
         assert_eq!(b.app.doc.shapes.len(), 2);
         assert_eq!((b.app.undo.len(), b.app.redo.len()), (2, 3));
-        b.click("6. Mover • 1 peça(s)");
+        b.click("6. Mover • 1 peça");
         assert_eq!(b.app.doc.shapes.len(), 4);
         assert_eq!(b.app.doc.shapes[0].bbox().min[0], 3.);
         b.click("1. Início do histórico");

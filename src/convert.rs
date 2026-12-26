@@ -112,6 +112,24 @@ fn extension(file: &FilePath) -> String {
 fn vector_target(ext: &str) -> bool {
     TO.iter().any(|t| t.0 == ext && t.2)
 }
+/// A primeira página, em tamanho de miniatura.
+pub(crate) fn first_page<T>(file: &FilePath, f: impl FnOnce(Page) -> Result<T>) -> Result<T> {
+    let plan = Plan {
+        ext: "png",
+        dpi: 96,
+        pages: "1".into(),
+        ..Plan::default()
+    };
+    let mut f = Some(f);
+    let mut out = None;
+    each_page(file, &plan, &usvg::Options::default(), &mut |_, page| {
+        if let Some(f) = f.take() {
+            out = Some(f(page)?);
+        }
+        Ok(())
+    })?;
+    out.context("Arquivo sem páginas")
+}
 /// Foto com a rotação da câmera já aplicada.
 fn photo(file: &FilePath) -> Result<RgbaImage> {
     let mut decoder = ImageReader::open(file)?
@@ -206,7 +224,10 @@ fn each_page(
         Some(size) => doc.size = size,
         None => {
             // A folha abraça o desenho, com a folga da linha mais grossa.
-            let b = bounds(&doc.shapes).context("O arquivo não tem desenho")?;
+            // Uma imagem mantém as margens transparentes que veio com ela.
+            let b = (doc.shapes.iter().map(Shape::frame))
+                .reduce(|a, b| a.with(b.min).with(b.max))
+                .context("O arquivo não tem desenho")?;
             let wide = doc
                 .shapes
                 .iter()
@@ -280,7 +301,7 @@ fn pdf_pages(
     }
     Ok(())
 }
-fn on_white(img: &mut RgbaImage) {
+pub(crate) fn on_white(img: &mut RgbaImage) {
     for p in img.pixels_mut() {
         let a = u32::from(p[3]);
         for c in 0..3 {

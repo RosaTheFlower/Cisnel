@@ -118,6 +118,7 @@ impl Images {
                 let (big, ctx) = (data.clone(), ctx.clone());
                 let worker = std::thread::spawn(move || {
                     let color = to_screen(&big, max);
+                    big.outline();
                     ctx.request_repaint();
                     big.settle();
                     color
@@ -519,7 +520,7 @@ impl App {
                 if self.images.by_color {
                     ui.horizontal(|ui| {
                         ui.label("Cor da imagem");
-                        ui.color_edit_button_srgb(&mut self.images.target);
+                        crate::shell::color_picker::button(ui, &mut self.images.target);
                     });
                     if let Some(data) = source.and_then(|i| self.doc.shapes[i].raster.clone())
                         && let Err(error) = self.images.eyedropper(ui, &data)
@@ -632,13 +633,12 @@ impl App {
                 ui,
                 "Clique nos quatro cantos da folha em sentido horário, a partir do superior esquerdo.",
             );
-            if ui.button("Cancelar marcação").clicked() {
+            if crate::shell::edit_sections::act(ui, "Cancelar marcação").clicked() {
                 self.images.calibration = None;
             }
             return;
         }
-        if ui
-            .button("Detectar a folha e endireitar")
+        if crate::shell::edit_sections::act(ui, "Detectar a folha e endireitar")
             .on_hover_text("Usa a maior borda retangular da foto e ajusta ao tamanho da página.")
             .clicked()
         {
@@ -653,7 +653,7 @@ impl App {
                 Ok(())
             })
         }
-        if ui.button("Marcar os quatro cantos").clicked() {
+        if crate::shell::edit_sections::act(ui, "Marcar os quatro cantos").clicked() {
             self.images.calibration = Some((i, vec![]));
             self.tool = Tool::Select;
         }
@@ -1037,7 +1037,7 @@ impl App {
             {
                 amount(ui, label, v, 0. ..=100., "%", 0);
             }
-            if ui.button("Imagem inteira").clicked() {
+            if crate::shell::edit_sections::act(ui, "Imagem inteira").clicked() {
                 settings.area = Stipple::default().area;
             }
         });
@@ -1046,7 +1046,7 @@ impl App {
         if old != *settings || cache.as_ref().is_some_and(|(s, _)| s != source) {
             *cache = None;
         }
-        if ui.button("Pré-visualizar pontos").clicked() {
+        if crate::shell::edit_sections::act(ui, "Pré-visualizar pontos").clicked() {
             match settings.points(source) {
                 Ok(points) => *cache = Some((source.clone(), points)),
                 Err(err) => self.message = err.to_string(),
@@ -1167,16 +1167,16 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(
-                    valid && self.images.crop_margins != [0.; 4],
-                    egui::Button::new("Recortar"),
-                )
-                .clicked()
+            if crate::shell::edit_sections::act_on(
+                ui,
+                valid && self.images.crop_margins != [0.; 4],
+                "Recortar",
+            )
+            .clicked()
             {
                 self.run(|a| a.crop_selected(index));
             }
-            if ui.button("Zerar margens").clicked() {
+            if crate::shell::edit_sections::act(ui, "Zerar margens").clicked() {
                 self.images.crop_margins = [0.; 4];
             }
         });

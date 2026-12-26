@@ -5,8 +5,32 @@ use egui::{Stroke, vec2};
 use geo::BooleanOps;
 use std::borrow::Cow;
 
+/// Uma imagem com corte vira duas peças: a imagem, que é impressa, e a linha do desenho dela.
+pub(crate) fn cut_pictures(mut doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
+    let wanted = |s: &Shape| s.raster.is_some() && s.action != Action::Print && !s.hidden;
+    if !doc.shapes.iter().any(wanted) {
+        return doc;
+    }
+    let list = &mut doc.to_mut().shapes;
+    for mut s in std::mem::take(list) {
+        if !wanted(&s) {
+            list.push(s);
+            continue;
+        }
+        let mut line = s.drawn().into_owned();
+        // A cor da linha é a que os filtros do Enviar mostram.
+        line.color = s.appearance.edge.unwrap_or(s.color);
+        line.appearance.edge = None;
+        line.fill = false;
+        line.no_print = true;
+        s.action = Action::Print;
+        s.send_outline = false;
+        list.extend([s, line]);
+    }
+    doc
+}
 pub(crate) fn outlined_document(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
-    let mut doc = crate::shadow::cut_around(doc);
+    let mut doc = crate::shadow::cut_around(cut_pictures(doc));
     let selected =
         |s: &Shape| s.send_outline && s.action == Action::Cut && !s.hidden && s.raster.is_none();
     if !doc.shapes.iter().any(selected) {
@@ -156,21 +180,19 @@ impl App {
         if outline
             && self.sel.iter().any(|&i| {
                 let s = &self.doc.shapes[i];
-                s.raster.is_some() || s.paths.is_empty() || !s.paths.iter().all(closed)
+                s.paths.is_empty() || !s.paths.iter().all(closed)
             })
         {
-            self.error = Some("Selecione apenas contornos vetoriais fechados".into());
+            self.error = Some("Selecione apenas formas fechadas".into());
             return;
         }
         if !ignore {
             self.fleet.setup.action = Action::Cut;
         }
         self.change(|s| {
-            if s.raster.is_none() {
-                s.action = if ignore { Action::Print } else { Action::Cut };
-                s.send_outline = outline;
-                s.send_holder = if ignore { 0 } else { holder };
-            }
+            s.action = if ignore { Action::Print } else { Action::Cut };
+            s.send_outline = outline && !ignore;
+            s.send_holder = if ignore { 0 } else { holder };
         });
     }
 }

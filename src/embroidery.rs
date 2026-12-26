@@ -13,7 +13,7 @@ fn python(script: &str, path: &std::path::Path) -> Result<Vec<u8>> {
     let folder = libs()?;
     ensure!(
         folder.join("pyembroidery").is_dir(),
-        "Execute build.ps1 -WithEmbroidery para instalar o leitor de bordados"
+        "O leitor de bordados vem no Cisnel.exe completo"
     );
     let mut command = crate::components::python()?;
     #[cfg(windows)]
@@ -114,7 +114,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         crate::ui::dot(ui, thread.color);
                         ui.label(format!("{} · camada {}", thread.name, thread.layer));
-                        ui.button("Copiar para corte").clicked()
+                        crate::shell::edit_sections::act(ui, "Copiar para corte").clicked()
                     }).inner
                 }).inner;
                 if clicked {
@@ -124,7 +124,11 @@ impl App {
                         let count = cut.paths.len();
                         let skipped = source.paths.len() - count;
                         app.add(vec![cut], false);
-                        app.message = format!("Aplique • {count} contorno(s) para corte • {skipped} percurso(s) ignorado(s)");
+                        app.message = format!(
+                            "Aplique • {} para corte • {}",
+                            crate::ui::count(count, "contorno", "contornos"),
+                            crate::ui::count(skipped, "percurso ignorado", "percursos ignorados")
+                        );
                         Ok(())
                     });
                     break;

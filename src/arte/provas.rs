@@ -262,7 +262,7 @@ fn layers_go_to_the_drawing_and_come_back_in_place() -> Result<()> {
     // A camada em branco não vira peça. As outras ficam na mesma ordem.
     let names: Vec<_> = t.app.doc.shapes.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["Selo", "Faixa"]);
-    let b = t.app.doc.shapes[0].bbox();
+    let b = t.app.doc.shapes[0].frame();
     assert!((b.min[0] - 92. * 0.254).abs() < 0.01, "{b:?}");
     // No Desenhar a peça anda como qualquer outra.
     t.app.checkpoint();

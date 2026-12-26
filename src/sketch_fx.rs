@@ -284,11 +284,9 @@ pub(crate) fn zigzag(rows: Vec<Path>, area: &geo::MultiPolygon<f64>, step: f64) 
 }
 
 pub(crate) fn apply(s: &Shape, spec: Spec) -> Result<Shape> {
+    let s = &*s.drawn();
     let look = &spec.look;
-    ensure!(
-        s.raster.is_none() && !s.paths.is_empty(),
-        "Selecione um vetor"
-    );
+    ensure!(!s.paths.is_empty(), "Selecione uma peça");
     ensure!(
         spec.fill == SketchFill::None || s.paths.iter().all(closed),
         "Feche os caminhos antes de preencher"

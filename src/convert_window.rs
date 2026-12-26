@@ -88,7 +88,10 @@ impl App {
             s.finished.then(|| s.clone())
         });
         if let Some(p) = ended {
-            self.message = format!("Conversor: {} arquivo(s) prontos", p.saved.len());
+            self.message = format!(
+                "Conversor: {}",
+                crate::ui::count(p.saved.len(), "arquivo pronto", "arquivos prontos")
+            );
             self.converter.last = Some(p);
             self.converter.job = None;
         }
@@ -199,9 +202,9 @@ impl App {
             note(
                 ui,
                 &format!(
-                    "{:.0}% • {} arquivo(s) prontos",
+                    "{:.0}% • {}",
                     p.done * 100.,
-                    p.saved.len()
+                    crate::ui::count(p.saved.len(), "arquivo pronto", "arquivos prontos")
                 ),
             );
             let size = vec2(ui.available_width(), 32.);
@@ -229,7 +232,11 @@ impl App {
             let dir = p.saved[0].parent().unwrap_or(std::path::Path::new(""));
             ui.colored_label(
                 c.ok,
-                format!("{} arquivo(s) em {}", p.saved.len(), dir.display()),
+                format!(
+                    "{} em {}",
+                    crate::ui::count(p.saved.len(), "arquivo", "arquivos"),
+                    dir.display()
+                ),
             );
         }
         for (f, e) in &p.failed {

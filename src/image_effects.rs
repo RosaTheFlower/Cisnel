@@ -149,10 +149,8 @@ impl Effect {
 const DPI: f64 = 300.;
 /// Máscara suavizada da forma, com margem em mm.
 fn mask(s: &Shape, margin: f64) -> Result<(RgbaImage, Bounds)> {
-    ensure!(
-        s.raster.is_none() && s.paths.iter().all(closed),
-        "Selecione uma forma vetorial fechada"
-    );
+    let s = &*s.drawn();
+    ensure!(s.paths.iter().all(closed), "Selecione uma forma fechada");
     let b = s.bbox().pad(margin);
     let size = b.size();
     let dpi = DPI.min(4000. * 25.4 / size[0].max(size[1]));
@@ -323,11 +321,7 @@ pub fn texture(s: &Shape, src: &RgbaImage, tile: &Tile) -> Result<Shape> {
 }
 pub fn soft_shadow(s: &Shape, offset: Pt, blur: f64, color: Color, opacity: u8) -> Result<Shape> {
     ensure!((0.1..=50.).contains(&blur), "Desfoque inválido");
-    let source = if s.raster.is_some() {
-        Shape::new("", vec![s.paths[0].clone()], INK)
-    } else {
-        s.clone()
-    };
+    let source = s.drawn().into_owned();
     let (img, frame) = mask(&source, blur * 3.)?;
     // Desfoca em resolução menor: o resultado é o mesmo e muito mais rápido.
     let k = f64::from(img.width()) / frame.size()[0];

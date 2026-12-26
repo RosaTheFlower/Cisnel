@@ -9,7 +9,7 @@
 use super::blend::{self, Blend};
 use super::pixels::{Area, Pixels};
 use super::{Art, Layer, compose, effects, fill};
-use crate::model::{Action, Bounds, Doc, INK, Pt, Shape, bounds};
+use crate::model::{Action, Bounds, Doc, INK, Pt, Shape};
 use crate::picture::Picture;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -144,7 +144,9 @@ fn drawn(shapes: &[Shape], dpi: u32) -> Pixels {
     let seen = || shapes.iter().filter(|s| !s.hidden);
     let mut list: Vec<Shape> = seen().cloned().collect();
     let shades: Vec<_> = seen().filter_map(Shape::shadow_view).collect();
-    let Some(b) = bounds(list.iter().chain(&shades)) else {
+    let Some(b) =
+        (list.iter().chain(&shades).map(Shape::frame)).reduce(|a, b| a.with(b.min).with(b.max))
+    else {
         return Pixels::default();
     };
     let line = |s: &Shape| f64::from(s.appearance.width);
@@ -725,7 +727,7 @@ pub fn mixed(below: &[Shape], s: &Shape, size: Pt, dpi: u32) -> Option<Shape> {
     let piece = s.piece()?;
     let base = piece.base()?;
     let sheet = Bounds::between([0.; 2], size);
-    let b = s.bbox();
+    let b = s.frame();
     let low = [0, 1].map(|i| b.min[i].max(sheet.min[i]));
     let high = [0, 1].map(|i| b.max[i].min(sheet.max[i]));
     if (0..2).any(|i| high[i] <= low[i]) {
@@ -752,7 +754,7 @@ pub fn mixed(below: &[Shape], s: &Shape, size: Pt, dpi: u32) -> Option<Shape> {
     };
     let near = |o: &&Shape| {
         let far = o.appearance.width as f64 + 60.;
-        let c = o.bbox().pad(far);
+        let c = o.frame().pad(far);
         !o.hidden && !o.no_print && (0..2).all(|i| c.min[i] <= b.max[i] && c.max[i] >= b.min[i])
     };
     let back = shot(below.iter().filter(near).map(part).collect())?;

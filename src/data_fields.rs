@@ -207,7 +207,7 @@ impl Table {
                         ui.colored_label(ui.visuals().error_fg_color, e.to_string());
                     }
                 }
-                if ui.button("Usar valores do projeto").clicked() {
+                if crate::shell::edit_sections::act(ui, "Usar valores do projeto").clicked() {
                     self.parameters = [None; 5];
                 }
             }
@@ -252,7 +252,7 @@ impl App {
         }
         if self.doc.shapes.iter().any(|s| s.image_field.is_some()) {
             ui.label("A foto ocupa toda a moldura. Célula vazia omite a imagem.");
-            if ui.button("Pasta de imagens…").clicked()
+            if crate::shell::edit_sections::act(ui, "Pasta de imagens…").clicked()
                 && let Some(folder) = rfd::FileDialog::new().pick_folder()
             {
                 self.table.image_folder = Some(folder);

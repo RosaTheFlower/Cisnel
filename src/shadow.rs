@@ -58,7 +58,7 @@ impl Shadow {
 }
 
 /// Silhueta de uma imagem em uma cor só, com a transparência original.
-fn solid_shape(data: &Arc<Picture>, [r, g, b]: Color) -> Arc<Picture> {
+pub(crate) fn solid_shape(data: &Arc<Picture>, [r, g, b]: Color) -> Arc<Picture> {
     let data = data.clone();
     Arc::new(Picture::later(data.heavy(), move || {
         let mut img = images::decode(&data).ok()?;
@@ -129,9 +129,13 @@ impl Shape {
         self.shade(|data, _| stencil(data))
     }
 }
-/// Troca cada sombra viva por uma peça logo atrás da original.
+/// Troca cada sombra viva por uma peça logo atrás da original, e o contorno de cada imagem
+/// por uma linha própria.
 pub fn cast(doc: &Doc) -> Cow<'_, Doc> {
-    if doc.shapes.iter().all(|s| s.appearance.shadow.is_none()) {
+    let plain = |s: &Shape| {
+        s.appearance.shadow.is_none() && (s.raster.is_none() || s.appearance.edge.is_none())
+    };
+    if doc.shapes.iter().all(plain) {
         return Cow::Borrowed(doc);
     }
     let mut page = doc.clone();
@@ -140,7 +144,13 @@ pub fn cast(doc: &Doc) -> Cow<'_, Doc> {
         .flat_map(|mut s| {
             let shade = s.shadow_shape();
             s.appearance.shadow = None;
-            shade.into_iter().chain([s])
+            let line = s.picture_line(true);
+            if line.is_some() {
+                s.appearance.edge = None;
+            }
+            let behind = s.appearance.behind;
+            let (under, over) = if behind { (line, None) } else { (None, line) };
+            (shade.into_iter().chain(under)).chain([s]).chain(over)
         })
         .collect();
     Cow::Owned(page)

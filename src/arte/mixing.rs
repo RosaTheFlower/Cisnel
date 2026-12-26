@@ -46,9 +46,9 @@ impl App {
                 if s.hidden || !s.mixes() {
                     continue;
                 }
-                let area = s.bbox().pad(5.);
+                let area = s.frame().pad(5.);
                 let near = |o: &&Shape| {
-                    let c = o.bbox();
+                    let c = o.frame();
                     !o.hidden && (0..2).all(|i| c.min[i] <= area.max[i] && c.max[i] >= area.min[i])
                 };
                 let same = |m: &&mut Mix| {

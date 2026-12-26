@@ -128,6 +128,9 @@ impl Tab {
             .map(|s| s.to_string_lossy().to_string())
             .or_else(|| self.import_name.clone())
     }
+    pub(crate) fn glance(&self) -> (&Doc, Option<&PathBuf>, bool) {
+        (&self.doc, self.file.as_ref(), self.doc != self.saved)
+    }
     fn label(&self, i: usize) -> String {
         let name = self
             .name()
@@ -220,7 +223,8 @@ impl App {
             || rfd::MessageDialog::new()
                 .set_title("Fechar o Cisnel")
                 .set_description(format!(
-                    "Descartar as alterações de {n} projeto(s) com edições pendentes?"
+                    "Fechar sem salvar as mudanças de {}?",
+                    crate::ui::count(n, "projeto", "projetos")
                 ))
                 .set_buttons(rfd::MessageButtons::YesNo)
                 .show()
@@ -244,6 +248,14 @@ impl App {
     }
     pub(crate) fn tab_count(&self) -> usize {
         self.workspace.tabs.len() + 1
+    }
+    /// Página, arquivo e se falta salvar, de uma aba qualquer.
+    pub(crate) fn open_tab(&self, index: usize) -> (&Doc, Option<&PathBuf>, bool) {
+        let now = self.workspace.current;
+        if index == now {
+            return (&self.doc, self.file.as_ref(), self.doc != self.saved);
+        }
+        self.workspace.tabs[index - usize::from(index > now)].glance()
     }
     pub(crate) fn tab_title(&self, index: usize) -> String {
         let active = self.workspace.current;
@@ -616,8 +628,7 @@ impl App {
                                 .desired_width(f32::INFINITY),
                         );
                         let enabled = !w.new_folder.trim().is_empty();
-                        create = ui
-                            .add_enabled(enabled, egui::Button::new("Criar pasta"))
+                        create = crate::shell::edit_sections::act_on(ui, enabled, "Criar pasta")
                             .clicked()
                             || (enabled
                                 && edit.lost_focus()
@@ -634,12 +645,12 @@ impl App {
                                         .hint_text("Novo nome")
                                         .desired_width(f32::INFINITY),
                                 );
-                                rename = ui
-                                    .add_enabled(
-                                        !w.rename_folder.trim().is_empty(),
-                                        egui::Button::new("Confirmar renomeação"),
-                                    )
-                                    .clicked();
+                                rename = crate::shell::edit_sections::act_on(
+                                    ui,
+                                    !w.rename_folder.trim().is_empty(),
+                                    "Confirmar renomeação",
+                                )
+                                .clicked();
                             });
                         });
                     }
@@ -708,15 +719,15 @@ impl App {
  });
  ui.horizontal_wrapped(|ui|{
  if primary(ui,"Escolher pasta") && let Some(dir)=rfd::FileDialog::new().pick_folder(){self.run(|a|a.workspace.list(dir))}
- if ui.add_enabled(self.workspace.folder.is_some(), egui::Button::new("Importar arquivos…"))
+ if crate::shell::edit_sections::act_on(ui, self.workspace.folder.is_some(), "Importar arquivos…")
      .on_hover_text("Copiar para a pasta exibida sem substituir arquivos existentes").clicked()
      && let Some(paths) = rfd::FileDialog::new().add_filter("Biblioteca", LIBRARY_EXTENSIONS).pick_files()
  {
      self.run(|app| app.import_library_files(paths));
  }
- if ui.button("Atualizar").clicked() && let Some(dir)=self.workspace.folder.clone(){self.run(|a|a.workspace.list(dir))}
+ if crate::shell::edit_sections::act(ui, "Atualizar").clicked() && let Some(dir)=self.workspace.folder.clone(){self.run(|a|a.workspace.list(dir))}
 
- if ui.button("Voltar ao editor").clicked(){self.workspace.library=false;}
+ if crate::shell::edit_sections::act(ui, "Voltar ao editor").clicked(){self.workspace.library=false;}
  if !self.workspace.list_view {ui.add_space(6.);ui.spacing_mut().slider_width=84.;ui.add(egui::Slider::new(&mut self.workspace.icon_zoom,-60..=100).show_value(false)).on_hover_text("Tamanho das miniaturas");}
  });
  if let Some(dir)=self.workspace.branch.as_ref().or(self.workspace.folder.as_ref()){ui.label(dir.display().to_string());}
@@ -902,12 +913,12 @@ fn asset_menu(
                 path.extension().unwrap_or_default().to_string_lossy()
             ));
         });
-        if ui
-            .add_enabled(
-                !stem.trim().is_empty() && stem.trim() != original,
-                egui::Button::new("Confirmar renomeação"),
-            )
-            .clicked()
+        if crate::shell::edit_sections::act_on(
+            ui,
+            !stem.trim().is_empty() && stem.trim() != original,
+            "Confirmar renomeação",
+        )
+        .clicked()
         {
             *action = Some(FileAction::Rename(path.to_owned(), stem));
             ui.data_mut(|data| data.remove::<String>(key));
@@ -959,12 +970,12 @@ impl Workspace {
                     file.marked = false;
                 }
             }
-            if ui.button("Selecionar resultados").clicked() {
+            if crate::shell::edit_sections::act(ui, "Selecionar resultados").clicked() {
                 for &i in active {
                     self.files[i].marked = true;
                 }
             }
-            if ui.button("Limpar seleção").clicked() {
+            if crate::shell::edit_sections::act(ui, "Limpar seleção").clicked() {
                 for &i in active {
                     self.files[i].marked = false;
                 }
@@ -1134,8 +1145,7 @@ impl Workspace {
                                 self.apply_filter(item);
                                 ui.close_menu();
                             }
-                            if ui
-                                .small_button("Remover")
+                            if crate::shell::edit_sections::act(ui, "Remover")
                                 .on_hover_text("Excluir apenas o filtro salvo")
                                 .clicked()
                             {

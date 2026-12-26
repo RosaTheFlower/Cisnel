@@ -554,6 +554,19 @@ pub(crate) fn bar(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
     let size = vec2(ui.available_width(), 32.);
     push(ui, label, on, size)
 }
+/// Botão de ação de um painel: ocupa a linha em coluna e só o nome quando há outros ao lado.
+pub(crate) fn act(ui: &mut Ui, label: &str) -> egui::Response {
+    act_on(ui, true, label)
+}
+pub(crate) fn act_on(ui: &mut Ui, on: bool, label: &str) -> egui::Response {
+    if !ui.layout().is_horizontal() {
+        return bar(ui, label, on);
+    }
+    let font = FontId::proportional(12.5);
+    let ink = t(ui).tinta;
+    let text = ui.painter().layout_no_wrap(label.into(), font, ink);
+    push(ui, label, on, vec2(text.size().x + 24., 30.))
+}
 /// Botão na largura toda com ícone antes do nome.
 fn pictured(ui: &mut Ui, icon: Icon, label: &str, tip: &str, on: bool) -> bool {
     let size = vec2(ui.available_width(), 34.);
@@ -734,14 +747,6 @@ impl App {
             *cache = (self.doc.bleed, self.doc.shapes.clone(), made.collect());
         }
         &self.edit.bleed.2
-    }
-
-    fn vectors(&self) -> bool {
-        !self.sel.is_empty()
-            && self
-                .sel
-                .iter()
-                .all(|&i| self.doc.shapes[i].raster.is_none())
     }
 
     // ----- Posição e tamanho -----
@@ -1032,11 +1037,7 @@ impl App {
     // ----- Contorno -----
     pub(super) fn stroke_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        let first = self
-            .sel
-            .iter()
-            .copied()
-            .find(|&i| self.doc.shapes[i].raster.is_none());
+        let first = self.sel.iter().copied().next();
         let line = |s: &Shape| {
             if s.fill {
                 s.appearance.edge
@@ -1052,8 +1053,7 @@ impl App {
             }
             if first.is_some() {
                 self.change(|s| {
-                    if s.raster.is_some() {
-                    } else if s.fill {
+                    if s.fill {
                         s.appearance.edge = color;
                     } else if let Some(c) = color {
                         s.color = c;
@@ -1152,7 +1152,7 @@ impl App {
             ui.collapsing("Mais opções", |ui| {
                 let mut hide = first.is_some_and(|i| self.doc.shapes[i].no_print);
                 if ui.check(&mut hide, "Ocultar em PDF, PNG e JPEG").changed() {
-                    self.change(|s| s.no_print = hide && s.raster.is_none());
+                    self.change(|s| s.no_print = hide);
                 }
                 for (v, label) in [
                     (&mut style.opacity, "Opacidade da peça"),
@@ -1176,9 +1176,6 @@ impl App {
         }
         let color = self.desktop.line_color;
         self.change(|s| {
-            if s.raster.is_some() {
-                return;
-            }
             // Só o que mudou vai para as outras peças da seleção.
             let a = &mut s.appearance;
             if style.width != old.width {
@@ -1345,7 +1342,7 @@ impl App {
             );
             amount(ui, "Largura da letra", &mut s.scale_x, 10. ..=400., "%", 1);
             amount(ui, "Altura da letra", &mut s.scale_y, 10. ..=400., "%", 1);
-            if ui.button("Restaurar estilo").clicked() {
+            if act(ui, "Restaurar estilo").clicked() {
                 *s = Default::default();
             }
         });
@@ -1372,7 +1369,7 @@ impl App {
                         .desired_rows(2)
                         .desired_width(f32::INFINITY),
                 );
-                if ui.button("Inserir texto").clicked() {
+                if act(ui, "Inserir texto").clicked() {
                     self.run(|a| {
                         let item = a.styled_text(&a.text, a.color)?;
                         a.add(vec![item], false);
@@ -1618,7 +1615,10 @@ impl App {
                         p.text(
                             r.left_center() + vec2(56., 0.),
                             Align2::LEFT_CENTER,
-                            format!("{tip}  •  {} peça(s)", found.len()),
+                            format!(
+                                "{tip}  •  {}",
+                                crate::ui::count(found.len(), "peça", "peças")
+                            ),
                             FontId::proportional(12.),
                             ink,
                         );
@@ -1741,7 +1741,7 @@ impl App {
     // ----- Borda paralela -----
     pub(super) fn offset_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        let ready = self.vectors();
+        let ready = !self.sel.is_empty();
         if !ready {
             self.edit.offset = None;
         }
@@ -1990,7 +1990,7 @@ impl App {
             }
             return;
         }
-        let ready = self.vectors();
+        let ready = !self.sel.is_empty();
         let dots = self.edit.sketch == 1;
         if dots {
             ui.check(&mut self.edit.dots.edge, "Pontos na borda");
@@ -2162,7 +2162,7 @@ impl App {
             }
             if edge == Edge::None && fill == SketchFill::None {
                 note(ui, "Escolha uma borda ou um preenchimento.");
-            } else if ui.button("Restaurar").clicked() {
+            } else if act(ui, "Restaurar").clicked() {
                 *look = Default::default();
             }
         });
@@ -2245,7 +2245,7 @@ fn dash_editor(ui: &mut Ui, style: &mut Appearance) {
     if let Some(i) = remove {
         pattern.drain(i..i + 2);
     }
-    if pattern.len() < 64 && ui.small_button("+ Adicionar par").clicked() {
+    if pattern.len() < 64 && act(ui, "+ Adicionar par").clicked() {
         pattern.extend_from_within(pattern.len() - 2..);
     }
     style.dash = [pattern[0], pattern[1]];

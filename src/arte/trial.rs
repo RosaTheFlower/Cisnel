@@ -136,7 +136,7 @@ pub(super) fn effect_fields(ui: &mut Ui, e: &mut Effect) {
         ui.horizontal(|ui| {
             for (name, c) in s.colors.iter().zip(&mut e.colors) {
                 ui.label(*name);
-                ui.color_edit_button_srgba_unmultiplied(c);
+                crate::shell::color_picker::button_rgba(ui, c, true);
             }
         });
     }
@@ -587,9 +587,8 @@ impl App {
                 ui.set_width(250.);
                 ui.horizontal(|ui| {
                     ui.label("Cor");
-                    again |= ui
-                        .color_edit_button_srgba_unmultiplied(&mut r.color)
-                        .changed();
+                    again |=
+                        crate::shell::color_picker::button_rgba(ui, &mut r.color, true).changed();
                     if ui.button("Usar a cor da frente").clicked() {
                         r.color = self.arte.ink;
                         again = true;

@@ -40,6 +40,14 @@ const OTHER_WORDS: &[(&str, &str)] = &[
     ("Traço à mão e pontos", "caneta desenho hachura rascunho"),
     ("Camadas", "ordem ocultar bloquear objetos lista"),
     ("Encaixe e strass", "aninhar nesting aproveitar pedras"),
+    (
+        "Encaixe de Peças",
+        "nesting aninhar economizar material arrumar extensao",
+    ),
+    (
+        "Verificador de Corte",
+        "conferir problema aberto fino repetido erro extensao",
+    ),
     ("Dividir em folhas", "painel poster grande azulejo"),
     ("Dados variáveis", "nomes lote planilha csv lista"),
     ("Remover fundo", "recortar foto apagar transparente ia"),
@@ -59,7 +67,7 @@ pub(crate) struct Finder {
     at: usize,
 }
 /// Minúsculas e sem acento, para "vetorizacao" achar "Vetorização".
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {

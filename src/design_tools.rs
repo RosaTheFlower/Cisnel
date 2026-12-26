@@ -209,8 +209,7 @@ fn annotation(app: &mut App, ui: &mut Ui, rect: Rect) {
                 ui,
                 "Visível no projeto e no SVG. Fica fora da impressão e do corte.",
             );
-            if ui
-                .add_enabled(!text.trim().is_empty(), Button::new("Inserir nota"))
+            if crate::shell::edit_sections::act_on(ui, !text.trim().is_empty(), "Inserir nota")
                 .clicked()
             {
                 app.run(|app| {

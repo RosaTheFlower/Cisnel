@@ -13,6 +13,8 @@ pub struct Settings {
     pub constrain_media: bool,
     pub outline_only: bool,
     pub wheel_zoom: bool,
+    /// Medidas do Verificador de Corte.
+    pub cut_limits: crate::cut_check::Limits,
     pub default_color: Option<Color>,
     #[serde(skip)]
     pub show: bool,
@@ -23,8 +25,6 @@ pub struct Settings {
     #[serde(skip)]
     last_check: Option<std::time::Instant>,
     pub(super) recent: Vec<PathBuf>,
-    #[serde(skip)]
-    previews: std::collections::BTreeMap<PathBuf, Option<egui::TextureHandle>>,
     pub profiles: std::collections::BTreeMap<String, crate::camera::Profile>,
     pub active_camera: String,
     pub machines: std::collections::BTreeMap<String, String>,
@@ -281,141 +281,8 @@ impl App {
     pub fn remember_file(&mut self, path: &std::path::Path) {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.into());
         self.settings.recent.retain(|p| p != &path);
-        self.settings.previews.remove(&path);
         self.settings.recent.insert(0, path);
-        self.settings.recent.truncate(12);
-    }
-    /// Projetos abertos há pouco, em grade. As miniaturas entram uma por quadro.
-    pub(crate) fn home_recent(&mut self, ui: &mut egui::Ui) {
-        const SIZE: egui::Vec2 = egui::vec2(216., 200.);
-        let recent = self.settings.recent.clone();
-        if recent.is_empty() {
-            // Lugar reservado, para a tela não parecer incompleta na primeira vez.
-            let c = theme::t(ui);
-            let size = egui::vec2(ui.available_width().min(1498.), SIZE.y);
-            let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let line = r.shrink(1.);
-            let ring = [
-                line.left_top(),
-                line.right_top(),
-                line.right_bottom(),
-                line.left_bottom(),
-                line.left_top(),
-            ];
-            let edge = egui::Stroke::new(1_f32, c.contorno);
-            ui.painter()
-                .extend(egui::Shape::dashed_line(&ring, edge, 6., 5.));
-            let icon = crate::icons::Icon::Open;
-            crate::icons::paint(
-                ui.painter(),
-                r.center() - egui::vec2(0., 22.),
-                28.,
-                icon,
-                c.apoio,
-            );
-            let text = ui.painter().layout(
-                "Seus projetos aparecem aqui depois do primeiro que você abrir ou salvar.".into(),
-                egui::FontId::proportional(13.),
-                c.apoio,
-                r.width() - 24.,
-            );
-            let at = r.center() + egui::vec2(-text.size().x / 2., 8.);
-            ui.painter().galley(at, text, c.apoio);
-            return;
-        }
-        self.settings.previews.retain(|k, _| recent.contains(k));
-        ui.spacing_mut().item_spacing = egui::vec2(12., 12.);
-        let mut open = None;
-        let missing = recent
-            .iter()
-            .find(|p| !self.settings.previews.contains_key(*p));
-        if let Some(p) = missing {
-            let tex = workspace::thumbnail(ui.ctx(), p).ok();
-            self.settings.previews.insert(p.clone(), tex);
-            ui.ctx().request_repaint();
-        }
-        let cols = ((ui.available_width() + 12.) / (SIZE.x + 12.))
-            .floor()
-            .max(1.) as usize;
-        for row in recent.chunks(cols) {
-            ui.horizontal(|ui| {
-                for (order, p) in row.iter().enumerate() {
-                    crate::motion::rise(ui, 8 + order, |ui| {
-                        let (rect, response) = ui.allocate_exact_size(SIZE, egui::Sense::click());
-                        let c = theme::t(ui);
-                        let hot = crate::motion::fade(
-                            ui.ctx(),
-                            response.id.with("ponteiro"),
-                            response.hovered(),
-                        );
-                        theme::lifted(ui, rect, hot);
-                        let painter = ui.painter_at(rect);
-                        let area = egui::Rect::from_min_size(
-                            rect.min + egui::vec2(8., 8.),
-                            egui::vec2(200., 142.),
-                        );
-                        if let Some(Some(tex)) = self.settings.previews.get(p) {
-                            let size = tex.size_vec2();
-                            let room = area.shrink(8.);
-                            let fit = (room.width() / size.x).min(room.height() / size.y);
-                            // A arte é papel: fundo branco em todos os temas.
-                            let place = egui::Rect::from_center_size(area.center(), size * fit);
-                            painter.rect_filled(area, 12., theme::CLARO.painel);
-                            painter.image(
-                                tex.id(),
-                                place,
-                                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                                egui::Color32::WHITE,
-                            );
-                        } else {
-                            painter.text(
-                                area.center(),
-                                egui::Align2::CENTER_CENTER,
-                                p.extension()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .to_uppercase(),
-                                theme::titulo(16.),
-                                c.apoio,
-                            );
-                        }
-                        let name = p.file_stem().unwrap_or_default().to_string_lossy();
-                        let folder = p.parent().and_then(|d| d.file_name()).unwrap_or_default();
-                        let folder = folder.to_string_lossy();
-                        for (up, text, font, ink) in [
-                            (32., &name, theme::titulo(13.), c.tinta),
-                            (15., &folder, egui::FontId::proportional(12.), c.apoio),
-                        ] {
-                            let mut job = egui::text::LayoutJob::simple_singleline(
-                                text.to_string(),
-                                font,
-                                ink,
-                            );
-                            job.wrap =
-                                egui::text::TextWrapping::truncate_at_width(area.width() - 8.);
-                            let text = painter.layout_job(job);
-                            let y = rect.bottom() - up - text.size().y / 2.;
-                            painter.galley(egui::pos2(area.left() + 4., y), text, ink);
-                        }
-                        response.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &*name)
-                        });
-                        response.context_menu(|ui| {
-                            if ui.button("Remover dos recentes").clicked() {
-                                self.settings.recent.retain(|q| q != p);
-                                ui.close_menu();
-                            }
-                        });
-                        if response.on_hover_text(p.display().to_string()).clicked() {
-                            open = Some(p.clone());
-                        }
-                    });
-                }
-            });
-        }
-        if let Some(path) = open {
-            self.run(|a| a.load_later(path, false));
-        }
+        self.settings.recent.truncate(24);
     }
     pub fn recent_menu(&mut self, ui: &mut egui::Ui) {
         if self.settings.recent.is_empty() {
@@ -521,7 +388,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label("Cor inicial");
                         let mut c = self.settings.default_color.unwrap_or(self.color);
-                        if ui.color_edit_button_srgb(&mut c).changed() {
+                        if crate::shell::color_picker::button(ui, &mut c).changed() {
                             self.settings.default_color = Some(c);
                         }
                     });
@@ -790,6 +657,7 @@ fn old_settings_keep_every_field() -> Result<()> {
     let ours = [
         "animations",
         "aparencia",
+        "cut_limits",
         "glass",
         "inspector_loose",
         "inspector_width",

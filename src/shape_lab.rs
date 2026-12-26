@@ -412,9 +412,7 @@ pub fn puzzle(
             .collect();
         ensure!(!inner.paths.is_empty(), "As divisões não atingem a forma");
     }
-    let mut edge = target.clone();
-    edge.raster = None;
-    edge.image_field = None;
+    let mut edge = target.drawn().into_owned();
     edge.text = None;
     edge.fill = false;
     edge.color = INK;
@@ -474,10 +472,8 @@ fn perforate(line: &Path, dash: f64) -> Vec<Path> {
 pub fn pop_up(input: &[Shape], o: &PopUp) -> Result<Vec<Shape>> {
     ensure!(!input.is_empty(), "Selecione uma forma fechada");
     ensure!(
-        input
-            .iter()
-            .all(|s| s.raster.is_none() && s.paths.iter().all(closed)),
-        "Selecione formas vetoriais fechadas"
+        input.iter().all(|s| s.paths.iter().all(closed)),
+        "Selecione formas fechadas"
     );
     ensure!(
         o.depth >= 2. && o.strip_width >= 1. && (1..=20).contains(&o.strips),
@@ -653,14 +649,7 @@ pub fn shadow(
     opacity: u8,
 ) -> Result<Shape> {
     ensure!(s.paths.iter().all(closed), "Selecione uma forma fechada");
-    let mut poly = if s.raster.is_some() {
-        MultiPolygon(vec![Polygon::new(
-            LineString::from(s.paths[0].clone()),
-            vec![],
-        )])
-    } else {
-        s.polygons()
-    };
+    let mut poly = s.polygons();
     if spread != 0. {
         poly = poly.buffer(spread);
     }

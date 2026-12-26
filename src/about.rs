@@ -9,6 +9,9 @@ use std::sync::OnceLock;
 
 const AVISOS: &str = include_str!("../licencas/AVISOS.txt");
 const CREDITOS: &str = include_str!("../CREDITOS.md");
+const TERMOS: &str = include_str!("../TERMOS.md");
+/// Onde está o código desta versão. Quem distribuir uma versão mudada define `CISNEL_FONTE`.
+const FONTE: &str = "https://github.com/RosaTheFlower/Cisnel";
 
 /// Letras por linha na aba Licenças: cabe em uma janela de 780 de largura.
 const COLUNAS: usize = 96;
@@ -101,18 +104,24 @@ fn programa(ui: &mut Ui) {
         ui.vertical(|ui| {
             let name = concat!("Cisnel ", env!("CARGO_PKG_VERSION"));
             ui.label(RichText::new(name).font(theme::titulo(20.)));
-            ui.label("Editor vetorial e de corte.");
+            ui.label("Editor vetorial e de corte, em português.");
         });
     });
+    ui.add_space(4.);
     ui.label("Copyright © 2026 Rosa (RosaTheFlower).");
     ui.label("Software livre, licença GPL-3.0 ou posterior, sem garantia. O módulo de comunicação com a máquina usa a GPL-2.0 ou posterior.");
     ui.label("Programa independente. O Cisnel não tem vínculo com os fabricantes das máquinas. Nomes de máquinas e de formatos são de seus donos e aparecem só para indicar compatibilidade.");
     ui.label("Antes de produzir, confira medidas, força e lâmina em um corte de teste.");
     title(ui, "Código-fonte");
-    match option_env!("CISNEL_FONTE").filter(|s| !s.trim().is_empty()) {
-        Some(url) => ui.label(format!("Código-fonte desta versão: {url}")),
-        None => ui.label("O código-fonte acompanha o programa. Peça a quem lhe passou esta cópia."),
-    };
+    let url = option_env!("CISNEL_FONTE")
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(FONTE);
+    ui.horizontal(|ui| {
+        ui.add(egui::Label::new(url).truncate());
+        if ui.link("Copiar endereço").clicked() {
+            ui.ctx().copy_text(url.into());
+        }
+    });
 }
 
 impl App {
@@ -125,7 +134,12 @@ impl App {
         let open = crate::dialog::show(ctx, "Sobre o Cisnel", 640., |ui| {
             let id = ui.make_persistent_id("aba do sobre");
             let mut tab = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-            let names = [(0, "Programa"), (1, "Créditos"), (2, "Licenças")];
+            let names = [
+                (0, "Programa"),
+                (3, "Termos"),
+                (1, "Créditos"),
+                (2, "Licenças"),
+            ];
             choice(ui, &mut tab, &names);
             ui.data_mut(|d| d.insert_temp(id, tab));
             ui.separator();
@@ -145,9 +159,10 @@ impl App {
             0 => {
                 area.show(ui, programa);
             }
-            1 => {
+            1 | 3 => {
+                let text = if tab == 1 { CREDITOS } else { TERMOS };
                 area.show(ui, |ui| {
-                    for (head, text) in simples(CREDITOS) {
+                    for (head, text) in simples(text) {
                         if head {
                             heading(ui, &text);
                         } else {
@@ -213,6 +228,13 @@ impl App {
                     ],
                 ),
                 (
+                    "Conferir e economizar",
+                    &[
+                        "Extensões → Verificador de Corte acha contornos abertos e partes finas demais.",
+                        "Extensões → Encaixe de Peças arruma os desenhos para gastar menos folha.",
+                    ],
+                ),
+                (
                     "Preparar e guardar",
                     &[
                         "As seções à direita ajustam a página, a arte e a produção.",
@@ -272,7 +294,7 @@ fn notices_carry_every_licence_text() -> Result<()> {
         );
     }
     // Os créditos aparecem sem marcas de Markdown.
-    for (_, line) in simples(CREDITOS) {
+    for (_, line) in simples(CREDITOS).into_iter().chain(simples(TERMOS)) {
         assert!(
             !["**", "](", "`", "|", "#"].iter().any(|m| line.contains(m)),
             "{line}"

@@ -64,8 +64,8 @@ fn weed_grid(
 ) -> Result<()> {
     let mut boxes = Vec::new();
     for s in shapes {
-        if local && s.raster.is_none() {
-            for path in &s.paths {
+        if local {
+            for path in s.art_paths().iter() {
                 if let Some(&point) = path.first() {
                     let mut b = Bounds {
                         min: point,

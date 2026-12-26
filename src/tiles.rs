@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 fn crop_raster(part: &mut Shape, frame: Bounds) -> Result<bool> {
-    let b = part.bbox();
+    let b = part.frame();
     let area = Bounds {
         min: std::array::from_fn(|i| b.min[i].max(frame.min[i])),
         max: std::array::from_fn(|i| b.max[i].min(frame.max[i])),
@@ -414,7 +414,8 @@ impl Layout {
                 "Distribuir o espaço em painéis de dimensões iguais, respeitando a sobreposição.",
             )
             .changed();
-        let recalculate = ui.button("Recalcular grade automática").clicked();
+        let recalculate =
+            crate::shell::edit_sections::act(ui, "Recalcular grade automática").clicked();
         if before != (*tile, *overlap) || regular_changed || recalculate {
             layout.reset_grid();
         }
@@ -573,15 +574,15 @@ impl Layout {
             layout.manual = Some(edges);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Todos").clicked() {
+            if crate::shell::edit_sections::act(ui, "Todos").clicked() {
                 layout.all_panels = false;
                 layout.excluded.clear()
             }
-            if ui.button("Nenhum").clicked() {
+            if crate::shell::edit_sections::act(ui, "Nenhum").clicked() {
                 layout.all_panels = false;
                 layout.excluded = (0..frames.len()).collect()
             }
-            if ui.button("Inverter").clicked() {
+            if crate::shell::edit_sections::act(ui, "Inverter").clicked() {
                 layout.invert(frames.len());
             }
             ui.label(format!(
@@ -610,17 +611,16 @@ impl Layout {
                     .suffix(" dpi • PNG"),
             );
         }
-        if ui.button("Exportar painéis (.zip)").clicked() {
+        if crate::shell::edit_sections::act(ui, "Exportar painéis (.zip)").clicked() {
             return Some(TileAction::Zip);
         }
-        if ui.button("Abrir painéis em abas").clicked() {
+        if crate::shell::edit_sections::act(ui, "Abrir painéis em abas").clicked() {
             return Some(TileAction::Open);
         }
         if doc.marks && !marked {
             ui.label("Os painéis recortados não incluem as marcas de registro originais.");
         }
-        if ui
-            .button("Adicionar painéis à fila")
+        if crate::shell::edit_sections::act(ui, "Adicionar painéis à fila")
             .on_hover_text(
                 "Usa a configuração atual de Enviar. Confira as folhas antes da produção.",
             )

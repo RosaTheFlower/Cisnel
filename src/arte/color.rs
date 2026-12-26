@@ -26,7 +26,7 @@ pub(super) fn checks(p: &Painter, r: Rect, side: f32) {
     }
     p.add(m);
 }
-pub(super) fn swatch(p: &Painter, r: Rect, color: [u8; 4]) {
+pub(crate) fn swatch(p: &Painter, r: Rect, color: [u8; 4]) {
     if color[3] < 255 {
         checks(p, r, 5.);
     }
@@ -80,7 +80,7 @@ fn handle(p: &Painter, at: egui::Pos2, fill: Color32) {
     p.circle_stroke(at, 8.5, Stroke::new(1_f32, Color32::from_black_alpha(140)));
 }
 /// `#RRGGBB`, com ou sem transparência no fim.
-fn code(c: [u8; 4]) -> String {
+pub(crate) fn code(c: [u8; 4]) -> String {
     let [r, g, b, a] = c;
     if a == 255 {
         format!("#{r:02X}{g:02X}{b:02X}")
@@ -88,7 +88,7 @@ fn code(c: [u8; 4]) -> String {
         format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
     }
 }
-fn parse(text: &str) -> Option<[u8; 4]> {
+pub(crate) fn parse(text: &str) -> Option<[u8; 4]> {
     let t = text.trim().trim_start_matches('#');
     if !t.is_ascii() {
         return None;

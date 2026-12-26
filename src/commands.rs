@@ -99,6 +99,13 @@ const GENERAL: &[General] = &[
         Icon::Convert,
         Run(|a| a.converter.open = true),
     ),
+    ("Encaixe de Peças", "", Icon::Nest, Run(App::open_nesting)),
+    (
+        "Verificador de Corte",
+        "",
+        Icon::Cut,
+        Run(App::open_checker),
+    ),
     ("Avançado", "", Icon::Brush, Run(App::open_studio)),
     (
         "Trocar tema",
@@ -614,6 +621,10 @@ impl App {
                 self.begin_inline(at, Some(i));
             }
             if image {
+                if ui.button("Criar contorno da imagem").clicked() {
+                    ui.close_menu();
+                    self.outline_images();
+                }
                 if ui.button("Remover fundo…").clicked() {
                     ui.close_menu();
                     self.open_background_remover();

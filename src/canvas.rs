@@ -678,7 +678,7 @@ fn paint_shape(
         return view.draw(p, s);
     };
     if let Some(id) = images.texture(data)
-        && p.clip_rect().intersects(view.rect(s.bbox()).expand(2.))
+        && p.clip_rect().intersects(view.rect(s.frame()).expand(2.))
     {
         let [r, g, b] = if shade { s.color } else { [255; 3] };
         picture(p, view, s, id, Color32::from_rgb(r, g, b));
@@ -1654,19 +1654,19 @@ impl App {
             .doc
             .shapes
             .iter()
-            .rposition(|s| !s.hidden && s.raster.is_none() && s.hit(at, tol))
+            .rposition(|s| !s.hidden && s.hit(at, tol))
         else {
-            self.message = "Clique em uma peça vetorial para copiar a aparência".into();
+            self.message = "Clique em uma peça para copiar a aparência".into();
             return;
         };
-        let source = self.doc.shapes[i].clone();
+        let source = self.doc.shapes[i].drawn().into_owned();
         self.color = source.color;
         if self.sel.iter().any(|&k| k != i) {
             self.change(|s| {
+                s.appearance = source.appearance.clone();
+                s.color = source.color;
+                s.action = source.action;
                 if s.raster.is_none() {
-                    s.appearance = source.appearance.clone();
-                    s.color = source.color;
-                    s.action = source.action;
                     s.fill = source.fill && s.paths.iter().all(closed);
                 }
             });
@@ -1830,6 +1830,31 @@ impl App {
         let off = vec2((w / 2. - c[0]) as f32, (h / 2. - c[1]) as f32);
         self.pan = turn(off, turns) * fit * self.zoom;
         self.glide.fit = true;
+    }
+    /// Leva a vista até um ponto da prancheta, com `span` mm em volta à mostra.
+    pub(crate) fn look_at(&mut self, at: Pt, span: f64) {
+        let area = self.pages.area;
+        let ([w, h], fit) = self.page_fit(area);
+        self.pages.show_all = false;
+        self.zoom = (area.min_elem() / (span as f32 * fit)).clamp(1., 24.);
+        let off = vec2((w / 2. - at[0]) as f32, (h / 2. - at[1]) as f32);
+        self.pan = turn(off, self.desktop.view_turns) * fit * self.zoom;
+    }
+    /// Anéis em volta do que o Verificador achou.
+    fn paint_issues(&self, p: &egui::Painter, view: &View) {
+        if !self.checker.open && self.panel != Panel::Cut {
+            return;
+        }
+        for issue in &self.checker.issues {
+            let ink = match issue.kind.weight() {
+                crate::cut_check::Weight::Bad => CLARO.erro,
+                crate::cut_check::Weight::Watch => CLARO.aviso,
+                crate::cut_check::Weight::Hint => continue,
+            };
+            let at = view.screen(issue.at);
+            p.circle_stroke(at, 11., Stroke::new(4_f32, Color32::from_white_alpha(170)));
+            p.circle_stroke(at, 11., Stroke::new(2_f32, ink));
+        }
     }
     fn sync_images(&mut self, ctx: &egui::Context) {
         self.sync_mixes(ctx);
@@ -2371,7 +2396,7 @@ impl App {
                     }
                 }
                 if let Some(data) = &s.raster {
-                    if !p.clip_rect().intersects(view.rect(s.bbox()).expand(2.)) {
+                    if !p.clip_rect().intersects(view.rect(s.frame()).expand(2.)) {
                         continue;
                     }
                     if let Some(id) = previews
@@ -2379,7 +2404,14 @@ impl App {
                         .copied()
                         .or_else(|| self.images.texture(data))
                     {
+                        let line = s.picture_line(false);
+                        if let Some(line) = line.as_ref().filter(|_| s.appearance.behind) {
+                            view.outline(&p, line);
+                        }
                         picture(&p, &view, s, id, Color32::WHITE);
+                        if let Some(line) = line.filter(|_| !s.appearance.behind) {
+                            view.outline(&p, &line);
+                        }
                     }
                 } else if let Some((effect, targets)) = &effect
                     && targets.contains(&index)
@@ -2672,6 +2704,7 @@ impl App {
         for s in self.doc.registration() {
             view.draw(&p, &s)
         }
+        self.paint_issues(&p, &view);
         self.inline_widget(ui, &view, rect);
         if self.panel != Panel::Cut {
             self.board_labels(ui, rect, &view);

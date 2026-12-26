@@ -6,7 +6,10 @@ pub fn correct(shape: &Shape, size: Pt, profile: Option<&crate::camera::Profile>
     let target = crate::components::root("vision-libs/cv2")
         .context("Componente opcional de calibração da câmera indisponível")?;
     let libs = target.join("vision-libs");
-    ensure!(libs.join("cv2").exists(), "Execute build.ps1 -WithVision");
+    ensure!(
+        libs.join("cv2").exists(),
+        "Este recurso usa o OpenCV, que vem no Cisnel.exe completo"
+    );
     let bytes = STANDARD.decode(
         shape
             .raster

@@ -62,7 +62,10 @@ pub(super) fn overview(ui: &mut egui::Ui, fleet: &Fleet) {
         }
         for (key, group) in summarize(&fleet.batches) {
             ui.separator();
-            ui.strong(format!("{} · {} trabalho(s)", key, group.jobs.len()));
+            ui.strong(format!(
+                "{key} • {}",
+                crate::ui::count(group.jobs.len(), "trabalho", "trabalhos")
+            ));
             if group.duplicate(&key) {
                 ui.colored_label(ui.visuals().warn_fg_color, "Há várias folhas para esta máquina. Use Enviar por máquina.");
             } else if key == "Sem destino" {

@@ -24,8 +24,8 @@ fn styled_offset(input: &[Shape], distance: f64, corner: OffsetCorner) -> Result
         !input.is_empty()
             && input
                 .iter()
-                .all(|s| s.raster.is_none() && !s.paths.is_empty() && s.paths.iter().all(closed)),
-        "Selecione contornos vetoriais fechados"
+                .all(|s| !s.paths.is_empty() && s.paths.iter().all(closed)),
+        "Selecione formas fechadas"
     );
     let mut area = input[0].polygons();
     for s in &input[1..] {
@@ -38,7 +38,7 @@ fn styled_offset(input: &[Shape], distance: f64, corner: OffsetCorner) -> Result
     };
     let paths = rings(&area.buffer_with_style(BufferStyle::new(distance).line_join(join)));
     ensure!(!paths.is_empty(), "Contorno vazio. Reduza a distância.");
-    let mut result = input[0].clone();
+    let mut result = input[0].drawn().into_owned();
     result.name = "Contorno".into();
     result.paths = paths;
     result.curves.clear();
@@ -188,10 +188,8 @@ pub(crate) fn dot_sample(pattern: usize, side: f64, step: f64) -> Vec<Pt> {
     out
 }
 pub(crate) fn dotted(s: &Shape, spec: Dots) -> Result<Shape> {
-    ensure!(
-        s.raster.is_none() && s.paths.iter().all(closed),
-        "Selecione uma forma fechada"
-    );
+    let s = &*s.drawn();
+    ensure!(s.paths.iter().all(closed), "Selecione uma forma fechada");
     ensure!((0.3..=100.).contains(&spec.step), "Verifique o espaçamento");
     let radius = (spec.step * 0.18).min(0.35);
     let b = s.bbox();
@@ -259,10 +257,8 @@ pub(crate) fn sketch(
     step: f64,
     angle: f64,
 ) -> Result<Shape> {
-    ensure!(
-        s.raster.is_none() && !s.paths.is_empty(),
-        "Selecione um vetor"
-    );
+    let s = &*s.drawn();
+    ensure!(!s.paths.is_empty(), "Selecione uma peça");
     ensure!(
         step >= 0.1 && step.is_finite() && angle.is_finite(),
         "Verifique o espaçamento e o ângulo"
@@ -341,8 +337,9 @@ pub(crate) fn sketch(
 }
 
 pub fn hatch(s: &Shape, step: f64, angle: f64) -> Result<Shape> {
+    let s = &*s.drawn();
     ensure!(
-        step >= 0.1 && s.raster.is_none() && s.paths.iter().all(closed),
+        step >= 0.1 && s.paths.iter().all(closed),
         "Selecione uma forma fechada"
     );
     let center = s.bbox().center();
@@ -444,11 +441,7 @@ impl App {
         use geo::Intersects;
         let mut edits = vec![];
         for (i, s) in self.doc.shapes.iter().enumerate() {
-            if s.hidden
-                || s.locked
-                || s.raster.is_some()
-                || (!self.sel.is_empty() && !self.sel.contains(&i))
-            {
+            if s.hidden || s.locked || (!self.sel.is_empty() && !self.sel.contains(&i)) {
                 continue;
             }
             let affected = if s.paths.iter().all(closed) {
@@ -459,7 +452,18 @@ impl App {
                     .any(|p| mask.intersects(&LineString::from(p.clone())))
             };
             if affected {
-                edits.push((i, pieces(s, &mask)));
+                let parts = if s.raster.is_some() {
+                    match s.split_picture(&mask, self.tool != Tool::Erase) {
+                        Ok(parts) => parts,
+                        Err(e) => {
+                            self.error = Some(e.to_string());
+                            return;
+                        }
+                    }
+                } else {
+                    pieces(s, &mask)
+                };
+                edits.push((i, parts));
             }
         }
         if edits.is_empty() {
@@ -471,6 +475,23 @@ impl App {
         for (i, parts) in edits.into_iter().rev() {
             self.doc.shapes.splice(i..=i, parts);
         }
+    }
+    /// Cria uma linha de corte com o desenho de cada imagem escolhida.
+    pub(crate) fn outline_images(&mut self) {
+        let list: Vec<Shape> = (self.chosen().iter())
+            .filter(|s| s.raster.is_some())
+            .map(|s| {
+                let mut line = s.drawn().into_owned();
+                line.name = format!("Contorno de {}", s.name);
+                line.fill = false;
+                line.color = INK;
+                line.appearance = Default::default();
+                line.group = 0;
+                line.subgroups.clear();
+                line
+            })
+            .collect();
+        self.add(list, false);
     }
     pub(crate) fn finish_pen(&mut self, close: bool) {
         let mut draft = std::mem::take(&mut self.pen.draft);
@@ -720,13 +741,19 @@ impl App {
                 "Arraste a faca de uma borda à outra. A seleção limita o corte.",
             );
         }
-        if self.sel.is_empty()
-            || self
-                .sel
-                .iter()
-                .any(|&i| self.doc.shapes[i].raster.is_some())
-        {
+        if self.sel.is_empty() {
             return;
+        }
+        let image = |&i: &usize| self.doc.shapes[i].raster.is_some();
+        let image = self.sel.iter().any(image);
+        if image && self.tool != Tool::Erase {
+            crate::ui::note(
+                ui,
+                "Uma imagem é feita de pontos, não de nós. Crie o contorno dela para editar os nós. A imagem fica como está.",
+            );
+            if bar(ui, "Criar contorno da imagem", true).clicked() {
+                self.outline_images();
+            }
         }
         ui.collapsing("Borda com quinas à escolha", |ui| {
             let mut distance = self.offset.abs();
@@ -756,6 +783,9 @@ impl App {
                 });
             }
         });
+        if image {
+            return;
+        }
         ui.collapsing("Caminhos e distribuição", |ui| {
             let cell = share(ui, 2, 30.);
             ui.horizontal_wrapped(|ui| {

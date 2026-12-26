@@ -205,7 +205,7 @@ impl History {
                     "Apagar todo o histórico local, incluindo os destinos ocultos pelos filtros?",
                 );
                 ui.horizontal(|ui| {
-                    if ui.button("Apagar histórico").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Apagar histórico").clicked() {
                         match self.clear() {
                             Ok(()) => recent.clear(),
                             Err(e) => {
@@ -214,12 +214,12 @@ impl History {
                             }
                         }
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Cancelar").clicked() {
                         self.confirm_clear = false;
                     }
                 });
             } else if (!self.entries.is_empty() || self.blocked)
-                && ui.button("Limpar histórico…").clicked()
+                && crate::shell::edit_sections::act(ui, "Limpar histórico…").clicked()
             {
                 self.confirm_clear = true;
             }

@@ -314,7 +314,11 @@ impl App {
                 .with_context(|| format!("Na prancheta “{}”", self.doc.board_name(i)))?;
             write_atomic(&convert::free_name(dir, &name, ext), &bytes)?;
         }
-        self.message = format!("{count} prancheta(s) salvas em {}", dir.display());
+        self.message = format!(
+            "{} em {}",
+            crate::ui::count(count, "prancheta salva", "pranchetas salvas"),
+            dir.display()
+        );
         Ok(())
     }
     /// Todas as pranchetas no lugar delas. Arrastar move, clicar escolhe.

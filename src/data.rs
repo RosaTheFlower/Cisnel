@@ -396,15 +396,15 @@ impl App {
             Prepared::Queue(batch) => {
                 self.fleet.batches.extend(batch);
                 self.message = format!(
-                    "{} registro(s) na fila de produção. Nenhum envio iniciado.",
-                    task.total
+                    "{} na fila de produção. Nenhum envio iniciado.",
+                    crate::ui::count(task.total, "registro", "registros")
                 );
             }
             Prepared::Archive(tmp, path) => {
                 tmp.persist(&path)?;
                 self.message = format!(
-                    "{} registro(s) exportado(s) em {}",
-                    task.total,
+                    "{} em {}",
+                    crate::ui::count(task.total, "registro exportado", "registros exportados"),
                     path.display()
                 );
             }
@@ -437,7 +437,7 @@ impl App {
                 );
                 if cancelled {
                     ui.label("Cancelando após a operação atual…");
-                } else if ui.button("Cancelar geração").clicked() {
+                } else if crate::shell::edit_sections::act(ui, "Cancelar geração").clicked() {
                     task.progress.cancel.store(true, Ordering::Relaxed);
                 }
             });
@@ -489,7 +489,7 @@ impl App {
             ui.add(egui::DragValue::new(&mut row).range(1..=len));
             self.table.current = row - 1;
             ui.label(format!("de {len}"));
-            if ui.button("Descarregar").clicked() {
+            if crate::shell::edit_sections::act(ui, "Descarregar").clicked() {
                 self.table = Table::default();
             }
         });
@@ -527,7 +527,7 @@ impl App {
                 .filter_map(|s| s.text.as_ref().map(|t| t.content.as_str())),
         );
         self.fields_ui(ui);
-        if ui.button("Abrir registro em nova aba").clicked() {
+        if crate::shell::edit_sections::act(ui, "Abrir registro em nova aba").clicked() {
             self.run(|a| a.start_data(Request::Preview));
         }
         ui.separator();
@@ -537,11 +537,11 @@ impl App {
             ui.add(egui::DragValue::new(&mut self.table.first).range(1..=len));
             ui.label("até");
             ui.add(egui::DragValue::new(&mut self.table.last).range(1..=len));
-            if ui.button("Todos").clicked() {
+            if crate::shell::edit_sections::act(ui, "Todos").clicked() {
                 self.table.first = 1;
                 self.table.last = len;
             }
-            if ui.button("Só o atual").clicked() {
+            if crate::shell::edit_sections::act(ui, "Só o atual").clicked() {
                 self.table.first = self.table.current + 1;
                 self.table.last = self.table.first;
             }
@@ -592,7 +592,7 @@ impl App {
         if let Ok(Some(preview)) = self.table.fill(&self.text, self.table.current) {
             ui.label(preview);
         }
-        if ui.button("Gerar etiquetas").clicked() {
+        if crate::shell::edit_sections::act(ui, "Gerar etiquetas").clicked() {
             self.run(|a| a.start_data(Request::Labels));
         }
     }

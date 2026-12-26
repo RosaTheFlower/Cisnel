@@ -383,7 +383,7 @@ impl Session {
             if let Some(i) = remove {
                 self.recipe.colors.remove(i);
             }
-            ui.color_edit_button_srgb(&mut self.manual)
+            crate::shell::color_picker::button(ui, &mut self.manual)
                 .on_hover_text("Escolher uma cor na paleta");
             let tip = "Põe na lista a cor ao lado. Ela sai a partir das bordas da foto.";
             if button(ui, "Adicionar", 90., true, tip) {
@@ -499,7 +499,7 @@ impl Session {
                 r.fill = on.then_some([255; 3]);
             }
             if let Some(c) = &mut r.fill {
-                ui.color_edit_button_srgb(c);
+                crate::shell::color_picker::button(ui, c);
             }
         });
     }

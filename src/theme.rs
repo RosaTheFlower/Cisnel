@@ -145,8 +145,6 @@ pub static ESCURO: Cores = Cores {
     solta: veu(0x202023, 214),
     marca: [cor(0xE01B1F), cor(0xFFFFFF), cor(0xC6C6CC)],
 };
-/// Amarelo das miniaturas de formato.
-pub const TRENA: Color32 = cor(0xE9A23B);
 /// Seleção e manipulação sobre a página, em todos os temas.
 pub const SELECAO: Color32 = cor(0x26262A);
 /// Encaixe em outras peças.

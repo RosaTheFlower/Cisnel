@@ -266,7 +266,7 @@ pub fn apply(shapes: &[Shape], warp: &Warp) -> Result<Vec<Shape>> {
         .collect()
 }
 /// Redesenha a imagem por triângulos da malha distorcida.
-fn warp_image(s: &Shape, map: &dyn Fn(Pt) -> Pt) -> Result<Shape> {
+pub(crate) fn warp_image(s: &Shape, map: &dyn Fn(Pt) -> Pt) -> Result<Shape> {
     const N: usize = 48;
     let src = decode(s.raster.as_ref().context("Imagem ausente")?)?;
     let q = &s.paths[0];

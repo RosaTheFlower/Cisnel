@@ -571,10 +571,10 @@ impl Session {
                     |ui| {
                         crate::shell::chrome(ui);
                         ui.set_min_width(180.);
-                        let mut color = rgb(self.backdrop_color);
-                        let alpha = egui::color_picker::Alpha::Opaque;
-                        if egui::color_picker::color_picker_color32(ui, &mut color, alpha) {
-                            self.backdrop_color = [color.r(), color.g(), color.b()];
+                        let [r, g, b] = self.backdrop_color;
+                        let mut color = [r, g, b, 255];
+                        if crate::shell::color_picker::body(ui, &mut color, false) {
+                            self.backdrop_color = [color[0], color[1], color[2]];
                         }
                     },
                 );

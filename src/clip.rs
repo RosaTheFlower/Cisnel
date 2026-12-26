@@ -145,7 +145,10 @@ impl App {
         };
         let mut text = output::svg(&doc);
         if text.len() > TEXT_LIMIT {
-            text = format!("Cisnel • {} peça(s) copiada(s)", chosen.len());
+            text = format!(
+                "Cisnel • {}",
+                crate::ui::count(chosen.len(), "peça copiada", "peças copiadas")
+            );
         }
         self.clip.sent = text;
         self.clip.fresh = true;

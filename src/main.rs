@@ -7,6 +7,7 @@ mod board_map;
 mod boards;
 mod camera;
 mod canvas;
+mod check_window;
 mod clip;
 mod codes;
 mod commands;
@@ -14,6 +15,7 @@ mod components;
 mod convert;
 mod convert_window;
 mod curves;
+mod cut_check;
 mod data;
 mod data_dir;
 mod dialog;
@@ -32,6 +34,8 @@ mod logo;
 mod media;
 mod model;
 mod motion;
+mod nest;
+mod nest_window;
 mod object_ops;
 mod output;
 mod picture;
@@ -46,6 +50,7 @@ mod settings;
 mod shadow;
 mod shape_lab;
 mod shell;
+mod silhouette;
 mod sketch_fx;
 mod smart_cut;
 mod spelling;
@@ -55,6 +60,7 @@ mod studio3_samples;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod thumbs;
 mod tiles;
 mod typography;
 mod ui;
@@ -228,6 +234,9 @@ struct App {
     pages: board_map::Pages,
     arte: arte::Studio,
     converter: convert_window::Converter,
+    start: home::Start,
+    nesting: nest_window::Nesting,
+    checker: check_window::Checker,
     saved: Doc,
     file: Option<PathBuf>,
     /// Nome da arte importada; só vale enquanto não há projeto .cisnel.
@@ -341,6 +350,9 @@ impl Default for App {
             pages: Default::default(),
             arte: Default::default(),
             converter: Default::default(),
+            start: Default::default(),
+            nesting: Default::default(),
+            checker: Default::default(),
             saved: Doc::default(),
             file: None,
             import_name: None,
@@ -455,6 +467,13 @@ impl App {
             .map(|&i| self.doc.shapes[i].clone())
             .collect()
     }
+    /// A seleção em vetores. Uma imagem entra pelo contorno do desenho dela.
+    fn chosen_drawn(&self) -> Vec<Shape> {
+        self.sel
+            .iter()
+            .map(|&i| self.doc.shapes[i].drawn().into_owned())
+            .collect()
+    }
     fn bbox(&self) -> Option<Bounds> {
         bounds(self.sel.iter().map(|&i| &self.doc.shapes[i]))
     }
@@ -507,7 +526,7 @@ impl App {
         self.doc.shapes.extend(items);
         self.sel = (start..self.doc.shapes.len()).collect();
         self.tool = Tool::Select;
-        self.message = format!("{} peça(s) adicionada(s)", self.sel.len());
+        self.message = ui::count(self.sel.len(), "peça adicionada", "peças adicionadas");
     }
     fn remove_selected(&mut self) {
         self.sel.sort_unstable();

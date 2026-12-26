@@ -148,7 +148,7 @@ impl Workspace {
         ui.menu_button("Itens ausentes…", |ui| {
             ui.set_max_width(360.);
             ui.label("Atualize após mover arquivos. A reassociação atualiza todas as coleções desta biblioteca, mantém os favoritos e combina as palavras-chave sem mover arquivos.");
-            if ui.button("Atualizar biblioteca").clicked()
+            if crate::shell::edit_sections::act(ui, "Atualizar biblioteca").clicked()
                 && let Some(root) = self.folder.clone()
                 && let Err(err) = self.list(root)
             {
@@ -165,7 +165,7 @@ impl Workspace {
                             .filter(|c| Some(&c.root) == self.folder.as_ref() && c.files.contains(&old))
                             .map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
                         ui.label(names);
-                        if ui.button("Reassociar arquivo…").clicked()
+                        if crate::shell::edit_sections::act(ui, "Reassociar arquivo…").clicked()
                             && let Some(root) = self.folder.clone()
                             && let Some(new) = rfd::FileDialog::new().set_directory(root)
                                 .add_filter("Biblioteca", LIBRARY_EXTENSIONS).pick_file()
@@ -209,11 +209,11 @@ crate::theme::follow_focus(ui);
             if duplicate {
                 ui.label("Já existe uma coleção com esse nome.");
             }
-            if ui.add_enabled(valid, egui::Button::new("Criar coleção")).clicked() {
+            if crate::shell::edit_sections::act_on(ui, valid, "Criar coleção").clicked() {
                 self.edit_collection(settings, None, Some(&name));
             }
             if let Some(old) = self.collection.clone() {
-                if ui.add_enabled(valid, egui::Button::new("Renomear coleção ativa")).clicked() {
+                if crate::shell::edit_sections::act_on(ui, valid, "Renomear coleção ativa").clicked() {
                     self.edit_collection(settings, Some(&old), Some(&name));
                 }
                 ui.menu_button("Excluir coleção ativa…", |ui| {

@@ -91,7 +91,7 @@ impl Studio {
             &res.on_hover_text("Clique para editar as cores"),
             egui::PopupCloseBehavior::CloseOnClickOutside,
             |ui| {
-                ui.set_width(250.);
+                ui.set_width(252.);
                 let (r, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
                 self.paint_ramp(ui, r);
@@ -99,9 +99,15 @@ impl Studio {
                 let many = self.ramp.len() > 2;
                 for (i, (at, color)) in self.ramp.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.color_edit_button_srgba_unmultiplied(color);
+                        // Um menu fecha o outro, então a paleta abre aqui dentro.
+                        let open = self.ramp_open == Some(i);
+                        if crate::shell::color_picker::sample(ui, *color).clicked() {
+                            self.ramp_open = (!open).then_some(i);
+                        }
                         let mut v = *at * 100.;
-                        let slide = egui::Slider::new(&mut v, 0. ..=100.).suffix(" %");
+                        let slide = egui::Slider::new(&mut v, 0. ..=100.)
+                            .fixed_decimals(0)
+                            .suffix("%");
                         if ui.add(slide).changed() {
                             *at = v / 100.;
                         }
@@ -110,8 +116,12 @@ impl Studio {
                             gone = Some(i);
                         }
                     });
+                    if self.ramp_open == Some(i) {
+                        crate::shell::color_picker::body(ui, color, true);
+                    }
                 }
                 if let Some(i) = gone {
+                    self.ramp_open = None;
                     self.ramp.remove(i);
                 }
                 if self.ramp.len() < 12 && ui.button("+ Outra cor").clicked() {

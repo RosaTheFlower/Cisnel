@@ -11,6 +11,10 @@ use egui::{Button, Color32, Frame, Key, RichText, Sense, Stroke, Ui, vec2};
 pub fn rgb([r, g, b]: Color) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
+/// "1 peça" ou "3 peças".
+pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
 /// Botão que mostra se está escolhido, com o texto na cor que contrasta.
 pub(crate) fn option(ui: &Ui, text: impl Into<RichText>, on: bool) -> Button<'static> {
     let mut text = text.into();

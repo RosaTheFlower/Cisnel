@@ -1,6 +1,14 @@
 # Créditos
 
-O Cisnel usa trabalho de outras pessoas, de código aberto. Os textos completos das licenças ficam em [`licencas/`](licencas/).
+## Cisnel
+
+**Criação, direção e testes:** Rosa ([RosaTheFlower](https://github.com/RosaTheFlower)).
+
+**Código:** escrito por Rosa com ajuda do Claude, da Anthropic. As contribuições aparecem no histórico do repositório.
+
+**Marca e desenhos:** o cisne de papel dobrado, os ícones e os desenhos da tela de Início foram feitos para este projeto e seguem a licença dele.
+
+O programa também usa trabalho de muitas outras pessoas, de código aberto. Obrigada a todas. Os textos completos das licenças ficam em [`licencas/`](licencas/).
 
 ## Remover fundo
 
@@ -29,7 +37,7 @@ cargo build --locked --release --no-default-features
 | [egui e eframe](https://github.com/emilk/egui) | Emil Ernerfeldt e colaboradores | 0.31.1 | MIT ou Apache-2.0. [MIT](licencas/MIT-egui.txt) | Janela e controles |
 | [geo](https://github.com/georust/geo) | GeoRust | 0.31.0 | MIT ou Apache-2.0 | Operações com formas |
 | [kurbo](https://github.com/linebender/kurbo) | Raph Levien | 0.11.3 | Apache-2.0 ou MIT | Curvas |
-| [contour](https://github.com/mthh/contour-rs) | Matthieu Viry | 0.13.1 | MIT ou Apache-2.0 | Contornos do rastreio |
+| [contour](https://github.com/mthh/contour-rs) | Matthieu Viry | 0.13.1 | MIT ou Apache-2.0 | Contornos do rastreio e do desenho das imagens |
 | [resvg](https://github.com/linebender/resvg) | Linebender | 0.45.1 | Apache-2.0 ou MIT | Desenha SVG |
 | [svg2pdf](https://github.com/typst/svg2pdf) | Laurenz Stampfl e Martin Haug | 0.13.0 | MIT ou Apache-2.0 | Exporta PDF |
 | [pdf-writer](https://github.com/typst/pdf-writer) | Laurenz Mädje | 0.12.1 | MIT ou Apache-2.0 | Junta páginas em um PDF, no Conversor |

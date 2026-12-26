@@ -13,13 +13,29 @@ pub(crate) fn show(
     width: f32,
     body: impl FnOnce(&mut Ui),
 ) -> bool {
+    show_at(ctx, title, width, false, body)
+}
+/// `aside` abre a janela no canto direito, para o desenho continuar à vista.
+pub(crate) fn show_at(
+    ctx: &egui::Context,
+    title: &str,
+    width: f32,
+    aside: bool,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    let screen = ctx.screen_rect();
+    let (pivot, at) = if aside && screen.width() > 1000. {
+        (Align2::RIGHT_TOP, screen.right_top() + vec2(-104., 118.))
+    } else {
+        (Align2::CENTER_CENTER, screen.center())
+    };
     let mut open = true;
     egui::Window::new(title)
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
-        .pivot(Align2::CENTER_CENTER)
-        .default_pos(ctx.screen_rect().center())
+        .pivot(pivot)
+        .default_pos(at)
         .show(ctx, |ui| {
             ui.set_width(width);
             open = !header(ui, title);
@@ -61,6 +77,8 @@ impl App {
         }
         [
             &mut self.converter.open,
+            &mut self.nesting.open,
+            &mut self.checker.open,
             &mut self.settings.show,
             &mut self.desktop.about,
             &mut self.desktop.help,
@@ -144,6 +162,15 @@ fn tab_goes_around_every_screen() {
         ),
         ("mapa".into(), Box::new(|a| a.open_board_map())),
         ("conversor".into(), Box::new(|a| a.converter.open = true)),
+        ("encaixe de peças".into(), Box::new(App::open_nesting)),
+        (
+            "verificador de corte".into(),
+            Box::new(|a| {
+                let tiny = crate::model::Bounds::between([80., 80.], [81., 81.]).rect();
+                a.doc.shapes[0].paths.push(tiny);
+                a.open_checker();
+            }),
+        ),
         (
             "camadas fixas".into(),
             Box::new(|a| a.settings.layers_pinned = true),

@@ -206,7 +206,7 @@ impl Workspace {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                cancel = ui.button("Cancelar").clicked();
+                cancel = crate::shell::edit_sections::act(ui, "Cancelar").clicked();
                 if changed > 0 {
                     confirm = primary(ui, "Confirmar alterações");
                 }

@@ -1037,7 +1037,7 @@ fn write_shape(
         outline(out, paths, true)?;
     }
     finish(out, properties);
-    let bbox = shape.bbox();
+    let bbox = shape.frame();
     let [cx, cy] = bbox.center();
     let [w, h] = bbox.size();
     for x in transform {

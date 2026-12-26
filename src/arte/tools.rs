@@ -192,6 +192,8 @@ pub(crate) struct Studio {
     /// 0 frente e trás, 1 frente até sumir, 2 as paradas de `ramp`.
     pub(super) paint: usize,
     pub(super) ramp: Vec<(f32, [u8; 4])>,
+    /// Qual cor do degradê está com a paleta aberta.
+    pub(super) ramp_open: Option<usize>,
     pub(super) reverse: bool,
     /// Esponja: aviva ou apaga a cor.
     pub(super) more: bool,
@@ -337,6 +339,7 @@ impl Default for Studio {
             all_layers: true,
             way: fill::Way::Straight,
             paint: 0,
+            ramp_open: None,
             ramp: vec![
                 (0., [208, 20, 24, 255]),
                 (0.5, [255, 196, 0, 255]),

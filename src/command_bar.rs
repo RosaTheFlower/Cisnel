@@ -98,9 +98,15 @@ impl App {
         let width = ctx.screen_rect().width();
         strip("navegação", heights(ctx)[1]).show(ctx, |ui| {
             row(ui, |ui| {
-                let home = command_button(ui, "Tela inicial", false, true, |p, at, _| {
-                    crate::logo::paint(p, Rect::from_center_size(at, Vec2::splat(22.)));
-                });
+                let home = command_button(
+                    ui,
+                    "Tela de Início",
+                    self.desktop.home,
+                    true,
+                    |p, at, _| {
+                        crate::logo::paint(p, Rect::from_center_size(at, Vec2::splat(22.)));
+                    },
+                );
                 if home.clicked() {
                     self.desktop.home = true;
                     self.workspace.library = false;
@@ -134,7 +140,7 @@ impl App {
                         self.open_finder();
                     }
                     ui.add_space(6.);
-                    if !self.desktop.home && !self.workspace.library {
+                    if self.tab_count() > 1 || !self.desktop.home || !self.pristine() {
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.tabs(ui));
                     }
                 });
@@ -221,7 +227,8 @@ impl App {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 3.;
                     for index in 0..self.tab_count() {
-                        let on = active == index;
+                        // No Início e na Biblioteca nenhuma aba está à vista.
+                        let on = active == index && !self.desktop.home && !self.workspace.library;
                         let title = self.tab_title(index);
                         let ink = if on { c.tinta } else { c.apoio };
                         let mut job = egui::text::LayoutJob::simple_singleline(
@@ -238,6 +245,7 @@ impl App {
                         let size = vec2(text.size().x + if on { 42. } else { 24. }, height - 8.);
                         let (r, res) = ui.allocate_exact_size(size, Sense::click());
                         let id = ui.id().with(("aba", index));
+                        marca(ui, &format!("aba {index}"), r);
                         let lit = motion::fade(ui.ctx(), id, on);
                         let hot = motion::fade(ui.ctx(), id.with("ponteiro"), res.hovered() && !on);
                         if hot > 0. {
@@ -277,6 +285,8 @@ impl App {
         if close {
             self.close_tab()
         } else if let Some(i) = chosen {
+            self.desktop.home = false;
+            self.workspace.library = false;
             self.activate(i)
         } else if add.clicked() {
             self.new_design()
@@ -428,7 +438,8 @@ impl App {
     fn selected_look(&mut self, ui: &mut Ui, labels: bool) {
         let Some(&i) = self.sel.first() else { return };
         let shape = &self.doc.shapes[i];
-        let mut edge = if shape.fill {
+        let picture = shape.raster.is_some();
+        let mut edge = if shape.fill || picture {
             shape.appearance.edge.unwrap_or(self.desktop.line_color)
         } else {
             shape.color
@@ -447,7 +458,7 @@ impl App {
         );
         if changed {
             self.change(|s| {
-                if s.fill {
+                if s.fill || s.raster.is_some() {
                     s.appearance.edge = Some(edge)
                 } else {
                     s.color = edge
@@ -458,17 +469,21 @@ impl App {
             self.change(|s| s.appearance.width = weight * 25.4 / 72.)
         }
         let mut changed = false;
-        let fill = rgb(color);
+        // Uma imagem tem muitas cores. O quadrado fica vazio até a pessoa escolher uma.
+        let fill = (!picture).then(|| rgb(color));
         dropdown(
             ui,
             label("Cor"),
             "Cor de preenchimento",
-            |p, r| swatch(p, r, Some(fill)),
+            |p, r| swatch(p, r, fill),
             |ui| changed = palette(ui, &mut color),
         );
         if changed {
             self.color = color;
-            self.change(|s| s.color = color)
+            self.change(|s| {
+                s.color = color;
+                s.dye()
+            })
         }
     }
     /// Fonte e corpo do texto escolhido.
@@ -588,12 +603,13 @@ impl App {
                                     });
                                 format!("{n} camada{}", if n == 1 { "" } else { "s" })
                             } else {
-                                format!(
-                                    "{} de {} peças  ·  {}",
-                                    self.sel.len(),
-                                    self.doc.shapes.len(),
-                                    self.settings.unit.label()
-                                )
+                                let all = self.doc.shapes.len();
+                                let all = crate::ui::count(all, "peça", "peças");
+                                let unit = self.settings.unit.label();
+                                match self.sel.len() {
+                                    0 => format!("{all}  •  {unit}"),
+                                    n => format!("{n} de {all}  •  {unit}"),
+                                }
                             };
                             ui.label(RichText::new(count).size(12.).color(t(ui).apoio));
                             divider(ui);
@@ -718,9 +734,15 @@ fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
             .range(0.0..=280.)
             .clamp_existing_to_range(false)
             .speed(0.05)
-            .custom_formatter(|v, _| format!("{v:.2}").replace('.', ","))
-            .custom_parser(|text| text.replace(',', ".").parse().ok())
-            .suffix(" pt"),
+            .custom_formatter(|v, _| match v {
+                // Zero é a linha mais fina que a tela ou o papel mostram.
+                0. => "Fina".into(),
+                v => format!("{v:.2} pt").replace('.', ","),
+            })
+            .custom_parser(|text| {
+                let text = text.trim().trim_end_matches("pt").trim();
+                text.replace(',', ".").parse().ok()
+            }),
     )
     .on_hover_text("Espessura do contorno")
     .changed()
@@ -766,11 +788,9 @@ fn dropdown(
     );
 }
 fn palette(ui: &mut Ui, color: &mut Color) -> bool {
-    let mut c = rgb(*color);
-    let changed =
-        egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque);
-    if changed {
-        *color = [c.r(), c.g(), c.b()];
-    }
+    let [r, g, b] = *color;
+    let mut full = [r, g, b, 255];
+    let changed = crate::shell::color_picker::body(ui, &mut full, false);
+    color.copy_from_slice(&full[..3]);
     changed
 }

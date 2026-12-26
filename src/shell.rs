@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+#[path = "color_picker.rs"]
+pub(crate) mod color_picker;
 #[path = "color_strip.rs"]
 mod color_strip;
 #[path = "command_bar.rs"]
@@ -494,6 +496,24 @@ impl App {
             ui.close_menu();
             self.converter.open = true;
         }
+        if ui
+            .button("Encaixe de Peças…")
+            .on_hover_text("Arruma as peças na folha para gastar menos material.")
+            .clicked()
+        {
+            ui.close_menu();
+            self.open_nesting();
+        }
+        if ui
+            .button("Verificador de Corte…")
+            .on_hover_text(
+                "Acha contornos abertos, partes finas e cortes repetidos antes do envio.",
+            )
+            .clicked()
+        {
+            ui.close_menu();
+            self.open_checker();
+        }
         ui.separator();
         let on = self.studio_on();
         let name = if on {
@@ -682,7 +702,7 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     ui.label("Cor");
-                    ui.color_edit_button_srgb(&mut self.desktop.grid_color);
+                    crate::shell::color_picker::button(ui, &mut self.desktop.grid_color);
                     if ui.button("Restaurar").clicked() {
                         (self.desktop.grid_parts, self.desktop.grid_color) = (4, [90, 96, 102]);
                         (self.step, self.desktop.isometric) = (5., false);
@@ -821,7 +841,11 @@ impl App {
                     if conflicts > 0 {
                         ui.colored_label(
                             t(ui).aviso,
-                            format!("Confira {conflicts} peça(s) que podem cobrir as marcas."),
+                            if conflicts == 1 {
+                                "Confira uma peça que pode cobrir as marcas.".to_owned()
+                            } else {
+                                format!("Confira {conflicts} peças que podem cobrir as marcas.")
+                            },
                         );
                     }
                     note(

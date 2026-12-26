@@ -281,6 +281,12 @@ impl Bounds {
     pub fn size(self) -> Pt {
         std::array::from_fn(|i| self.max[i] - self.min[i])
     }
+    pub fn with(self, p: Pt) -> Self {
+        Self {
+            min: std::array::from_fn(|i| self.min[i].min(p[i])),
+            max: std::array::from_fn(|i| self.max[i].max(p[i])),
+        }
+    }
     pub fn pad(self, d: f64) -> Self {
         Self {
             min: self.min.map(|x| x - d),
@@ -303,16 +309,21 @@ impl Bounds {
     }
 }
 pub fn bounds<'a>(items: impl IntoIterator<Item = &'a Shape>) -> Option<Bounds> {
-    let mut pts = items.into_iter().flat_map(|s| s.paths.iter().flatten());
-    let p = *pts.next()?;
-    let mut b = Bounds { min: p, max: p };
-    for pt in pts {
-        for (i, &v) in pt.iter().enumerate() {
-            b.min[i] = b.min[i].min(v);
-            b.max[i] = b.max[i].max(v);
+    let mut b: Option<Bounds> = None;
+    let mut add = |p: Pt| {
+        b = Some(match b {
+            Some(b) => b.with(p),
+            None => Bounds { min: p, max: p },
+        })
+    };
+    for s in items {
+        match s.extent() {
+            // Uma imagem mede só o que tem desenho.
+            Some(points) => points.into_iter().for_each(&mut add),
+            None => s.paths.iter().flatten().copied().for_each(&mut add),
         }
     }
-    Some(b)
+    b
 }
 pub fn distance(a: Pt, b: Pt) -> f64 {
     (b[0] - a[0]).hypot(b[1] - a[1])
@@ -429,7 +440,8 @@ impl Shape {
     }
     pub fn polygons(&self) -> MultiPolygon<f64> {
         let mut out = MultiPolygon(vec![]);
-        for p in self.paths.iter().filter(|p| closed(p)) {
+        let paths = self.art_paths();
+        for p in paths.iter().filter(|p| closed(p)) {
             let poly = Polygon::new(LineString::from(p.clone()), vec![]);
             out = out.xor(&poly);
         }
@@ -441,7 +453,7 @@ impl Shape {
         }
         let [x, y] = point;
         let mut inside = false;
-        for path in &self.paths {
+        for path in self.art_paths().iter() {
             for edge in path.windows(2) {
                 let [[a, b], [c, d]] = [edge[0], edge[1]];
                 let (u, v) = (c - a, d - b);
@@ -488,11 +500,25 @@ pub fn combine(input: &[Shape], op: &str, offset: f64) -> Result<Shape> {
         input.len() > 1 || op == "Contorno",
         "Selecione pelo menos duas peças"
     );
-    ensure!(
-        input.iter().all(|s| s.raster.is_none()),
-        "Vetorize a imagem primeiro"
-    );
-    let mut shape = input[0].clone();
+    if input[0].raster.is_some() && matches!(op, "Interseção" | "Subtrair") {
+        // A imagem continua imagem e perde só os pontos de fora.
+        let frame = LineString::from(input[0].paths[0].clone());
+        let mut keep = MultiPolygon(vec![Polygon::new(frame, vec![])]);
+        for s in &input[1..] {
+            let b = s.polygons();
+            keep = if op == "Subtrair" {
+                keep.difference(&b)
+            } else {
+                keep.intersection(&b)
+            };
+        }
+        let mut shape = input[0].carve(&keep)?.context("Resultado vazio")?;
+        shape.group = 0;
+        shape.subgroups.clear();
+        shape.name = op.into();
+        return Ok(shape);
+    }
+    let mut shape = input[0].drawn().into_owned();
     shape.text = None;
     shape.curves.clear();
     shape.appearance.gradient = None;
@@ -655,10 +681,7 @@ impl Doc {
             );
             if let Some(data) = &s.raster {
                 ensure!(
-                    s.paths.len() == 1
-                        && s.paths[0].len() == 5
-                        && closed(&s.paths[0])
-                        && s.action == Action::Print,
+                    s.paths.len() == 1 && s.paths[0].len() == 5 && closed(&s.paths[0]),
                     "Imagem sem moldura válida"
                 );
                 ensure!(data.valid(), "Imagem inválida");
@@ -684,14 +707,11 @@ impl Doc {
         self.shapes
             .iter()
             .enumerate()
-            .filter(|(_, s)| {
-                s.fill
-                    && !s.hidden
-                    && !s.no_print
-                    && s.raster.is_none()
-                    && s.paths.iter().all(closed)
-            })
+            .filter(|(_, s)| s.fill && !s.hidden && !s.no_print && s.paths.iter().all(closed))
             .filter_map(|(i, s)| {
+                if s.raster.is_some() {
+                    return s.picture_bleed(radius).map(|out| (i, out));
+                }
                 let paths = rings(&s.polygons().buffer(radius));
                 let mut out = s.clone();
                 out.text = None;

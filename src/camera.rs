@@ -47,7 +47,10 @@ fn calibrate(files: &[PathBuf]) -> Result<Profile> {
     let target = crate::components::root("vision-libs/cv2")
         .context("Componente opcional de calibração da câmera indisponível")?;
     let libs = target.join("vision-libs");
-    ensure!(libs.join("cv2").exists(), "Execute build.ps1 -WithVision");
+    ensure!(
+        libs.join("cv2").exists(),
+        "Este recurso usa o OpenCV, que vem no Cisnel.exe completo"
+    );
     let mut cmd = crate::components::python()?;
     #[cfg(windows)]
     {
@@ -124,16 +127,16 @@ impl App {
         Ok(())
     }
     pub fn camera_panel(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Importar do scanner…").clicked() {
+        if crate::shell::edit_sections::act(ui, "Importar do scanner…").clicked() {
             self.run(App::import_scan)
         }
         ui.collapsing("Calibração de câmera",|ui|{
  ui.label("Imprima o padrão em A4 a 100%. Fotografe a folha inteira em ângulos diferentes com o mesmo zoom.");
- if ui.button("Salvar padrão em PDF").clicked()&&let Some(path)=rfd::FileDialog::new().set_file_name("calibracao.pdf").save_file(){
+ if crate::shell::edit_sections::act(ui, "Salvar padrão em PDF").clicked()&&let Some(path)=rfd::FileDialog::new().set_file_name("calibracao.pdf").save_file(){
  self.run(|_|write_atomic(&path,&target_pdf()?))
  }
  ui.add(egui::TextEdit::singleline(&mut self.images.camera_name).hint_text("Nome do perfil"));
- if ui.button("Criar perfil com fotos…").clicked(){
+ if crate::shell::edit_sections::act(ui, "Criar perfil com fotos…").clicked(){
  self.run(|a|{
  let name=a.images.camera_name.trim().to_owned();
  ensure!(!name.is_empty()&&!a.settings.profiles.contains_key(&name),"Escolha um nome novo.");
@@ -153,7 +156,7 @@ impl App {
  });
  if let Some(profile)=self.settings.profiles.get(selected){
  ui.label(format!("{} fotos • erro médio {:.2} px",profile.views,profile.error));
- if ui.button("Excluir perfil").clicked(){self.settings.profiles.remove(selected);selected.clear();}
+ if crate::shell::edit_sections::act(ui, "Excluir perfil").clicked(){self.settings.profiles.remove(selected);selected.clear();}
  }
  });
     }

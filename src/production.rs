@@ -132,11 +132,7 @@ impl App {
                 self.all()
             }
         }
-        let enabled = !self.sel.is_empty()
-            && self
-                .sel
-                .iter()
-                .all(|&i| self.doc.shapes[i].raster.is_none());
+        let enabled = !self.sel.is_empty();
         ui.add_enabled_ui(enabled, |ui| self.vector_operations(ui));
         if self.panel == Panel::Pro {
             ui.add_enabled_ui(!self.sel.is_empty(), |ui| {
@@ -160,12 +156,16 @@ impl App {
     fn vector_operations(&mut self, ui: &mut Ui) {
         if self.panel == Panel::Pro {
             heading(ui, "Aproveitar o material");
-            let rectangles = primary(ui, "Encaixar com rotação");
-            let contour = bar(ui, "Encaixar pelo contorno", true).clicked();
-            if rectangles || contour {
+            if primary(ui, "Encaixar peças…") {
+                self.open_nesting();
+            }
+            let rectangles = bar(ui, "Encaixe simples, por caixas", true)
+                .on_hover_text("Na hora, sem procurar: cada peça ocupa um retângulo.")
+                .clicked();
+            if rectangles {
                 self.run(|a| {
                     let mut items = a.chosen();
-                    arrange(&mut items, a.doc.size, a.gap, contour)?;
+                    arrange(&mut items, a.doc.size, a.gap, false)?;
                     let indices: std::collections::HashSet<_> = a.sel.iter().copied().collect();
                     for (i, s) in a.doc.shapes.iter().enumerate() {
                         if indices.contains(&i) || s.hidden {
@@ -251,7 +251,17 @@ impl App {
             if push(ui, "Curvar", true, size).clicked() {
                 let b = self.bbox().unwrap();
                 let height = self.warp;
+                let wave = |[x, y]: Pt| {
+                    let t = (x - b.min[0]) / b.size()[0].max(0.01);
+                    [x, y - height * (t * std::f64::consts::PI).sin()]
+                };
                 self.change(|s| {
+                    if s.raster.is_some() {
+                        if let Ok(bent) = crate::warp::warp_image(s, &wave) {
+                            *s = bent;
+                        }
+                        return;
+                    }
                     for path in &mut s.paths {
                         let mut dense = vec![path[0]];
                         for edge in path.windows(2) {
@@ -266,14 +276,7 @@ impl App {
                         }
                         *path = dense;
                     }
-                    s.transform(|[x, y]| {
-                        [
-                            x,
-                            y - height
-                                * ((x - b.min[0]) / b.size()[0].max(0.01) * std::f64::consts::PI)
-                                    .sin(),
-                        ]
-                    });
+                    s.transform(wave);
                 });
             }
             if push(ui, "Simplificar nós", true, size).clicked() {
@@ -319,11 +322,7 @@ impl App {
                 .push_id("seleção", |ui| choice(ui, &mut action, &options))
                 .inner
             {
-                self.change(|s| {
-                    if s.raster.is_none() {
-                        s.action = action
-                    }
-                })
+                self.change(|s| s.action = action)
             }
             title(ui, "Suporte da seleção");
             let first = self.doc.shapes[self.sel[0]].send_holder;
@@ -579,6 +578,7 @@ impl App {
             }
         }
         motion::screen(ctx, (self.desktop.home, self.workspace.library));
+        self.home_visit();
         self.top(ctx);
         if self.desktop.home {
             self.welcome(ctx)
@@ -592,6 +592,8 @@ impl App {
         self.guide_window(ctx);
         self.board_windows(ctx);
         self.converter_window(ctx);
+        self.nesting_window(ctx);
+        self.checker_window(ctx);
         self.background_window(ctx);
         self.data_progress(ctx);
         self.display_error(ctx);

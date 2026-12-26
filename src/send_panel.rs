@@ -136,6 +136,7 @@ impl App {
             }))
             .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6., 4.);
+                self.check_notice(ui);
                 let cfg = &self.fleet.setup;
                 let status = if cfg.link == "Sim" {
                     "Nenhuma máquina conectada".to_owned()
@@ -365,7 +366,10 @@ impl App {
         if tight > 0 {
             ui.colored_label(
                 t(ui).aviso,
-                format!("{tight} canto(s) sem espaço para virar a lâmina. Afaste as peças ou diminua o laço."),
+                format!(
+                    "{} sem espaço para virar a lâmina. Afaste as peças ou diminua o laço.",
+                    crate::ui::count(tight, "canto", "cantos")
+                ),
             );
         }
         note(

@@ -116,7 +116,15 @@ pub(crate) const OBJECT: [(&str, &[Item]); 7] = [
     ("Espelhar", MIRROR),
     ("Repetir", REPLICATE),
 ];
-fn piece(base: &Shape, poly: &MultiPolygon<f64>) -> Shape {
+fn piece(base: &Shape, poly: &MultiPolygon<f64>) -> Result<Option<Shape>> {
+    if base.raster.is_some() {
+        let mut part = base.carve(poly)?;
+        if let Some(s) = &mut part {
+            s.group = 0;
+            s.subgroups.clear();
+        }
+        return Ok(part);
+    }
     let mut s = base.clone();
     s.text = None;
     s.curves.clear();
@@ -124,16 +132,12 @@ fn piece(base: &Shape, poly: &MultiPolygon<f64>) -> Shape {
     s.group = 0;
     s.subgroups.clear();
     s.paths = rings(poly);
-    s
+    Ok((!s.paths.is_empty()).then_some(s))
 }
 
 /// Recebe as peças de trás para a frente, na ordem do documento.
 fn modify(input: &[Shape], op: ObjectOp) -> Result<Vec<Shape>> {
     ensure!(input.len() > 1, "Selecione pelo menos duas peças");
-    ensure!(
-        input.iter().all(|s| s.raster.is_none()),
-        "Vetorize a imagem primeiro"
-    );
     ensure!(
         input.iter().all(|s| s.paths.iter().all(closed)),
         "Selecione contornos fechados"
@@ -145,7 +149,7 @@ fn modify(input: &[Shape], op: ObjectOp) -> Result<Vec<Shape>> {
         SubtractAll => {
             let mut above = MultiPolygon(vec![]);
             for (s, poly) in input.iter().zip(&polys).rev() {
-                out.push(piece(s, &poly.difference(&above)));
+                out.extend(piece(s, &poly.difference(&above))?);
                 above = above.union(poly);
             }
             out.reverse();
@@ -158,7 +162,7 @@ fn modify(input: &[Shape], op: ObjectOp) -> Result<Vec<Shape>> {
                 shared = shared.union(&seen.intersection(poly));
                 seen = seen.union(poly);
             }
-            out.push(piece(&input[0], &shared));
+            out.extend(piece(&input[0], &shared)?);
         }
         Divide => {
             ensure!(input.len() <= 8, "Divida no máximo oito peças por vez");
@@ -176,16 +180,13 @@ fn modify(input: &[Shape], op: ObjectOp) -> Result<Vec<Shape>> {
                 parts = next;
             }
             for (owner, part) in parts {
-                out.extend(
-                    part.0
-                        .into_iter()
-                        .map(|p| piece(&input[owner], &MultiPolygon(vec![p]))),
-                );
+                for p in part {
+                    out.extend(piece(&input[owner], &MultiPolygon(vec![p]))?);
+                }
             }
         }
         _ => bail!("Operação inválida"),
     }
-    out.retain(|s| !s.paths.is_empty());
     ensure!(!out.is_empty(), "Resultado vazio");
     Ok(out)
 }
@@ -194,12 +195,12 @@ fn detach(input: Vec<Shape>) -> Result<Vec<Shape>> {
     let mut found = false;
     let mut out = Vec::new();
     for mut s in input {
-        let Some(edge) = s.appearance.edge.filter(|_| s.fill && s.raster.is_none()) else {
+        let Some(edge) = s.appearance.edge.filter(|_| s.fill) else {
             out.push(s);
             continue;
         };
         found = true;
-        let mut line = s.clone();
+        let mut line = s.drawn().into_owned();
         line.fill = false;
         line.color = edge;
         line.appearance.edge = None;
@@ -240,7 +241,10 @@ impl App {
             }
             DetachLines => shapes().any(|s| s.fill && s.appearance.edge.is_some()),
             ToPath => shapes().any(|s| s.text.is_some()),
-            Release => shapes().any(|s| s.raster.is_none() && s.paths.len() > 1),
+            Release => shapes().any(|s| match &s.raster {
+                Some(data) => data.outline_ready().is_some_and(|o| o.rings.len() > 1),
+                None => s.paths.len() > 1,
+            }),
             _ => !self.sel.is_empty(),
         }
     }
@@ -504,13 +508,9 @@ impl App {
                 }
             }),
             Compound => {
-                let mut items = self.chosen().into_iter();
+                let mut items = self.chosen_drawn().into_iter();
                 let mut first = items.next().context("Selecione as peças")?;
                 ensure!(items.len() > 0, "Selecione pelo menos duas peças");
-                ensure!(
-                    first.raster.is_none() && items.as_slice().iter().all(|s| s.raster.is_none()),
-                    "Vetorize a imagem primeiro"
-                );
                 for s in items {
                     first.append_paths(s);
                 }
@@ -523,7 +523,13 @@ impl App {
             Release => {
                 let mut out = Vec::new();
                 for mut s in self.chosen() {
-                    if s.raster.is_some() || s.paths.len() < 2 {
+                    if s.raster.is_some() {
+                        // Cada desenho solto da imagem vira uma imagem.
+                        let parts = s.split_picture(&MultiPolygon(vec![]), true)?;
+                        out.extend(if parts.is_empty() { vec![s] } else { parts });
+                        continue;
+                    }
+                    if s.paths.len() < 2 {
                         out.push(s);
                         continue;
                     }

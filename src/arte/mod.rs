@@ -32,6 +32,7 @@ pub mod whole;
 use crate::model::{Pt, Shape};
 use anyhow::{Result, ensure};
 use blend::Blend;
+pub(crate) use color::{code as color_code, parse as color_from, swatch as color_sample};
 use effects::Effect;
 use pixels::{Area, Pixels};
 use serde::{Deserialize, Serialize};

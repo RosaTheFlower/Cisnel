@@ -1232,7 +1232,7 @@ fn driver(request: &impl Serialize) -> Result<serde_json::Value> {
         .context("Componente opcional de comunicação com a plotter indisponível")?;
     ensure!(
         target.join("plotter-libs/usb").exists(),
-        "Prepare o driver com build.ps1 -WithDriver"
+        "A comunicação com a máquina vem no Cisnel.exe completo"
     );
     let bytes = serde_json::to_vec(request)?;
     let mut cmd = crate::components::python()?;
@@ -1631,7 +1631,7 @@ impl App {
                         match self.fleet.devices.len(){
                             0 if link=="BLE"=>"Nenhuma máquina encontrada por Bluetooth. Confira se ela está ligada e por perto.".into(),
                             0=>"Nenhuma máquina encontrada por USB. Confira energia, cabo e driver.".into(),
-                            n=>format!("{n} encontrada(s) por {link}. A busca não verifica o material nem a prontidão.")
+                            n=>format!("{} por {link}. A busca não confere o material nem se a máquina está pronta.", crate::ui::count(n, "máquina encontrada", "máquinas encontradas"))
                         }
                     }
                     Err(e) => format!("Falha na busca por {link} • {e:#}"),
@@ -1844,10 +1844,10 @@ impl App {
                 }
                 ui.label(stage.describe());
                 ui.horizontal(|ui| {
-                    if i > 0 && ui.button("Subir").clicked() {
+                    if i > 0 && crate::shell::edit_sections::act(ui, "Subir").clicked() {
                         up = Some(i)
                     }
-                    if ui.button("Remover").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Remover").clicked() {
                         remove = Some(i)
                     }
                 });
@@ -1971,13 +1971,15 @@ impl App {
                     note(ui, &stage.describe());
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Simular").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Simular").clicked() {
                         self.run(|a| a.fleet.launch(ui.ctx(), a.fleet.batches[i].clone(), true))
                     }
-                    if self.fleet.batches[i].setup.link != "Sim" && ui.button("Enviar").clicked() {
+                    if self.fleet.batches[i].setup.link != "Sim"
+                        && crate::shell::edit_sections::act(ui, "Enviar").clicked()
+                    {
                         self.run(|a| a.fleet.launch(ui.ctx(), a.fleet.batches[i].clone(), false))
                     }
-                    if ui.button("Projeto").clicked()
+                    if crate::shell::edit_sections::act(ui, "Projeto").clicked()
                         && let Some(path) = rfd::FileDialog::new()
                             .set_file_name(format!("lote-{}.{}", i + 1, output::PROJECT_EXT))
                             .save_file()
@@ -1995,17 +1997,13 @@ impl App {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(i > 0, egui::Button::new("Subir")).clicked() {
+                    if crate::shell::edit_sections::act_on(ui, i > 0, "Subir").clicked() {
                         edit = Some((i, QueueEdit::Up));
                     }
-                    if ui
-                        .add_enabled(i + 1 < count, egui::Button::new("Descer"))
-                        .clicked()
-                    {
+                    if crate::shell::edit_sections::act_on(ui, i + 1 < count, "Descer").clicked() {
                         edit = Some((i, QueueEdit::Down));
                     }
-                    if ui
-                        .button("Duplicar")
+                    if crate::shell::edit_sections::act(ui, "Duplicar")
                         .on_hover_text(
                             "A cópia mantém o mesmo destino. Envie cada uma separadamente.",
                         )
@@ -2013,7 +2011,7 @@ impl App {
                     {
                         edit = Some((i, QueueEdit::Duplicate));
                     }
-                    if ui.button("Remover").clicked() {
+                    if crate::shell::edit_sections::act(ui, "Remover").clicked() {
                         edit = Some((i, QueueEdit::Remove));
                     }
                 });

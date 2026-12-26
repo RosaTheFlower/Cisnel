@@ -94,7 +94,7 @@ impl App {
         ui.strong("Strass avançados");
         ui.horizontal_wrapped(|ui| {
             let dialog = || rfd::FileDialog::new().add_filter("Padrão de strass", &["srgems"]);
-            if ui.button("Salvar padrão").clicked()
+            if crate::shell::edit_sections::act(ui, "Salvar padrão").clicked()
                 && let Some(path) = dialog().set_file_name("Strass.srgems").save_file()
             {
                 self.run(|a| {
@@ -107,8 +107,7 @@ impl App {
                     .save(&path)
                 });
             }
-            if ui
-                .button("Abrir padrão")
+            if crate::shell::edit_sections::act(ui, "Abrir padrão")
                 .on_hover_text("Restaura pedras, orientação, diâmetro e espaço compartilhado.")
                 .clicked()
                 && let Some(path) = dialog().pick_file()
@@ -140,19 +139,18 @@ impl App {
             "°",
             1,
         );
-        ui.label("Selecione uma pedra vetorial e adicione ao padrão. Depois selecione a arte de destino.");
-        if ui.button("Adicionar seleção ao padrão").clicked() {
+        ui.label("Selecione uma pedra e adicione ao padrão. Depois selecione a arte de destino.");
+        if crate::shell::edit_sections::act(ui, "Adicionar seleção ao padrão").clicked() {
             self.run(|a| {
-                let items = a.chosen();
+                let items = a.chosen_drawn();
                 ensure!(
                     !items.is_empty() && items.len() + a.gems.sequence.len() <= 32,
                     "Escolha até 32 formas."
                 );
                 ensure!(
-                    items.iter().all(|s| s.raster.is_none()
-                        && s.paths.iter().all(closed)
+                    items.iter().all(|s| s.paths.iter().all(closed)
                         && s.bbox().size().iter().all(|v| *v > 0.001)),
-                    "Use formas vetoriais fechadas."
+                    "Use formas fechadas."
                 );
                 a.gems.sequence.extend(items);
                 Ok(())
@@ -191,7 +189,7 @@ impl App {
         }
         if self.gems.sequence.is_empty() {
             ui.label("Padrão atual • círculo");
-        } else if ui.button("Limpar padrão").clicked() {
+        } else if crate::shell::edit_sections::act(ui, "Limpar padrão").clicked() {
             self.gems.sequence.clear();
         }
         ui.horizontal_wrapped(|ui| {

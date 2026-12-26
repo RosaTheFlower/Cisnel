@@ -42,8 +42,7 @@ pub(super) fn panel(ui: &mut egui::Ui, fleet: &mut Fleet) {
         && fleet.scan.is_none()
         && fleet.status_task.is_none()
         && !fleet.setup.address.trim().is_empty();
-    if ui
-        .add_enabled(available, egui::Button::new("Consultar estado USB"))
+    if crate::shell::edit_sections::act_on(ui, available, "Consultar estado USB")
         .on_disabled_hover_text(
             "Selecione a máquina USB e aguarde o fim das operações em andamento.",
         )

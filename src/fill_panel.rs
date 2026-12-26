@@ -48,14 +48,15 @@ fn parse_hex(text: &str) -> Option<Color> {
 }
 
 pub(super) fn fillable(shape: &Shape) -> bool {
-    !shape.locked
-        && shape.raster.is_none()
-        && !shape.paths.is_empty()
-        && shape.paths.iter().all(closed)
+    !shape.locked && !shape.paths.is_empty() && shape.paths.iter().all(closed)
 }
 
 pub(super) fn solid(shape: &mut Shape, color: Option<Color>) {
     if !fillable(shape) {
+        return;
+    }
+    if shape.raster.is_some() && color.is_none() {
+        // Sem cor, uma imagem deixaria de existir.
         return;
     }
     // A stroke-only path stores its stroke in color. A filled one uses edge.
@@ -73,6 +74,7 @@ pub(super) fn solid(shape: &mut Shape, color: Option<Color>) {
     style.gradient_stops.clear();
     style.gradient_alpha.clear();
     style.radial_gradient = None;
+    shape.dye();
 }
 
 fn remember(colors: &mut Vec<Color>, color: Color) {
@@ -146,13 +148,18 @@ fn grid(
     picked
 }
 
-/// Botão que abre o seletor. O contorno separa a cor clara do fundo claro.
+/// Botão que abre o seletor.
 pub(super) fn color_button(ui: &mut Ui, color: &mut Color) -> egui::Response {
-    let res = ui.color_edit_button_srgb(color);
-    let line = Stroke::new(1_f32, t(ui).borda_forte);
-    ui.painter()
-        .rect_stroke(res.rect, 4., line, StrokeKind::Inside);
-    res
+    crate::shell::color_picker::button(ui, color)
+}
+/// A grade sem a opção "sem cor", para os seletores soltos.
+pub(crate) fn samples(ui: &mut Ui, now: Color) -> Option<Color> {
+    let color = |i| match i {
+        0 => Some([255; 3]),
+        1 => Some([242; 3]),
+        i => swatch(i),
+    };
+    grid(ui, SWATCHES, color, Some(Some(now))).and_then(color)
 }
 /// Paleta completa em grade. Devolve `Some(None)` ao escolher "sem cor".
 pub(super) fn palette_grid(ui: &mut Ui, current: Option<Color>) -> Option<Option<Color>> {
@@ -269,7 +276,7 @@ fn gradient_details(ui: &mut Ui, style: &mut Appearance, start: Color, end: Colo
             j -= 1;
         }
     }
-    if stops.len() < 64 && ui.small_button("+ Cor intermediária").clicked() {
+    if stops.len() < 64 && crate::shell::edit_sections::act(ui, "+ Cor intermediária").clicked() {
         let mut prev = (0., start);
         let mut best = (0., 0, (0., start));
         for (i, next) in stops.iter().copied().chain([(1., end)]).enumerate() {
@@ -308,7 +315,7 @@ fn gradient_details(ui: &mut Ui, style: &mut Appearance, start: Color, end: Colo
                 }
             });
         }
-        if ui.small_button("Centralizar e redefinir raios").clicked() {
+        if crate::shell::edit_sections::act(ui, "Centralizar e redefinir raios").clicked() {
             *params = [0.5; 4];
         }
     } else {
@@ -367,9 +374,19 @@ impl App {
             .iter()
             .map(|&i| &self.doc.shapes[i])
             .find(|s| fillable(s));
+        let image = selected.is_some_and(|s| s.raster.is_some());
         let filled = selected.map_or(!self.settings.outline_only, |s| s.fill);
-        let current = selected.filter(|s| s.fill).map_or(self.color, |s| s.color);
-        let initial = selected.map_or(100, |s| s.appearance.fill_opacity);
+        let current = selected.filter(|s| s.fill).map_or(self.color, |s| {
+            let own = s.raster.as_ref().and_then(|r| r.outline_ready());
+            own.map_or(s.color, |o| o.color)
+        });
+        let initial = selected.map_or(100, |s| {
+            if image {
+                s.appearance.opacity
+            } else {
+                s.appearance.fill_opacity
+            }
+        });
         let mut opacity = initial;
         let mut chosen = None;
         ui.horizontal(|ui| {
@@ -521,7 +538,7 @@ impl App {
             return;
         }
         if !self.sel.iter().all(|&i| fillable(&self.doc.shapes[i])) {
-            ui.label("O degradê requer formas vetoriais fechadas.");
+            ui.label("O degradê precisa de formas fechadas.");
             return;
         }
         let first = &self.doc.shapes[self.sel[0]];
@@ -551,6 +568,7 @@ impl App {
                 s.appearance.gradient_angle = angle;
                 s.appearance.radial_gradient =
                     radial.then_some(s.appearance.radial_gradient.unwrap_or([0.5; 4]));
+                s.dye();
             });
         }
         let first = &self.doc.shapes[self.sel[0]];
@@ -567,6 +585,7 @@ impl App {
                     a.gradient_alpha.clone_from(&style.gradient_alpha);
                     a.radial_gradient = style.radial_gradient;
                     a.gradient_angle = style.gradient_angle;
+                    s.dye();
                 });
             }
         }
@@ -599,7 +618,11 @@ impl App {
                 solid(shape, fill);
             }
             if let Some(value) = opacity {
-                shape.appearance.fill_opacity = value;
+                if shape.raster.is_some() {
+                    shape.appearance.opacity = value;
+                } else {
+                    shape.appearance.fill_opacity = value;
+                }
             }
         }
     }

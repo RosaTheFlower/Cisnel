@@ -412,12 +412,13 @@ pub fn encode_selection(doc: &Doc, indices: &[usize], ext: &str, dpi: u32) -> Re
             page.shapes.push(s.clone());
         }
     }
-    let area =
-        bounds(&page.shapes).ok_or_else(|| anyhow::anyhow!("Seleção sem objetos exportáveis"))?;
+    let area = (page.shapes.iter().map(Shape::ink))
+        .reduce(|a, b| a.with(b.min).with(b.max))
+        .ok_or_else(|| anyhow::anyhow!("Seleção sem objetos exportáveis"))?;
     let pad = page
         .shapes
         .iter()
-        .filter(|s| s.raster.is_none() && (!s.fill || s.appearance.edge.is_some()))
+        .filter(|s| !s.fill || s.appearance.edge.is_some())
         .map(|s| s.appearance.width as f64 / 2.)
         .fold(0., f64::max);
     page.size = area.size().map(|v| (v + 2. * pad).max(1.));
@@ -674,7 +675,10 @@ pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
     let doc = &*whole;
     let shaded = match ext {
         _ if is_project(ext) => std::borrow::Cow::Borrowed(doc),
-        "dxf" | "plt" | "hpgl" => crate::shadow::cut_around(std::borrow::Cow::Borrowed(doc)),
+        "dxf" | "plt" | "hpgl" => crate::shadow::cut_around(crate::send_actions::cut_pictures(
+            std::borrow::Cow::Borrowed(doc),
+        )),
+        "studio3" => crate::send_actions::cut_pictures(crate::shadow::cast(doc)),
         _ => crate::shadow::cast(doc),
     };
     let doc = &*shaded;

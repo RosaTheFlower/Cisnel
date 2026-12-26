@@ -57,7 +57,12 @@ fn script(
     }
     let saved = saved.map(serde_json::to_string).transpose()?;
     let result = cmd
-        .args(["-NoProfile", "-STA", "-Command", include_str!("print.ps1")])
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-Command",
+            include_str!("impressao-windows.txt"),
+        ])
         .env("SR_MODE", mode)
         .env("SR_PNG", png.map(|p| p.as_os_str()).unwrap_or_default())
         .env("SR_SETUP", saved.unwrap_or_default())

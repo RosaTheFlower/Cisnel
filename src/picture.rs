@@ -22,6 +22,8 @@ enum Source {
 pub struct Picture {
     code: OnceLock<String>,
     source: Mutex<Source>,
+    /// Onde a imagem tem tinta. Veja `silhouette.rs`.
+    outline: OnceLock<crate::silhouette::Outline>,
     /// O texto já foi conferido.
     sound: OnceLock<bool>,
     /// Camadas do Avançado que deram nesta imagem.
@@ -110,6 +112,21 @@ impl Picture {
         let png = STANDARD.decode(self.code())?;
         let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png)?;
         Ok(Arc::new(img.into_rgba8()))
+    }
+    /// Contorno do que a imagem mostra. Faz agora, se ainda não existir.
+    pub fn outline(&self) -> &crate::silhouette::Outline {
+        use crate::silhouette::Outline;
+        self.outline.get_or_init(|| match self.image() {
+            Ok(img) => Outline::of(&img),
+            Err(_) => Outline::of(&RgbaImage::new(1, 1)),
+        })
+    }
+    /// O contorno, sem fazer a janela esperar por uma imagem pesada.
+    pub fn outline_ready(&self) -> Option<&crate::silhouette::Outline> {
+        if self.outline.get().is_none() && self.heavy() {
+            return None;
+        }
+        Some(self.outline())
     }
     /// Deixa o texto pronto e solta os pontos, que voltam dele quando alguém pedir.
     pub fn settle(&self) {

@@ -47,10 +47,7 @@ pub(super) fn retarget(ui: &mut egui::Ui, batch: &mut Batch, setup: &Setup) {
             && !setup.address.trim().is_empty()
             && (setup.machine_key() != batch.setup.machine_key()
                 || setup.model != batch.setup.model);
-        if ui
-            .add_enabled(enabled, egui::Button::new("Atribuir máquina atual"))
-            .clicked()
-        {
+        if crate::shell::edit_sections::act_on(ui, enabled, "Atribuir máquina atual").clicked() {
             pending = Some(String::new());
         }
     }
@@ -70,10 +67,10 @@ pub(super) fn retarget(ui: &mut egui::Ui, batch: &mut Batch, setup: &Setup) {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
         ui.horizontal(|ui| {
-            if ui.button("Confirmar").clicked() {
+            if crate::shell::edit_sections::act(ui, "Confirmar").clicked() {
                 pending = assign(batch, setup).err().map(|e| e.to_string());
             }
-            if ui.button("Cancelar").clicked() {
+            if crate::shell::edit_sections::act(ui, "Cancelar").clicked() {
                 pending = None;
             }
         });

@@ -411,7 +411,9 @@ fn raster_workflow() -> Result<()> {
     pixels.write_to(&mut bytes, image::ImageFormat::Png)?;
     let art = images::bitmap(bytes.get_ref(), 100., "Foto")?;
     let calibrated = images::rectify(&art, &art.paths[0][..4], [100., 80.])?;
-    assert_eq!(calibrated.bbox().min, [0., 0.]);
+    assert_eq!(calibrated.frame().min, [0., 0.]);
+    // Só o desenho conta na seleção: a sobra transparente fica de fora.
+    assert!(distance(calibrated.bbox().min, [10., 10.]) < 0.3);
     let outline = images::outline(&calibrated, 128., TEAL, true, true)?;
     assert!((outline.bbox().size()[0] - 70.).abs() < 1.);
     let mut doc = Doc {
@@ -431,7 +433,7 @@ fn raster_workflow() -> Result<()> {
     let svg = output::encode(&doc, "svg", 96)?;
     let items = import::svg(&svg, &Default::default())?;
     assert!(items[0].raster.is_some());
-    assert!((items[0].bbox().size()[0] - 80.).abs() < 0.01);
+    assert!((items[0].frame().size()[0] - 80.).abs() < 0.01);
     Ok(())
 }
 #[test]

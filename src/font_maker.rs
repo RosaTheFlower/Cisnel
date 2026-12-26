@@ -26,24 +26,22 @@ pub fn assign(font: &mut Font, shapes: &[Shape], text: &str) -> Result<usize> {
         "Digite as letras que a seleção representa"
     );
     ensure!(
-        shapes
-            .iter()
-            .all(|s| s.raster.is_none() && s.paths.iter().all(closed)),
-        "Use só desenhos vetoriais fechados"
+        shapes.iter().all(|s| s.paths.iter().all(closed)),
+        "Use só desenhos fechados"
     );
     // Peças do mesmo grupo formam uma letra, como o pingo do i.
     let mut parts: Vec<(u32, Shape)> = Vec::new();
     for s in shapes {
         match parts.iter_mut().find(|p| s.group != 0 && p.0 == s.group) {
-            Some(p) => p.1.append_paths(s.clone()),
-            None => parts.push((s.group, s.clone())),
+            Some(p) => p.1.append_paths(s.drawn().into_owned()),
+            None => parts.push((s.group, s.drawn().into_owned())),
         }
     }
     ensure!(
         parts.len() == letters.len(),
-        "A seleção tem {} desenho(s) e o texto tem {} letra(s). Agrupe as partes de cada letra.",
-        parts.len(),
-        letters.len()
+        "A seleção tem {} e o texto tem {}. Agrupe as partes de cada letra.",
+        crate::ui::count(parts.len(), "desenho", "desenhos"),
+        crate::ui::count(letters.len(), "letra", "letras")
     );
     parts.sort_by(|a, b| a.1.bbox().min[0].total_cmp(&b.1.bbox().min[0]));
     // A linha de base é a mais comum entre as peças, para o p e o g descerem.

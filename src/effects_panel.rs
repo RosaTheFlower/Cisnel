@@ -85,7 +85,7 @@ impl App {
         } else {
             ""
         };
-        match confirm(ui, true, hint) {
+        match confirm(ui, !targets.is_empty(), hint) {
             Some(true) => self.run(|a| a.apply_effect(&targets)),
             Some(false) => self.fx.effect = Effect::new(self.fx.effect.kind),
             None => {}
