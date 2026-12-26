@@ -23,6 +23,7 @@ mod editing;
 mod embroidery;
 mod finder;
 mod font_maker;
+mod freehand;
 mod gems;
 mod glass;
 mod home;

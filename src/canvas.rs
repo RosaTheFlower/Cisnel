@@ -2,7 +2,7 @@
 use crate::curves::{Contour, Handle, Node};
 use crate::theme::{self, CLARO, ENCAIXE, GUIA, GUIA_ATIVA, SELECAO, t, tag};
 use crate::ui::rgb;
-use crate::{App, Gesture, Panel, Tool, model::*};
+use crate::{App, Gesture, Panel, Tool, freehand, model::*};
 use anyhow::Context;
 use eframe::egui::{self, Align2, Color32, FontId, Mesh, Pos2, Rect, Sense, Stroke, Vec2, vec2};
 
@@ -435,40 +435,36 @@ fn scroll_canvas(ui: &mut egui::Ui, rect: Rect, extent: Vec2, pan: &mut Vec2) {
     }
 }
 
-/// Reduz o tremor e liga os pontos restantes com curvas contínuas.
-fn smooth_stroke(s: &mut Shape) {
-    let raw = s.paths[0].clone();
-    let mut soft = raw.clone();
-    for _ in 0..3 {
-        let last = soft.clone();
-        for i in 1..soft.len().saturating_sub(1) {
-            soft[i] = std::array::from_fn(|k| {
-                last[i - 1][k] * 0.25 + last[i][k] * 0.5 + last[i + 1][k] * 0.25
-            });
+/// Junta ao traço todos os pontos que o mouse informou desde o quadro anterior.
+fn hand_points(events: &[egui::Event], view: &View, trail: &mut Path) {
+    let press = |e: &egui::Event| {
+        matches!(
+            e,
+            egui::Event::PointerButton {
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                ..
+            }
+        )
+    };
+    // O que veio antes do clique não é do traço.
+    let from = events.iter().rposition(press).map_or(0, |i| i + 1);
+    for event in &events[from..] {
+        match event {
+            egui::Event::PointerMoved(pos) => {
+                let at = view.world(*pos);
+                if trail.last() != Some(&at) {
+                    trail.push(at);
+                }
+            }
+            egui::Event::PointerButton {
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                ..
+            } => break,
+            _ => {}
         }
     }
-    s.paths = vec![soft];
-    s.simplify(0.4);
-    let pts = s.paths[0].clone();
-    let nodes = (0..pts.len())
-        .map(|i| {
-            let mut n = Node::corner(pts[i]);
-            if i > 0 && i + 1 < pts.len() {
-                let d: Pt = std::array::from_fn(|k| pts[i + 1][k] - pts[i - 1][k]);
-                let l = d[0].hypot(d[1]).max(1e-9);
-                let reach = |q: Pt| distance(pts[i], q) / 3. / l;
-                let (a, b) = (reach(pts[i - 1]), reach(pts[i + 1]));
-                n.incoming = Some(std::array::from_fn(|k| pts[i][k] - d[k] * a));
-                n.outgoing = Some(std::array::from_fn(|k| pts[i][k] + d[k] * b));
-            }
-            n
-        })
-        .collect();
-    s.curves = vec![Contour {
-        nodes,
-        closed: false,
-    }];
-    s.rebuild_paths();
 }
 
 /// Menor ajuste que alinha uma borda ou o centro a uma peça vizinha ou à página.
@@ -1272,6 +1268,11 @@ impl App {
         };
         Shape::new(name, vec![path], self.color)
     }
+    /// Ferramentas que seguem a mão, e não a grade.
+    fn by_hand(&self) -> bool {
+        matches!(self.tool, Tool::Pencil | Tool::Smooth | Tool::Erase)
+            || self.tool == Tool::Knife && self.util.knife == 1
+    }
     fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, m: egui::Modifiers) {
         let (shift, copy) = (m.shift, m.ctrl || m.command);
         let tol = 7. / view.k as f64;
@@ -1388,7 +1389,8 @@ impl App {
                 self.gesture = Some(Gesture::Select(at))
             }
         } else {
-            self.gesture = Some(Gesture::Draw(snap, vec![snap]))
+            let from = if self.by_hand() { at } else { snap };
+            self.gesture = Some(Gesture::Draw(from, vec![from]))
         }
     }
     fn drag(
@@ -1645,31 +1647,51 @@ impl App {
                 }
             }
             Gesture::Draw(start, trail) => {
-                if distance(*trail.last().unwrap(), snap) > 0.25 {
+                let dot = 1. / f64::from(view.k);
+                let free = self.by_hand();
+                // À mão livre vale cada aviso do mouse, sem grade nem encaixe.
+                let end = if free { at } else { snap };
+                if free {
+                    let last = trail.len();
+                    p.ctx().input(|i| hand_points(&i.events, view, trail));
+                    if trail.len() == last && trail.last() != Some(&at) {
+                        trail.push(at);
+                    }
+                } else if distance(*trail.last().unwrap(), snap) > 0.25 {
                     trail.push(snap)
                 }
+                let hand = match self.tool {
+                    Tool::Pencil => Some(freehand::TRUE),
+                    Tool::Smooth => Some(freehand::SOFT),
+                    _ => None,
+                };
+                let shown = hand
+                    .filter(|_| !release)
+                    .map(|hand| freehand::line(trail, dot, hand));
                 let mut s = self.drawing(
                     *start,
-                    snap,
-                    trail,
+                    end,
+                    shown.as_ref().unwrap_or(trail),
                     p.ctx().input(|i| i.modifiers.shift),
                     p.ctx().input(|i| i.modifiers.alt),
                 );
                 if release {
-                    if s.paths[0].len() >= 2 && (distance(*start, snap) > 0.1 || trail.len() > 3) {
-                        if self.tool == Tool::Pencil {
-                            s.simplify(0.15)
-                        } else if self.tool == Tool::Smooth {
-                            smooth_stroke(&mut s);
+                    if s.paths[0].len() >= 2 && (distance(*start, end) > 0.1 || trail.len() > 3) {
+                        if let Some(hand) = hand {
+                            s.curves = vec![freehand::curve(trail, dot, hand)];
+                            s.rebuild_paths();
                         }
-                        match self.tool {
+                        let tool = self.tool;
+                        match tool {
                             Tool::Knife => self.slice(s.paths[0].clone(), 0.02),
                             Tool::Erase => self.slice(trail.clone(), self.eraser),
                             _ => self.add(vec![s], false),
                         }
-                        let cuts = matches!(self.tool, Tool::Knife | Tool::Erase);
-                        if !cuts && self.settings.keep_tool == Some(false) {
-                            self.tool = Tool::Select;
+                        // Quem desenha à mão faz vários traços seguidos.
+                        let keep = hand.is_some() || self.settings.keep_tool == Some(true);
+                        if keep && !matches!(tool, Tool::Knife | Tool::Erase) {
+                            self.tool = tool;
+                            self.sel.clear();
                         }
                     }
                 } else {
@@ -1853,7 +1875,17 @@ impl App {
                 b.pad(tol).contains(at) || distance(at, knob) < tol * 1.5
             }) || (self.doc.shapes.iter())
                 .any(|s| !s.hidden && !s.locked && s.hit(at, tol * 0.7)));
-        if let Some(i) = self.doc.board_under(at)
+        let under = match self.doc.board_under(at) {
+            // Fora das folhas, o clique em uma peça solta passa para a prancheta dona dela.
+            None if self.tool == Tool::Select => (0..self.doc.board_count()).rev().find(|&i| {
+                let [dx, dy] = self.doc.board_offset(i);
+                let at = [at[0] - dx, at[1] - dy];
+                (self.doc.board_shapes(i).iter())
+                    .any(|s| !s.hidden && !s.locked && s.hit(at, tol * 0.7))
+            }),
+            found => found,
+        };
+        if let Some(i) = under
             && i != self.doc.board()
             && !own
         {
@@ -3724,4 +3756,102 @@ fn handles_follow_the_same_keys_as_the_advanced_tab() {
     // Ctrl ao arrastar deixa uma cópia no lugar.
     app.copy_in_place();
     assert_eq!((app.doc.shapes.len(), app.sel.clone()), (2, vec![1]));
+}
+
+#[cfg(test)]
+mod pencil_tests {
+    use super::*;
+    use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+
+    fn frame(app: &mut App, ctx: &egui::Context, events: Vec<Event>) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            app.pressing = ctx.input(|i| i.pointer.primary_down());
+            app.held &= app.pressing;
+            app.render(ctx);
+        });
+    }
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+    #[test]
+    fn the_pencil_follows_the_mouse_and_stays_in_hand() {
+        for (keep, tool) in [
+            (None, Tool::Pencil),
+            (Some(false), Tool::Pencil),
+            (Some(true), Tool::Smooth),
+        ] {
+            let ctx = egui::Context::default();
+            crate::ui::style(&ctx);
+            let mut app = App::default();
+            app.new_design();
+            app.settings.keep_tool = keep;
+            app.snap = true;
+            app.select_tool(tool);
+            for _ in 0..3 {
+                frame(&mut app, &ctx, vec![]);
+            }
+            let hand = |t: f32| {
+                pos2(
+                    (500. + 200. * t).round(),
+                    (300. + 60. * (t * 7.).sin()).round(),
+                )
+            };
+            for turn in 0..2 {
+                let down = vec2(0., 90. * turn as f32);
+                frame(&mut app, &ctx, vec![Event::PointerMoved(hand(0.) + down)]);
+                frame(&mut app, &ctx, vec![button(hand(0.) + down, true)]);
+                // Vinte avisos do mouse por quadro, como em uma tela lenta.
+                for i in 0..10 {
+                    let step = |j| Event::PointerMoved(hand((i * 20 + j) as f32 / 200.) + down);
+                    frame(&mut app, &ctx, (1..=20).map(step).collect());
+                }
+                frame(&mut app, &ctx, vec![button(hand(1.) + down, false)]);
+                frame(&mut app, &ctx, vec![]);
+                assert!(app.tool == tool && app.sel.is_empty());
+                assert_eq!(app.doc.shapes.len(), turn + 1);
+                assert_eq!(app.undo.len(), turn + 1);
+            }
+            let s = &app.doc.shapes[0];
+            assert!(s.curves[0].nodes.iter().any(|n| n.outgoing.is_some()));
+            // Com a grade ligada, o traço ainda segue a mão.
+            let size = s.bbox().size();
+            let ratio = size[1] / size[0];
+            assert!((ratio - 0.6).abs() < 0.04, "{ratio}");
+        }
+    }
+    #[test]
+    fn other_tools_follow_the_preference() {
+        for (keep, after) in [
+            (None, Tool::Select),
+            (Some(false), Tool::Select),
+            (Some(true), Tool::Rect),
+        ] {
+            let ctx = egui::Context::default();
+            crate::ui::style(&ctx);
+            let mut app = App::default();
+            app.new_design();
+            app.settings.keep_tool = keep;
+            app.select_tool(Tool::Rect);
+            for _ in 0..3 {
+                frame(&mut app, &ctx, vec![]);
+            }
+            let (a, b) = (pos2(500., 300.), pos2(600., 380.));
+            frame(&mut app, &ctx, vec![Event::PointerMoved(a)]);
+            frame(&mut app, &ctx, vec![button(a, true)]);
+            frame(&mut app, &ctx, vec![Event::PointerMoved(b)]);
+            frame(&mut app, &ctx, vec![button(b, false)]);
+            assert_eq!(app.doc.shapes.len(), 1);
+            assert!(app.tool == after);
+        }
+    }
 }

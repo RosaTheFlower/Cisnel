@@ -742,11 +742,22 @@ fn concave_cut_order() {
     assert_eq!(paths[2].1, &shape.paths[1]);
 }
 
+/// Se alguma parte da peça está na folha.
+fn on_sheet(s: &Shape, size: Pt) -> bool {
+    let b = s.bbox();
+    (0..2).all(|k| {
+        let (low, high) = (b.min[k], b.max[k]);
+        // Uma linha reta em cima da borda também está na folha.
+        low < size[k] && high > 0. || low == high && (0. ..=size[k]).contains(&low)
+    })
+}
 fn source_groups<'a>(
     doc: &'a Doc,
     config: &Setup,
 ) -> impl Iterator<Item = (Stage, Vec<(&'a Shape, &'a Path)>)> {
-    let all = output::cut_paths(doc);
+    let mut all = output::cut_paths(doc);
+    // Uma peça ao lado da folha espera a vez dela e não vai para a máquina.
+    all.retain(|(s, _)| on_sheet(s, doc.size));
     let stages = config.plan(doc);
     let profiles = config.holder_profiles.clone();
     stages
@@ -2569,6 +2580,26 @@ mod tests {
         assert!(!job2.stages[1].stage.pause_before);
         assert_eq!(job2.stages[1].stage.holder, 1);
         doc.shapes[0].send_holder = 3;
+        assert!(job(&doc, &setup, true).is_err());
+        Ok(())
+    }
+    #[test]
+    fn pieces_beside_the_sheet_wait() -> Result<()> {
+        let q = |x: f64| {
+            let b = Bounds::between([x, 20.], [x + 30., 50.]);
+            Shape::new("Q", vec![b.rect()], crate::model::INK)
+        };
+        let mut doc = Doc {
+            size: [100.; 2],
+            shapes: vec![q(20.), q(140.)],
+            ..Default::default()
+        };
+        let mut setup = Setup::default();
+        setup.mat = "no_mat".into();
+        assert_eq!(preview_passes(&doc, &setup).len(), 1);
+        assert_eq!(job(&doc, &setup, true)?.stages[0].paths.len(), 1);
+        // Pela metade ela ainda é da folha, e o envio avisa.
+        doc.shapes[1] = q(85.);
         assert!(job(&doc, &setup, true).is_err());
         Ok(())
     }

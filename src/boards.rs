@@ -302,9 +302,11 @@ impl Doc {
         let name = format!("{} (cópia)", self.board_name(i));
         self.add_board(self.board_sheet(i), name)
     }
-    pub fn remove_board(&mut self, i: usize) {
+    /// Tira só a folha. As peças ficam no mesmo ponto do mapa e passam para a prancheta em
+    /// uso. Devolve quantas ficaram.
+    pub fn remove_board(&mut self, i: usize) -> usize {
         if self.boards.list.len() < 2 || i >= self.boards.list.len() {
-            return;
+            return 0;
         }
         if i == self.boards.active {
             self.use_board(if i + 1 < self.boards.list.len() {
@@ -313,10 +315,51 @@ impl Doc {
                 i - 1
             });
         }
+        let by = self.board_offset(i);
+        let left = self.board_doc(i);
         self.boards.list.remove(i);
         if self.boards.active > i {
             self.boards.active -= 1;
         }
+        self.adopt(left, by)
+    }
+    /// Junta à prancheta em uso as peças de outra, afastadas por `by`.
+    fn adopt(&mut self, left: Doc, by: Pt) -> usize {
+        let whole = |d: Doc| {
+            let mut d = d.settled().into_owned();
+            d.shapes.iter_mut().for_each(|s| s.layer = s.layer.max(1));
+            d
+        };
+        let left = whole(left);
+        if left.shapes.is_empty() {
+            return 0;
+        }
+        if self.art.is_some() {
+            *self = whole(std::mem::take(self));
+        }
+        // Os grupos das duas podem usar os mesmos números.
+        let top = self.shapes.iter().map(|s| s.group).max().unwrap_or(0);
+        for (key, name) in left.group_names {
+            let (first, rest) = key.split_once('/').unwrap_or((&key, ""));
+            let Ok(id) = first.parse::<u32>() else {
+                continue;
+            };
+            let slash = if rest.is_empty() { "" } else { "/" };
+            let key = format!("{}{slash}{rest}", id.saturating_add(top));
+            self.group_names.insert(key, name);
+        }
+        for (id, name) in left.layer_names {
+            self.layer_names.entry(id).or_insert(name);
+        }
+        let count = left.shapes.len();
+        self.shapes.extend(left.shapes.into_iter().map(|mut s| {
+            s.translate(by);
+            if s.group != 0 {
+                s.group = s.group.saturating_add(top);
+            }
+            s
+        }));
+        count
     }
     /// Troca a ordem na lista. O lugar no mapa não muda.
     pub fn shift_board(&mut self, i: usize, down: bool) {
@@ -543,6 +586,58 @@ mod tests {
         assert_eq!((d.board(), d.size), (0, [200., 40.]));
         d.remove_board(0);
         assert_eq!(d.board_count(), 1);
+        d.check_boards().unwrap();
+    }
+    #[test]
+    fn removing_a_board_leaves_its_pieces_in_place() {
+        let mut d = three();
+        let q = |x: f64, group| {
+            let mut s = Shape::new(
+                "Q",
+                vec![Bounds::between([x, 5.], [x + 10., 15.]).rect()],
+                INK,
+            );
+            s.group = group;
+            s
+        };
+        // Onde cada peça está no mapa, sem olhar de quem ela é.
+        let map = |d: &Doc| -> Vec<[i64; 2]> {
+            let mut all: Vec<_> = (0..d.board_count())
+                .flat_map(|i| {
+                    let [x, y] = d.board_at(i);
+                    d.board_shapes(i).iter().map(move |s| {
+                        let m = s.bbox().min;
+                        [(m[0] + x) * 100., (m[1] + y) * 100.].map(|v| v.round() as i64)
+                    })
+                })
+                .collect();
+            all.sort_unstable();
+            all
+        };
+        d.shapes = vec![q(5., 1)];
+        d.use_board(1);
+        d.shapes = vec![q(20., 1), q(40., 1)];
+        d.group_names.insert("1".into(), "Par".into());
+        d.group_names.insert("1/4".into(), "Dentro".into());
+        d.layer_names.insert(3, "Vinil".into());
+        d.use_board(2);
+        d.shapes = vec![q(1., 0)];
+        d.use_board(0);
+        let before = map(&d);
+        assert!(before.len() >= 4);
+        // A do meio, com a primeira em uso.
+        assert_eq!(d.remove_board(1), 2);
+        assert_eq!((d.board(), d.board_count(), d.shapes.len()), (0, 2, 3));
+        assert_eq!(map(&d), before);
+        assert_eq!(d.shapes[1].group, d.shapes[2].group);
+        assert_ne!(d.shapes[0].group, d.shapes[1].group);
+        assert_eq!(d.group_names["2"], "Par");
+        assert_eq!(d.group_names["2/4"], "Dentro");
+        assert_eq!(d.layer_names[&3], "Vinil");
+        // A própria em uso: a vizinha recebe.
+        assert_eq!(d.remove_board(0), 3);
+        assert_eq!((d.board_count(), d.shapes.len()), (1, 4));
+        assert_eq!(map(&d), before);
         d.check_boards().unwrap();
     }
     #[test]

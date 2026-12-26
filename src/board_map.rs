@@ -433,15 +433,21 @@ impl App {
                 if icon_tile(
                     ui,
                     Icon::Delete,
-                    "Excluir a prancheta",
+                    "Excluir a prancheta e manter as peças",
                     count > 1,
                     false,
                     key,
                 ) {
                     self.checkpoint();
                     let name = self.doc.board_name(i);
-                    self.keep_view(|a| a.doc.remove_board(i));
-                    self.message = format!("{name} excluída • Ctrl+Z traz de volta");
+                    let mut left = 0;
+                    self.keep_view(|a| left = a.doc.remove_board(i));
+                    let kept = match left {
+                        0 => String::new(),
+                        1 => " e a peça ficou no lugar".into(),
+                        _ => format!(" e as {left} peças ficaram no lugar"),
+                    };
+                    self.message = format!("{name} excluída{kept} • Ctrl+Z traz de volta");
                 }
             });
         });
