@@ -1291,7 +1291,13 @@ impl App {
         }
         let from_center = matches!(
             self.tool,
-            Tool::Rect | Tool::Rounded | Tool::Arc | Tool::Ellipse | Tool::Star | Tool::Polygon
+            Tool::Rect
+                | Tool::Rounded
+                | Tool::Arc
+                | Tool::Ellipse
+                | Tool::Star
+                | Tool::Polygon
+                | Tool::Figure
         );
         if shift && from_center {
             let side = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
@@ -1305,6 +1311,12 @@ impl App {
             },
             b,
         );
+        if let Some(kind) = self.figure_tool()
+            && bounds.size().iter().all(|v| *v > 1e-6)
+        {
+            let values = self.figures[usize::from(kind)];
+            return crate::figures::Figure::new(kind, values, bounds).shape(self.color);
+        }
         let (name, path) = match self.tool {
             Tool::Rect => ("Retângulo", bounds.rect()),
             Tool::Ellipse => {
@@ -1317,15 +1329,6 @@ impl App {
                     self.color,
                 );
             }
-            Tool::Rounded => {
-                return Shape::from_curves(
-                    "Retângulo arredondado",
-                    vec![rounded(bounds, self.corner_radius)],
-                    self.color,
-                );
-            }
-            Tool::Star => ("Estrela", radial(bounds, 10, true)),
-            Tool::Polygon => ("Polígono", radial(bounds, self.sides, false)),
             Tool::Pencil | Tool::Erase | Tool::Smooth => ("Traço", trail.clone()),
             Tool::Knife if self.util.knife == 1 => ("Corte", trail.clone()),
             Tool::Knife if self.util.knife == 2 => ("Corte", bounds.rect()),

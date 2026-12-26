@@ -41,29 +41,12 @@ fn constrained_size(size: Pt, mat: &str, constrain: bool, edited: bool) -> Pt {
 impl App {
     /// Medidas da ferramenta em uso, quando ela tem alguma.
     fn tool_settings(&mut self, ui: &mut Ui) {
-        if !matches!(self.tool, Tool::Rounded | Tool::Arc | Tool::Polygon) {
+        if self.tool != Tool::Arc {
             return;
         }
         heading(ui, "Ferramenta");
-        match self.tool {
-            Tool::Rounded => {
-                entry(
-                    ui,
-                    "Raio dos cantos",
-                    &mut self.corner_radius,
-                    0.01..=5000.,
-                    "mm",
-                    2,
-                );
-            }
-            Tool::Arc => {
-                entry(ui, "Início", &mut self.arc_start, -360. ..=360., "°", 2);
-                entry(ui, "Abertura", &mut self.arc_sweep, 1. ..=359.99, "°", 2);
-            }
-            _ => {
-                amount(ui, "Lados", &mut self.sides, 3. ..=32., "", 0);
-            }
-        }
+        entry(ui, "Início", &mut self.arc_start, -360. ..=360., "°", 2);
+        entry(ui, "Abertura", &mut self.arc_sweep, 1. ..=359.99, "°", 2);
         ui.separator();
     }
 

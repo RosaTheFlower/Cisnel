@@ -349,6 +349,7 @@ impl Source {
     /// Põe a área em `s`, com curvas quando as peças de origem tinham.
     pub(crate) fn put(&self, s: &mut Shape, area: &MultiPolygon<f64>) {
         s.text = None;
+        s.figure = None;
         s.curves.clear();
         s.angle = 0.;
         s.paths = rings(area);

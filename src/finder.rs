@@ -22,6 +22,10 @@ const OTHER_WORDS: &[(&str, &str)] = &[
         "Papel de fundo",
         "padrao textura estampa digital imagem vincular dentro",
     ),
+    (
+        "Formas prontas",
+        "estrela triangulo coracao flor seta engrenagem nuvem balao pontas lados",
+    ),
     ("Contorno", "linha traco espessura borda cor"),
     ("Texto", "letra fonte escrever palavra"),
     ("Ajustes e sombra", "brilho contraste efeito imagem foto"),

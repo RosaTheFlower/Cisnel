@@ -195,7 +195,9 @@ impl App {
         ) {
             self.panel = Panel::Paths;
             self.desktop.inspector = true;
-        } else if matches!(tool, Tool::Polygon | Tool::Arc | Tool::Rounded) {
+        } else if self.figure_tool().is_some() {
+            self.show_panel(Panel::Design, Some(sections::FORMAS));
+        } else if tool == Tool::Arc {
             self.panel = Panel::Page;
             self.desktop.inspector = true;
         } else if self.panel == Panel::Cut

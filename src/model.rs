@@ -155,6 +155,9 @@ pub struct Shape {
     /// Imagem ou padrão que preenche a forma.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<std::sync::Arc<crate::paper::Paper>>,
+    /// Forma pronta, com os valores que ainda podem mudar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<crate::figures::Figure>,
     /// Resultado de Unir e das outras contas entre peças.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined: bool,
@@ -395,6 +398,7 @@ impl Shape {
             hidden: false,
             locked: false,
             paper: None,
+            figure: None,
             joined: false,
             inside: false,
         }
@@ -435,6 +439,9 @@ impl Shape {
     pub fn transform(&mut self, f: impl Fn(Pt) -> Pt) {
         if let Some(paper) = &mut self.paper {
             std::sync::Arc::make_mut(paper).follow(&f);
+        }
+        if let Some(figure) = &mut self.figure {
+            figure.frame = figure.frame.map(&f);
         }
         if !self.curves.is_empty() {
             for contour in &mut self.curves {

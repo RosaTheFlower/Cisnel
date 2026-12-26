@@ -10,6 +10,8 @@ pub(crate) mod command_bar;
 pub(crate) mod edit_sections;
 #[path = "effects_panel.rs"]
 pub(crate) mod effects_panel;
+#[path = "figures_panel.rs"]
+pub(crate) mod figures_panel;
 #[path = "fill_panel.rs"]
 mod fill_panel;
 #[path = "inspector.rs"]

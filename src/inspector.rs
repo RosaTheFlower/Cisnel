@@ -408,6 +408,7 @@ impl App {
             Panel::Paint if self.desktop.section == Some(sections::PAPEL) => self.paper_panel(ui),
             Panel::Paint => self.stroke_panel(ui),
             Panel::Design => match self.desktop.section {
+                Some(sections::FORMAS) => self.figures_panel(ui),
                 Some(sections::COMBINAR) => self.modify_panel(ui),
                 Some(sections::PARALELA) => self.offset_panel(ui),
                 _ => self.transform_panel(ui),

@@ -21,6 +21,7 @@ const GROUPS: &[&[(Tool, &str)]] = &[
         (Tool::Ellipse, "Elipse • E"),
         (Tool::Star, "Estrela"),
         (Tool::Polygon, "Polígono • Shift+P"),
+        (Tool::Figure, "Formas prontas"),
     ],
     &[
         (Tool::Line, "Linha • \\"),
@@ -78,6 +79,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, grid: Grid) {
     }
 }
 
+/// O desenho de uma célula: um ícone ou a própria forma pronta.
+enum Face {
+    Icon(Icon),
+    Figure(u8),
+}
 fn icon(tool: Tool) -> Icon {
     match tool {
         Tool::Lasso => Icon::Lasso,
@@ -88,6 +94,7 @@ fn icon(tool: Tool) -> Icon {
         Tool::Ellipse => Icon::Ellipse,
         Tool::Star => Icon::Star,
         Tool::Polygon => Icon::Polygon,
+        Tool::Figure => Icon::Star,
         Tool::Line => Icon::Line,
         Tool::Polyline => Icon::Polyline,
         Tool::Bezier => Icon::Curve,
@@ -106,15 +113,13 @@ fn tool(app: &mut App, ui: &mut Ui, rect: Rect, group: &[(Tool, &'static str)]) 
         .iter()
         .find(|(t, _)| *t == app.tool)
         .unwrap_or(&group[0]);
-    let mut response = button(
-        ui,
-        rect,
-        icon(selected),
-        label,
-        app.tool == selected,
-        group.len() > 1,
-    );
+    let face = match app.figure_tool() {
+        Some(kind) if selected == Tool::Figure => Face::Figure(kind),
+        _ => Face::Icon(icon(selected)),
+    };
+    let mut response = button(ui, rect, face, label, app.tool == selected, group.len() > 1);
     crate::ui::marca(ui, group[0].1, rect);
+    let shapes = group[0].0 == Tool::Rect;
     if group.len() == 1 {
         if response.clicked() {
             app.select_tool(selected);
@@ -141,6 +146,12 @@ fn tool(app: &mut App, ui: &mut Ui, rect: Rect, group: &[(Tool, &'static str)]) 
         egui::PopupCloseBehavior::CloseOnClick,
         |ui| {
             ui.set_min_width(240.);
+            if shapes {
+                // São formas demais para uma lista: um quadro mostra todas de uma vez.
+                ui.set_max_width(290.);
+                app.figure_grid(ui);
+                return;
+            }
             for &(candidate, name) in group {
                 let on = candidate == app.tool;
                 let (r, res) =
@@ -178,7 +189,7 @@ fn annotation(app: &mut App, ui: &mut Ui, rect: Rect) {
     let mut response = button(
         ui,
         rect,
-        Icon::Note,
+        Face::Icon(Icon::Note),
         "Adicionar nota sem impressão ou corte",
         open,
         false,
@@ -250,7 +261,7 @@ fn insert_annotation(app: &mut App, text: &str) -> Result<()> {
 fn button(
     ui: &mut Ui,
     cell: Rect,
-    icon: Icon,
+    face: Face,
     label: &str,
     active: bool,
     grouped: bool,
@@ -265,7 +276,13 @@ fn button(
         .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
     let ink = rails::face(ui, cell, true, active, response.hovered());
     let size = 24_f32.min(cell.height() - 14.);
-    icons::paint(ui.painter(), cell.center(), size, icon, ink);
+    match face {
+        Face::Icon(icon) => icons::paint(ui.painter(), cell.center(), size, icon, ink),
+        Face::Figure(kind) => {
+            let r = Rect::from_center_size(cell.center(), egui::Vec2::splat(size * 0.82));
+            crate::shell::figures_panel::draw(ui.painter(), r, kind, ink);
+        }
+    }
     if grouped {
         // A seta avisa que há variações.
         let at = cell.right_center() - vec2(7., 0.);

@@ -22,6 +22,7 @@ mod data_dir;
 mod dialog;
 mod editing;
 mod embroidery;
+mod figures;
 mod finder;
 mod font_maker;
 mod freehand;
@@ -96,6 +97,8 @@ enum Tool {
     Ellipse,
     Star,
     Polygon,
+    /// Uma das outras formas prontas: `App::figure` diz qual.
+    Figure,
     Line,
     Bezier,
     Pencil,
@@ -306,8 +309,9 @@ struct App {
     diameter: f64,
     gems: gems::Pattern,
     table: data::Table,
-    sides: usize,
-    corner_radius: f64,
+    /// Forma pronta da ferramenta e os valores de cada uma.
+    figure: u8,
+    figures: Vec<[f64; 3]>,
     arc_start: f64,
     arc_sweep: f64,
     cols: usize,
@@ -422,8 +426,10 @@ impl Default for App {
             diameter: 3.,
             gems: Default::default(),
             table: Default::default(),
-            sides: 6,
-            corner_radius: 5.,
+            figure: 3,
+            figures: (0..figures::KINDS.len() as u8)
+                .map(figures::usual)
+                .collect(),
             arc_start: 0.,
             arc_sweep: 90.,
             cols: 3,
