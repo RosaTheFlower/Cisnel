@@ -22,6 +22,7 @@ pub mod pixels;
 mod provas;
 pub mod select;
 pub mod stage;
+mod styles;
 mod tools;
 mod trial;
 mod turn;

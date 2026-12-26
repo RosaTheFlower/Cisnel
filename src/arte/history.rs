@@ -13,11 +13,13 @@ use std::{sync::Arc, thread::JoinHandle};
 /// Nomes dos passos, guardados enquanto os documentos são os mesmos.
 #[derive(Default)]
 pub(crate) struct Steps(Vec<(usize, usize, String)>);
+/// Quantos pontos há em cada tom: vermelho, verde, azul e brilho.
+type Bars = Box<[[f32; 256]; 4]>;
 #[derive(Default)]
 pub(crate) struct Histogram {
     pub open: bool,
-    made: Option<(Arc<Art>, Box<[[f32; 256]; 4]>)>,
-    job: Option<(Arc<Art>, JoinHandle<Box<[[f32; 256]; 4]>>)>,
+    made: Option<(Arc<Art>, Bars)>,
+    job: Option<(Arc<Art>, JoinHandle<Bars>)>,
 }
 /// O que mudou de um momento para o outro, em poucas palavras.
 fn describe(a: &Doc, b: &Doc) -> String {
@@ -249,7 +251,7 @@ impl App {
     }
 }
 /// Quantos pontos há de cada tom, de 0 a 1 em relação ao mais comum.
-fn count(art: &Art, [w, h]: [i32; 2]) -> Box<[[f32; 256]; 4]> {
+fn count(art: &Art, [w, h]: [i32; 2]) -> Bars {
     let mut bins = Box::new([[0_f32; 256]; 4]);
     // Uma linha a cada quatro já dá a mesma figura.
     let rows: Vec<Area> = (0..h)

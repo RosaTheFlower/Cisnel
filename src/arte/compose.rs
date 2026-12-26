@@ -67,13 +67,24 @@ fn stack(art: &Art, parent: u32, out: &mut Buf) {
         }
         let through = l.group
             && l.blend == Blend::Through
-            && l.opacity == 100
-            && l.fill == 100
             && clips.is_empty()
-            && l.live_effects().next().is_none()
-            && l.mask.as_ref().is_none_or(|m| !m.on);
-        if through {
+            && l.live_effects().next().is_none();
+        let masked = l.mask.as_ref().is_some_and(|m| m.on);
+        if through && l.opacity == 100 && l.fill == 100 && !masked {
             stack(art, l.id, out);
+        } else if through {
+            // O grupo age sobre o que está embaixo, e a opacidade dele diz quanto disso vale.
+            let mut new = Buf {
+                area: out.area,
+                px: out.px.clone(),
+            };
+            stack(art, l.id, &mut new);
+            let k = f32::from(l.opacity) * f32::from(l.fill) / 10_000.;
+            for ((p, n), m) in out.px.iter_mut().zip(new.px).zip(cover(l, out.area)) {
+                for i in 0..4 {
+                    p[i] += (n[i] - p[i]) * k * m;
+                }
+            }
         } else if let Some(top) = node(art, l, &clips, out.area) {
             blend::over(
                 l.blend,

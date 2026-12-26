@@ -1471,7 +1471,7 @@ pub fn import_with_layers(
         "studio3" => studio3::studio_layers(&data, &mut layers)
             .or_else(|_| crate::images::studio_preview(&data, width).map(|s| vec![s]))?,
         "plt" | "hpgl" => hpgl(&String::from_utf8_lossy(&data))?,
-        "psd" | "ora" => crate::arte::layered::open(&data, &ext)?.shapes,
+        "psd" | "ora" => crate::arte::layered::open(&data, &ext)?.0.shapes,
         "dxf" => dxf_layers(&String::from_utf8_lossy(&data), &mut layers)?,
         "png" | "jpg" | "jpeg" | "bmp" | "webp" | "gif" | "tif" | "tiff" => {
             if threshold > 0. {

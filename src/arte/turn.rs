@@ -236,11 +236,15 @@ impl Turn {
                     q[i % 4][1] += d[1];
                 };
                 let i = h / 2;
-                match (h % 2 == 0, self.mode) {
+                match (h.is_multiple_of(2), self.mode) {
                     (true, 3) => {
                         // O canto vizinho faz o contrário, no sentido em que mais se puxou.
                         let flat = d[0].abs() > d[1].abs();
-                        let near = if flat == (i % 2 == 0) { i + 1 } else { i + 3 };
+                        let near = if flat == i.is_multiple_of(2) {
+                            i + 1
+                        } else {
+                            i + 3
+                        };
                         let d = if flat { [d[0], 0.] } else { [0., d[1]] };
                         add(i, d);
                         add(near, d.map(|v| -v));
@@ -248,7 +252,11 @@ impl Turn {
                     (true, _) => add(i, d),
                     (false, 1) => {
                         // Um lado desliza na própria direção.
-                        let d = if i % 2 == 0 { [d[0], 0.] } else { [0., d[1]] };
+                        let d = if i.is_multiple_of(2) {
+                            [d[0], 0.]
+                        } else {
+                            [0., d[1]]
+                        };
                         add(i, d);
                         add(i + 1, d);
                     }

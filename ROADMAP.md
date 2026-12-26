@@ -17,9 +17,12 @@
 | Desempenho com arquivos grandes | 6.000 peças: abre em 0,03 s e desenha a 30 quadros por segundo, sem placa de vídeo | Medir no Windows com imagens grandes. O teste `time_a_large_project` mostra os tempos |
 | Vidro fosco das janelas | Visto no Linux com vídeo por software. No Windows e em placas de vídeo reais, não | abrir Preferências e um menu sobre o desenho, nos dois temas. Se a placa recusar, o fundo deve ficar liso |
 | Colar de outros programas | Imagem e SVG testados no Linux. No Windows, não | Copiar um recorte de tela e colar com Ctrl+V na página |
-| Aba Avançado no Windows | Testada no Linux com mouse simulado: um traço de 200 pontos em 40 quadros levou 0,7 s em 13 megapixels e 9 camadas, sem placa de vídeo | Pintar em uma folha a 300 dpi e ver se o traço acompanha a mão |
+| Aba Avançado no Windows | Testada no Linux com mouse simulado: um traço em 40 quadros levou 0,4 s em 13 megapixels e 9 camadas, sem placa de vídeo | Pintar em uma folha a 300 dpi e ver se o traço acompanha a mão |
 | Caneta com pressão | O código lê a força, mas nenhuma caneta foi usada | Pintar com uma mesa digitalizadora |
-| Texto no Avançado | Não existe. O texto vem do Desenhar como pontos | Fazer uma camada de texto editável |
+| Impressão no Windows | O preparo saiu da janela principal e a caixa de impressão passou a abrir na frente. Só o preparo foi testado, no Linux | Imprimir uma foto grande e ver se a janela continua respondendo |
+| PSD de outros programas | Das 642 amostras de teste do psd-tools, 587 abriram e 55 foram recusadas por usarem CMYK, Lab ou outra profundidade. Entre as 535 que trazem uma imagem para comparar, 208 ficaram iguais. As outras testam casos raros ou usam estampas, vazados e misturas de efeito que não existem aqui. O psd-tools também leu um PSD gravado pelo Cisnel | Abrir PSDs do dia a dia, e abrir em outro programa um PSD gravado aqui |
+| Retoque em fotos reais | Corretor, contexto e olho vermelho testados com imagens sintéticas | Retocar fotos suas e comparar |
+| O que o Avançado não tem | 16 e 32 bits, CMYK e perfis de cor, objetos inteligentes, máscara vetorial, tabelas de cor `.cube`, ponta e estampa feitas de uma seleção, recorte em perspectiva, gravação de ações, leitura de XCF e KRA | Escolher o que faz falta e pedir |
 | Conversor com arquivos reais | Cinco PDFs reais viraram imagem sem erro e foram comparados por conta com outro leitor. Um deles também foi visto lado a lado. EPS e CDR dependem do Ghostscript e do Inkscape e não foram convertidos aqui | Converter PDFs, EPS e CDR do dia a dia e comparar |
-| Acessibilidade por teclado | Tab dá a volta em 36 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
+| Acessibilidade por teclado | Tab dá a volta em 37 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |

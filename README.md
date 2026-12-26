@@ -8,7 +8,7 @@ Editor vetorial e de corte para Windows, em português, escrito em Rust. Desenha
 
 **Máquinas:** CAMEO 1 a 5, variantes Plus, Pro e Alpha, e Portrait 1 a 4, pelo driver livre [inkscape-silhouette](https://github.com/fablabnbg/inkscape-silhouette). A simulação cobre os modelos do driver. **Corte físico ainda não validado:** faça um teste antes.
 
-**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, bordado e imagens. A gravação de STUDIO3 é experimental.
+**Arquivos:** abre SVG, DXF, PDF, AI, EPS, CDR, STUDIO3, PSD, ORA, bordado e imagens. A gravação de STUDIO3 é experimental.
 
 ## Usar
 
@@ -40,14 +40,20 @@ O programa abre na tela inicial. Escolha um formato pronto, um projeto recente o
 
 ## Avançado
 
-A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. A arte fica embaixo das peças do Desenhar, sai na impressão e nunca é cortada.
+A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Quem não usa pode desligá-la em **Extensões → Desligar o Avançado** ou nas Preferências.
 
-- **Pintar:** pincel, borracha, balde, degradê, formas, carimbo, borrar, desfocar, clarear e escurecer, com tamanho, dureza, opacidade e quantidade de tinta. A cor é RGBA, com quadro, números e código.
-- **Selecionar:** retângulo, oval, laço e varinha mágica. Dá para somar, tirar, inverter, aumentar, diminuir e amaciar a borda.
-- **Camadas:** grupos, máscaras, 18 misturas, opacidade, trava e camada presa à de baixo. Arraste para mudar a ordem. O painel fica preso ao lado ou em janela solta.
-- **Efeitos** ficam ligados à camada ou ao grupo e não mudam a pintura: sombras, brilhos, contorno, relevo, cor, degradê, desfoque, nitidez, níveis, matiz, granulado e outros. São 17.
-- **Transformar** (Ctrl+T) muda tamanho, giro e posição. Imagens do Desenhar viram camadas, e uma camada pode voltar para lá como imagem.
-- A resolução de fábrica é 150 dpi e muda no menu com o nome da prancheta. Não há camada de texto: escreva no Desenhar e use **Copiar as peças para uma camada**.
+**As camadas são as peças do Desenhar.** Ao voltar para lá, cada camada pintada é uma peça solta: mova, gire, redimensione e ordene como qualquer outra. Ela sai na impressão, não é cortada e, de volta ao Avançado, continua com máscara e efeitos. Formas e textos do Desenhar também aparecem como camadas e seguem editáveis. Para pintar em cima de uma, use **Camada → Transformar em pintura**.
+
+- **Pintar:** pincel com pontas prontas, variações, simetria e firmeza da mão. Há também borracha, borracha mágica e de cor, balde, degradê em cinco formas, formas, carimbo e pincel do histórico.
+- **Retocar:** corretor automático e com origem, tirar olho vermelho, preencher pelo contexto, borrar, desfocar, dar nitidez, clarear, escurecer, esponja de cor e empurrar a pintura.
+- **Selecionar:** retângulo, oval, laço livre, de pontos e magnético, varinha, pincel de seleção, por cor e **Figura principal**, que usa a mesma rede do Remover fundo. Uma seleção pode virar linha de corte.
+- **Camadas:** grupos, máscaras, 27 misturas, opacidade, trava e camada presa à de baixo. Arraste para mudar a ordem. O painel fica preso ao lado ou em janela solta.
+- **Ajustes** mudam a cor do que está embaixo sem mexer na pintura: níveis, curvas, matiz, exposição, temperatura e outros. Com uma seleção, valem só dentro dela.
+- **Efeitos e filtros:** sombras, brilhos, relevo, desfoques, distorções e estilos artísticos, com prévia. São 45 efeitos, que podem ficar presos à camada, e 16 filtros aplicados direto.
+- **Transformar** (Ctrl+T) muda tamanho, giro e posição, inclina, distorce, põe em perspectiva e deforma por uma malha.
+- **Texto** é escrito na página e continua editável nas duas abas.
+- **Recortar** muda o tamanho da prancheta. **Ver** abre o histórico e o histograma.
+- Abre e grava **PSD** e **ORA** com as camadas. A resolução de fábrica é 150 dpi e muda no menu com o nome da prancheta.
 
 ## Imprimir e cortar
 
@@ -90,6 +96,7 @@ Escolha uma pasta e veja os arquivos em miniaturas ou em lista. Há busca por no
 | PES, DST, EXP, JEF, XXX | Sim | Não | Cada fio vira uma camada |
 | PNG, JPEG, BMP, WebP, TIFF | Sim | Sim | Recorte de até 64 megapixels |
 | GIF | Sim | Não | |
+| PSD, ORA | Sim | Pelo Avançado | RGB ou cinza, 8 ou 16 bits, gravado em 8. Camadas, grupos, máscaras, formas, efeitos e ajustes comuns do PSD entram editáveis. O que não tem par aqui aparece em um aviso. Ao gravar, efeitos e máscaras vão aplicados na pintura |
 | PLT, HPGL | Parcial | PLT | 40 unidades por milímetro |
 
 **STUDIO3.** A leitura recupera página, curvas, estilos, grupos, camadas, textos e imagens, inclusive as que preenchem uma forma. Um texto com várias fontes vira um texto por fonte, no mesmo grupo. De um objeto desconhecido vem o contorno, quando existe, e a barra de estado diz quantos ficaram incompletos. Se nada for lido, abre a imagem da prévia. Os efeitos de furos, ziguezague, linhas concêntricas e preenchimento são refeitos pelos parâmetros guardados. Os demais são avisados pelo nome. A gravação leva curvas, cores lisas, tracejado, quinas, grupos, camadas e imagens. Textos viram contornos, e degradê e sombra só ficam no arquivo ao lado. Ao gravar, o Cisnel cria ao lado um arquivo `.studio3.cisnel.zip` com o projeto completo. Mantenha os dois juntos. Confira escala, curvas e posição antes de cortar.
@@ -125,7 +132,7 @@ Para gerar um único EXE que funciona em outro computador, sem instalar nada:
 ./package-portable.ps1             # target/Cisnel.exe, completo
 ./package-portable.ps1 -Publico    # target/publico/Cisnel.exe, sem Inkscape e Ghostscript
 ./test-portable.ps1                # confere o EXE completo sem internet
-./entregar.ps1 7                    # aproveita o pacote, gera o EXE e copia para C:\Shared\v7
+./entregar.ps1 9                    # aproveita o pacote, gera o EXE e copia para C:\Shared\v9
 ```
 
 `-ReusePayload` aproveita o `target/portable.zip` existente. Defina `$env:CISNEL_FONTE` com o endereço do código-fonte antes de gerar um EXE para distribuir.

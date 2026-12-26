@@ -24,7 +24,7 @@ pub(crate) enum Gesture {
     Lasso(Vec<[f32; 2]>, Mode),
     Move(Box<Moving>),
     /// Alça da transformação: 0 a 7 na borda, 8 gira, 9 move.
-    Turn(usize, [f64; 2], Turn),
+    Turn(usize, [f64; 2], Box<Turn>),
     Dropper,
     /// Laço de pontos: cada clique acrescenta um.
     Poly(Vec<[f32; 2]>, Mode),
@@ -443,7 +443,7 @@ impl App {
         if let Some(t) = &self.arte.turn {
             let handle = grip(t, cam, at);
             let t = t.clone();
-            self.arte.gesture = Some(Gesture::Turn(handle, at.map(f64::from), t));
+            self.arte.gesture = Some(Gesture::Turn(handle, at.map(f64::from), Box::new(t)));
             return;
         }
         if self.arte.trial.is_some() {

@@ -44,8 +44,8 @@ impl Level {
                     holes += i32::from(self.hole[i]);
                     voids += i32::from(self.void[i]);
                     if !self.hole[i] && !self.void[i] {
-                        for c in 0..3 {
-                            sum[c] += self.px[i][c];
+                        for (s, v) in sum.iter_mut().zip(self.px[i]) {
+                            *s += v;
                         }
                         n += 1.;
                     }
@@ -402,10 +402,11 @@ pub fn settle(before: &Pixels, after: &mut Pixels, cover: &[f32], area: Area) {
     for _ in 0..(size as usize * 3).clamp(30, 900) {
         let mut most = 0_f32;
         for &i in &body {
-            for c in 0..3 {
-                let mean = (d[i - 1][c] + d[i + 1][c] + d[i - w][c] + d[i + w][c]) / 4.;
-                let step = (mean - d[i][c]) * over;
-                d[i][c] += step;
+            let near = [d[i - 1], d[i + 1], d[i - w], d[i + w]];
+            for (c, v) in d[i].iter_mut().enumerate() {
+                let mean = near.iter().map(|n| n[c]).sum::<f32>() / 4.;
+                let step = (mean - *v) * over;
+                *v += step;
                 most = most.max(step.abs());
             }
         }

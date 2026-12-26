@@ -763,7 +763,7 @@ cargo build --locked --release --no-default-features
 
 A lista completa, com as bibliotecas que estas usam, as fontes do egui e os textos que cada pacote publica, está em [`licencas/BIBLIOTECAS-RUST.txt`](licencas/BIBLIOTECAS-RUST.txt). Para refazer: `python licencas/gerar.py`.
 
-**Consultado, sem cópia.** A apresentação do [PhotoCraft](https://github.com/storytold/photocraft), da equipe ArtCraft (MIT ou Apache-2.0), ajudou a escolher o que a aba Avançado devia ter. O código e a tela daqui foram escritos para este projeto. As misturas seguem as fórmulas públicas do [W3C](https://www.w3.org/TR/compositing-1/).
+**Consultado, sem cópia.** A apresentação do [PhotoCraft](https://github.com/storytold/photocraft), da equipe ArtCraft (MIT ou Apache-2.0), ajudou a escolher o que a aba Avançado devia ter. O código e a tela daqui foram escritos para este projeto. As misturas seguem as fórmulas públicas do [W3C](https://www.w3.org/TR/compositing-1/). O preenchimento pelo contexto segue a ideia do artigo *PatchMatch*, de Barnes, Shechtman, Finkelstein e Goldman (2009). A leitura e a gravação de PSD e ORA seguem as especificações públicas da [Adobe](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/) e do [OpenRaster](https://www.openraster.org/). O leitor foi conferido com o [psd-tools](https://github.com/psd-tools/psd-tools) (MIT) e as amostras dele, que não acompanham o programa.
 
 ## Letra da interface
 

@@ -1704,9 +1704,7 @@ impl App {
                     ui.label("Clique no meio do olho");
                 }
                 Tool::Past => {
-                    if ui.button("Escolher o momento…").clicked() {
-                        a.history = true;
-                    }
+                    a.history |= ui.button("Escolher o momento…").clicked();
                 }
                 _ => {}
             }

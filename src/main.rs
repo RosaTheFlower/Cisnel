@@ -147,6 +147,8 @@ struct Art {
     /// Nomes dos grupos, só quando a arte ocupa uma aba nova.
     groups: arte::objects::Names,
     report: import::studio3::Report,
+    /// O que um arquivo em camadas tinha e não entrou.
+    missed: String,
 }
 impl Content {
     fn read(
@@ -171,6 +173,7 @@ impl Content {
             page: None,
             groups: Default::default(),
             report: Default::default(),
+            missed: String::new(),
         };
         if embroidery::supported(&ext) {
             art.items = embroidery::load(path)?;
@@ -190,7 +193,8 @@ impl Content {
             }
         } else if arte::layered::EXTS.contains(&ext.as_str()) {
             ensure!(fs::metadata(path)?.len() < 1_000_000_000, "Limite de 1 GB");
-            let doc = arte::layered::open(&fs::read(path)?, &ext)?;
+            let (doc, missed) = arte::layered::open(&fs::read(path)?, &ext)?;
+            art.missed = missed;
             art.page = Some(doc.size);
             art.groups = doc.group_names;
             art.items = doc.shapes;
@@ -664,6 +668,7 @@ impl App {
                 self.message = "Projeto aberto".into();
             }
         } else {
+            let missed;
             let (mut items, names, page, groups, report) = match content {
                 Content::Project(doc) | Content::Companion(doc) => {
                     if self.pristine() {
@@ -681,7 +686,10 @@ impl App {
                     self.remember_file(&path);
                     return Ok(());
                 }
-                Content::Art(art) => (art.items, art.names, art.page, art.groups, art.report),
+                Content::Art(art) => {
+                    missed = art.missed;
+                    (art.items, art.names, art.page, art.groups, art.report)
+                }
             };
             let page = page.filter(|_| self.pristine());
             let max = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0);
@@ -734,6 +742,9 @@ impl App {
                 } else {
                     format!("STUDIO3 aberto em parte • {missing}")
                 };
+            }
+            if !missed.is_empty() {
+                self.message = format!("Aberto em parte • sem par aqui: {missed}");
             }
             if names_tab {
                 self.import_name = stem;

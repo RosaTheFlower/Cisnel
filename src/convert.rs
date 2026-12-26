@@ -197,7 +197,9 @@ fn each_page(
     };
     let page = match ext.as_str() {
         "studio3" => import::studio_page(&data),
-        "psd" | "ora" => crate::arte::layered::open(&data, &ext).ok().map(|d| d.size),
+        "psd" | "ora" => crate::arte::layered::open(&data, &ext)
+            .ok()
+            .map(|d| d.0.size),
         _ => None,
     };
     match page {
