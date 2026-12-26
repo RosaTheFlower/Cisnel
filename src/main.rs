@@ -10,6 +10,7 @@ mod canvas;
 mod check_window;
 mod clip;
 mod codes;
+mod combine;
 mod commands;
 mod components;
 mod convert;
@@ -41,6 +42,7 @@ mod nest;
 mod nest_window;
 mod object_ops;
 mod output;
+mod paper;
 mod picture;
 mod plotter;
 mod portable_check;
@@ -145,6 +147,8 @@ enum Gesture {
     Shadow(Pt),
     /// Ponto anterior ao arrastar a forma de teste do Enviar.
     Sample(Pt),
+    /// Ponto do começo, papel de antes e o que a alça muda.
+    Paper(Pt, Box<paper::Paper>, paper::Grip),
 }
 /// O que havia em um arquivo aberto.
 enum Content {
@@ -622,6 +626,11 @@ impl App {
                         .entry((s.group, child))
                         .or_insert_with(|| ids.next().unwrap())
                 };
+            }
+            // Fora do grupo não há mais forma que mande na peça.
+            for &i in &self.sel {
+                let s = &mut self.doc.shapes[i];
+                s.inside &= s.group != 0;
             }
         }
     }

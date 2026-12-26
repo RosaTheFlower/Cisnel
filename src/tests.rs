@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::object_ops::ObjectOp;
 use geo::{Area, BooleanOps};
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Shape {
     Shape::new(
@@ -119,13 +120,15 @@ fn key_chords_use_modifiers_at_press() {
 fn production_geometry() -> Result<()> {
     let two = [rect(0., 0., 10., 10.), rect(5., 0., 10., 10.)];
     for (op, area) in [
-        ("Soldar", 150.),
-        ("Subtrair", 50.),
-        ("Excluir", 100.),
-        ("Interseção", 50.),
+        (ObjectOp::Weld, 150.),
+        (ObjectOp::Subtract, 50.),
+        (ObjectOp::Exclude, 100.),
+        (ObjectOp::Intersect, 50.),
     ] {
-        let result = combine(&two, op, 0.)?;
-        assert!((result.polygons().unsigned_area() - area).abs() < 0.001)
+        let units = two.clone().map(|s| vec![s]);
+        let result = object_ops::blend(&units, op)?;
+        let sum: f64 = (result.iter()).map(|s| s.polygons().unsigned_area()).sum();
+        assert!((sum - area).abs() < 0.001, "{op:?} {sum}")
     }
     let result = combine(&two, "Contorno", 2.)?;
     assert!((result.bbox().size()[0] - 19.).abs() < 0.01);

@@ -491,6 +491,7 @@ impl Shape {
 mod tests {
     use super::*;
     use crate::model::{INK, bounds, combine, offset_shape};
+    use crate::object_ops::ObjectOp;
 
     /// Anel vermelho em um PNG com muita sobra em volta. 200 × 100 mm, 2 pontos por mm.
     pub(crate) fn ring() -> Shape {
@@ -558,10 +559,14 @@ mod tests {
             max: [60., 200.],
         };
         let half = Shape::new("Metade", vec![half.rect()], INK);
-        let cut = combine(&[ring(), half.clone()], "Interseção", 0.)?;
+        let cut =
+            crate::object_ops::blend(&[vec![ring()], vec![half.clone()]], ObjectOp::Intersect)?
+                .remove(0);
         assert!(cut.raster.is_some(), "continua imagem");
         assert!(near(cut.bbox(), [30.; 2], [60., 90.], 0.4));
-        let rest = combine(&[ring(), half.clone()], "Subtrair", 0.)?;
+        let rest =
+            crate::object_ops::blend(&[vec![ring()], vec![half.clone()]], ObjectOp::Subtract)?
+                .remove(0);
         assert!(near(rest.bbox(), [60., 30.], [90.; 2], 0.4));
         let both = combine(&[half, ring()], "Unir", 0.)?;
         assert!(both.raster.is_none() && both.bbox().max[0] > 89.);

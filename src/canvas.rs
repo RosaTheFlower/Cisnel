@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#[path = "paper_canvas.rs"]
+mod paper_canvas;
 use crate::curves::{Contour, Handle, Node};
 use crate::theme::{self, CLARO, ENCAIXE, GUIA, GUIA_ATIVA, SELECAO, t, tag};
 use crate::ui::rgb;
@@ -671,7 +673,9 @@ fn paint_shape(
     shade: bool,
 ) {
     let Some(data) = &s.raster else {
-        return view.draw(p, s);
+        let paper = (s.paper.as_ref()).filter(|_| s.fill && !shade);
+        let paper = paper.and_then(|paper| Some((&**paper, images.texture(&paper.shown())?)));
+        return view.draw_with(p, s, paper);
     };
     if let Some(id) = images.texture(data)
         && p.clip_rect().intersects(view.rect(s.frame()).expand(2.))
@@ -711,6 +715,14 @@ impl View {
     }
 
     fn draw(&self, p: &egui::Painter, s: &Shape) {
+        self.draw_with(p, s, None);
+    }
+    fn draw_with(
+        &self,
+        p: &egui::Painter,
+        s: &Shape,
+        paper: Option<(&crate::paper::Paper, egui::TextureId)>,
+    ) {
         let Some((bounds, fill_visible)) = self.visible_bounds(p.clip_rect(), s) else {
             return;
         };
@@ -719,9 +731,47 @@ impl View {
         }
         if s.fill && fill_visible {
             self.fill(p, s, bounds);
+            if let Some((paper, id)) = paper {
+                self.paper(p, s, paper, id);
+            }
         }
         if !s.appearance.behind {
             self.outline(p, s);
+        }
+    }
+    /// O papel de fundo, só dentro da forma.
+    fn paper(
+        &self,
+        p: &egui::Painter,
+        s: &Shape,
+        paper: &crate::paper::Paper,
+        id: egui::TextureId,
+    ) {
+        let alpha = f32::from(paper.opacity) * f32::from(s.appearance.opacity) / 10_000.;
+        let ink = Color32::WHITE.gamma_multiply(alpha);
+        let uv = paper.uv();
+        // Longe da origem o número grande perderia a parte quebrada em 32 bits.
+        let base = if paper.repeat {
+            uv(s.bbox().center()).map(f64::floor)
+        } else {
+            [0.; 2]
+        };
+        let mut mesh = Mesh::with_texture(id);
+        for t in crate::stroke_mesh::fill(p.ctx(), s).iter() {
+            let offset = mesh.vertices.len() as u32;
+            for &v in t.vertices.as_chunks::<2>().0 {
+                let at = uv(v);
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: self.screen(v),
+                    uv: egui::pos2((at[0] - base[0]) as f32, (at[1] - base[1]) as f32),
+                    color: ink,
+                });
+            }
+            let turns = t.triangle_indices.iter();
+            mesh.indices.extend(turns.map(|&i| offset + i as u32));
+        }
+        if !mesh.indices.is_empty() {
+            p.add(egui::Shape::mesh(mesh));
         }
     }
     fn fill(&self, p: &egui::Painter, s: &Shape, bounds: Bounds) {
@@ -1350,6 +1400,9 @@ impl App {
                 self.gesture = Some(Gesture::Shadow(at));
                 return;
             }
+            if self.tool == Tool::Select && self.grab_paper(at, view) {
+                return;
+            }
             if self.tool == Tool::Select
                 && let Some(b) = self.bbox()
             {
@@ -1508,6 +1561,14 @@ impl App {
                         self.doc.shapes[i] = s;
                     }
                 }
+                if shift != [0.; 2]
+                    && let Some(host) = self.drop_target(p, view, at)
+                    && release
+                {
+                    let items = self.sel.clone();
+                    self.run(|a| a.link(host, &items));
+                    return;
+                }
                 if !release && let Some(b) = self.bbox() {
                     for (axis, at, target) in smart {
                         let mut ends = [[at; 2]; 2];
@@ -1563,6 +1624,10 @@ impl App {
                         w.put([x + step[0], y + step[1]], s.angle);
                     }
                 }
+            }
+            Gesture::Paper(start, before, grip) => {
+                let straight = p.ctx().input(|i| i.modifiers.shift);
+                self.drag_paper(*start, before, *grip, at, straight);
             }
             Gesture::Sample(last) => {
                 let by = [at[0] - last[0], at[1] - last[1]];
@@ -2625,7 +2690,7 @@ impl App {
                         }
                     }
                 } else {
-                    view.draw(&p, s)
+                    paint_shape(&p, &view, &self.images, s, false);
                 }
             }
             if let Some((_, points)) = &self.images.calibration {
@@ -2711,6 +2776,7 @@ impl App {
                     }
                 }
             }
+            self.paper_ghost(&p, &view);
             let moving = matches!(self.gesture, Some(Gesture::Move(..)));
             self.drag(snap, at, delta, released, &view, &p);
             if moving && self.gesture.is_none() {
@@ -2849,7 +2915,7 @@ impl App {
                             }
                         }
                     }
-                } else {
+                } else if !self.paper_open() {
                     let shade = SELECAO;
                     let pivot = r.center_top() - vec2(0., 24.);
                     p.line_segment([r.center_top(), pivot], Stroke::new(1_f32, shade));

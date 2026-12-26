@@ -95,20 +95,38 @@ impl Images {
             .filter(|s| s.appearance.shadow.is_some())
             .filter_map(|s| crate::shadow::stencil(s.raster.as_ref()?))
             .collect();
+        // O papel de fundo se repete, e a textura dele também.
+        let mut papers: Vec<(Arc<Picture>, bool)> = vec![];
+        for p in seen().filter_map(|s| s.paper.as_ref()) {
+            let shown = p.shown();
+            if !papers.iter().any(|(q, _)| Arc::ptr_eq(q, &shown)) {
+                papers.push((shown, p.repeat));
+            }
+        }
         let used = || seen().filter_map(|s| s.raster.as_ref()).chain(&shades);
         let mut extra = self.extra.clone();
         self.stands
             .retain(|(big, _)| !self.textures.iter().any(|(t, _)| Arc::ptr_eq(t, big)));
         extra.extend(self.stands.iter().map(|(_, small)| small.clone()));
-        let used = || used().chain(&extra);
+        let used = || used().chain(&extra).chain(papers.iter().map(|p| &p.0));
         self.textures
             .retain(|(data, _)| used().any(|r| Arc::ptr_eq(r, data)));
-        let load = |color| ctx.load_texture("imagem", color, egui::TextureOptions::LINEAR);
+        let load = |data: &Arc<Picture>, color| {
+            let tiled = papers.iter().any(|(p, on)| *on && Arc::ptr_eq(p, data));
+            let look = if tiled {
+                egui::TextureOptions::LINEAR_REPEAT
+                    .with_mipmap_mode(Some(egui::TextureFilter::Linear))
+            } else {
+                egui::TextureOptions::LINEAR
+            };
+            ctx.load_texture("imagem", color, look)
+        };
         for i in (0..self.loading.len()).rev() {
             if self.loading[i].1.is_finished() {
                 let (data, worker) = self.loading.swap_remove(i);
                 let color = worker.join().unwrap_or_default();
-                self.textures.push((data, load(color)));
+                let made = load(&data, color);
+                self.textures.push((data, made));
             }
         }
         let max = ctx.input(|i| i.max_texture_side).min(4096) as u32;
@@ -118,7 +136,7 @@ impl Images {
             }
             if !data.heavy() {
                 self.textures
-                    .push((data.clone(), load(to_screen(data, max))));
+                    .push((data.clone(), load(data, to_screen(data, max))));
             } else if self.loading.len() < 3 {
                 let (big, ctx) = (data.clone(), ctx.clone());
                 let worker = std::thread::spawn(move || {

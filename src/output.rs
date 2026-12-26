@@ -173,6 +173,28 @@ fn artwork(doc: &Doc, print: bool) -> String {
         }
         let fill_alpha = f64::from(s.appearance.fill_opacity) / 100.;
         let stroke_alpha = f64::from(s.appearance.stroke_opacity) / 100.;
+        if let Some(paper) = s.paper.as_ref().filter(|_| s.fill) {
+            // Cor, papel e linha, nesta ordem, para a linha não ficar embaixo do papel.
+            writeln!(out, r#"<g {metadata} opacity="{opacity}">"#).unwrap();
+            let start = out.len();
+            writeln!(
+                out,
+                r#"<path fill="{fill}" fill-opacity="{fill_alpha}" fill-rule="evenodd" d="{d}"/>"#
+            )
+            .unwrap();
+            let line = format!(
+                r#"<path fill="none" stroke="{stroke}" stroke-opacity="{stroke_alpha}" stroke-width="{width}" stroke-dasharray="{dash}" d="{d}"/>"#
+            );
+            if s.appearance.behind {
+                out.insert_str(start, &line);
+            }
+            out.push_str(&paper.svg(index, &d, 1.));
+            if !s.appearance.behind {
+                out.push_str(&line);
+            }
+            out.push_str("</g>\n");
+            continue;
+        }
         writeln!(out,r#"<path {metadata} fill="{fill}" stroke="{stroke}" fill-opacity="{fill_alpha}" stroke-opacity="{stroke_alpha}" stroke-width="{width}" opacity="{opacity}" stroke-dasharray="{dash}" fill-rule="evenodd" d="{d}"/>"#).unwrap();
     }
     for _ in groups {
@@ -476,6 +498,7 @@ fn vector_eps(doc: &Doc) -> Result<Option<Vec<u8>>> {
         .filter(|s| !s.no_print)
     {
         if s.raster.is_some()
+            || (s.fill && s.paper.is_some())
             || s.appearance.opacity != 100
             || s.appearance.fill_opacity != 100
             || s.appearance.stroke_opacity != 100

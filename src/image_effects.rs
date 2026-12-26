@@ -178,30 +178,7 @@ fn mask(s: &Shape, margin: f64) -> Result<(RgbaImage, Bounds)> {
         Bounds::between(b.min, [b.min[0] + doc.size[0], b.min[1] + doc.size[1]]),
     ))
 }
-/// Como o padrão se repete dentro da forma. Medidas em mm.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tile {
-    pub width: f64,
-    pub angle: f64,
-    pub shift: Pt,
-    pub mirror: [bool; 2],
-    /// Altura em relação à proporção original, em %.
-    pub stretch: f64,
-    pub opacity: u8,
-}
-impl Default for Tile {
-    fn default() -> Self {
-        Self {
-            width: 40.,
-            angle: 0.,
-            shift: [0.; 2],
-            mirror: [false; 2],
-            stretch: 100.,
-            opacity: 100,
-        }
-    }
-}
-pub const PATTERNS: [&str; 12] = [
+pub const PATTERNS: [&str; 17] = [
     "Listras",
     "Listras finas",
     "Diagonal",
@@ -214,6 +191,11 @@ pub const PATTERNS: [&str; 12] = [
     "Vichy",
     "Colmeia",
     "Estrelas",
+    "Ondas",
+    "Corações",
+    "Quadriculado",
+    "Triângulos",
+    "Confete",
 ];
 /// Padrão pronto de duas cores que emenda em todos os lados.
 pub fn pattern(kind: usize, front: Color, back: Color) -> RgbaImage {
@@ -257,6 +239,44 @@ pub fn pattern(kind: usize, front: Color, back: Color) -> RgbaImage {
                     .fold(9., f64::min);
                 f64::from(d > 0.44)
             }
+            12 => {
+                let wave = y * 4. + 0.45 * (x * std::f64::consts::TAU).sin();
+                f64::from(wave.rem_euclid(1.) < 0.5)
+            }
+            13 => {
+                let (a, b) = ((x - 0.5) * 3., (0.54 - y) * 3.);
+                let r = a * a + b * b - 1.;
+                f64::from(r * r * r - a * a * b * b * b < 0.)
+            }
+            14 => {
+                let line = |v: f64| ((v * 4.).fract() - 0.5).abs() < 0.05;
+                f64::from(line(x) || line(y))
+            }
+            15 => {
+                let (a, b) = ((x * 3.).fract(), (y * 3.).fract());
+                f64::from((a - 0.5).abs() * 2. < b)
+            }
+            16 => {
+                // Centro, giro e meia largura de cada papelzinho.
+                const BITS: [(f64, f64, f64, f64); 9] = [
+                    (0.12, 0.15, 0.4, 0.06),
+                    (0.45, 0.08, 1.2, 0.05),
+                    (0.8, 0.2, 2.3, 0.065),
+                    (0.3, 0.38, 2., 0.055),
+                    (0.62, 0.45, 0.2, 0.06),
+                    (0.9, 0.6, 1., 0.05),
+                    (0.1, 0.7, 1.7, 0.06),
+                    (0.42, 0.78, 0.7, 0.065),
+                    (0.72, 0.88, 2.7, 0.05),
+                ];
+                let on = BITS.iter().any(|&(cx, cy, turn, half)| {
+                    let near = |v: f64, c: f64| (v - c + 0.5).rem_euclid(1.) - 0.5;
+                    let (dx, dy) = (near(x, cx), near(y, cy));
+                    let (s, c) = turn.sin_cos();
+                    (dx * c + dy * s).abs() < half * 1.35 && (dy * c - dx * s).abs() < half * 0.75
+                });
+                f64::from(on)
+            }
             _ => {
                 let (dx, dy) = (x - 0.5, 0.5 - y);
                 let turn = std::f64::consts::TAU / 5.;
@@ -285,44 +305,6 @@ pub fn pattern(kind: usize, front: Color, back: Color) -> RgbaImage {
         });
         Rgba([c[0], c[1], c[2], 255])
     })
-}
-/// Repete a imagem dentro da forma.
-pub fn texture(s: &Shape, src: &RgbaImage, tile: &Tile) -> Result<Shape> {
-    ensure!(
-        (1. ..=2000.).contains(&tile.width) && (5. ..=1000.).contains(&tile.stretch),
-        "Tamanho do padrão inválido"
-    );
-    let (mut img, frame) = mask(s, 0.)?;
-    let (sw, sh) = src.dimensions();
-    let k = frame.size()[0] / f64::from(img.width());
-    let per = f64::from(sw) / tile.width;
-    let (sin, cos) = tile.angle.to_radians().sin_cos();
-    let wrap = |v: f64, side: u32, mirror: bool| {
-        let v = v.rem_euclid(f64::from(side)) as u32;
-        let v = v.min(side - 1);
-        if mirror { side - 1 - v } else { v }
-    };
-    for (x, y, p) in img.enumerate_pixels_mut() {
-        if p[3] == 0 {
-            continue;
-        }
-        let a = (f64::from(x) + 0.5) * k - tile.shift[0];
-        let b = (f64::from(y) + 0.5) * k - tile.shift[1];
-        let u = wrap((a * cos + b * sin) * per, sw, tile.mirror[0]);
-        let v = wrap(
-            (b * cos - a * sin) * per * 100. / tile.stretch,
-            sh,
-            tile.mirror[1],
-        );
-        let q = src.get_pixel(u, v);
-        let alpha = (u16::from(p[3]) * u16::from(q[3]) / 255) as u8;
-        *p = Rgba([q[0], q[1], q[2], alpha]);
-    }
-    let mut out = raster_shape(s, &img, frame)?;
-    out.name = format!("Textura • {}", s.name);
-    out.appearance.edge = None;
-    out.appearance.opacity = tile.opacity.min(100);
-    Ok(out)
 }
 pub fn soft_shadow(s: &Shape, offset: Pt, blur: f64, color: Color, opacity: u8) -> Result<Shape> {
     ensure!((0.1..=50.).contains(&blur), "Desfoque inválido");
@@ -625,6 +607,21 @@ mod tests {
             .0
     }
     #[test]
+    fn a_soft_shadow_keeps_place_and_strength() -> Result<()> {
+        let s = Shape::new(
+            "C",
+            vec![radial(Bounds::between([10.; 2], [30.; 2]), 60, false)],
+            INK,
+        );
+        let shadow = soft_shadow(&s, [4., 2.], 2., [0; 3], 50)?;
+        assert!(distance(shadow.bbox().center(), [24., 22.]) < 0.2);
+        let img = decode(shadow.raster.as_ref().unwrap())?;
+        let mid = img.get_pixel(img.width() / 2, img.height() / 2)[3];
+        assert!((120..=128).contains(&mid), "{mid}");
+        assert!(img.get_pixel(0, 0)[3] < 3);
+        Ok(())
+    }
+    #[test]
     fn effects_follow_their_formulas() -> Result<()> {
         let s = image(|_, _| [200, 100, 50, 120])?;
         let run = |kind, values| first(&Effect { kind, values }.apply(&s).unwrap());
@@ -689,58 +686,6 @@ mod tests {
             (kept.get_pixel(5, 5)[3], kept.get_pixel(100, 100)[3]),
             (0, 255)
         );
-        Ok(())
-    }
-    #[test]
-    fn texture_and_soft_shadow_respect_the_shape() -> Result<()> {
-        let s = Shape::new(
-            "C",
-            vec![radial(Bounds::between([10.; 2], [30.; 2]), 60, false)],
-            INK,
-        );
-        let mut png = std::io::Cursor::new(vec![]);
-        RgbaImage::from_fn(10, 10, |x, _| {
-            Rgba(if x < 5 {
-                [255, 0, 0, 255]
-            } else {
-                [0, 255, 0, 255]
-            })
-        })
-        .write_to(&mut png, image::ImageFormat::Png)?;
-        let src = image::load_from_memory(png.get_ref())?.into_rgba8();
-        let five = Tile {
-            width: 5.,
-            ..Default::default()
-        };
-        let t = texture(&s, &src, &five)?;
-        // Espelhar troca as metades e deslocar meio padrão também.
-        for other in [
-            Tile {
-                mirror: [true, false],
-                ..five
-            },
-            Tile {
-                shift: [2.5, 0.],
-                ..five
-            },
-        ] {
-            let t = texture(&s, &src, &other)?;
-            let img = decode(t.raster.as_ref().unwrap())?;
-            let x = img.width() / 20;
-            assert_eq!(img.get_pixel(x, img.height() / 2).0, [0, 255, 0, 255]);
-        }
-        let img = decode(t.raster.as_ref().unwrap())?;
-        let (w, h) = img.dimensions();
-        assert_eq!(img.get_pixel(1, 1)[3], 0);
-        let at = |mm: f64| img.get_pixel((mm / 20. * f64::from(w)) as u32, h / 2).0;
-        assert_eq!(at(11.), [255, 0, 0, 255]);
-        assert_eq!(at(13.5), [0, 255, 0, 255]);
-        let shadow = soft_shadow(&s, [4., 2.], 2., [0; 3], 50)?;
-        assert!(distance(shadow.bbox().center(), [24., 22.]) < 0.2);
-        let img = decode(shadow.raster.as_ref().unwrap())?;
-        let mid = img.get_pixel(img.width() / 2, img.height() / 2)[3];
-        assert!((120..=128).contains(&mid), "{mid}");
-        assert!(img.get_pixel(0, 0)[3] < 3);
         Ok(())
     }
     #[test]

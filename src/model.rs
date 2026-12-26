@@ -152,6 +152,15 @@ pub struct Shape {
     pub subgroups: Vec<u32>,
     pub hidden: bool,
     pub locked: bool,
+    /// Imagem ou padrão que preenche a forma.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<std::sync::Arc<crate::paper::Paper>>,
+    /// Resultado de Unir e das outras contas entre peças.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joined: bool,
+    /// Vinculada dentro de outra forma do mesmo grupo.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inside: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -380,6 +389,9 @@ impl Shape {
             subgroups: Vec::new(),
             hidden: false,
             locked: false,
+            paper: None,
+            joined: false,
+            inside: false,
         }
     }
     pub fn from_curves(name: &str, curves: Vec<Contour>, color: Color) -> Self {
@@ -416,6 +428,9 @@ impl Shape {
         bounds([self]).unwrap()
     }
     pub fn transform(&mut self, f: impl Fn(Pt) -> Pt) {
+        if let Some(paper) = &mut self.paper {
+            std::sync::Arc::make_mut(paper).follow(&f);
+        }
         if !self.curves.is_empty() {
             for contour in &mut self.curves {
                 for node in &mut contour.nodes {
@@ -495,61 +510,31 @@ pub fn rings(polys: &MultiPolygon<f64>) -> Vec<Path> {
         .map(|l| l.0.iter().map(|c| [c.x, c.y]).collect())
         .collect()
 }
+/// Contorno que envolve as peças, afastado por `offset`.
 pub fn combine(input: &[Shape], op: &str, offset: f64) -> Result<Shape> {
     ensure!(
-        !input.is_empty() && input.iter().all(|s| s.paths.iter().all(closed)),
+        !input.is_empty() && input.iter().all(|s| s.paths.iter().any(closed)),
         "Selecione contornos fechados"
     );
-    ensure!(
-        input.len() > 1 || op == "Contorno",
-        "Selecione pelo menos duas peças"
-    );
-    if input[0].raster.is_some() && matches!(op, "Interseção" | "Subtrair") {
-        // A imagem continua imagem e perde só os pontos de fora.
-        let frame = LineString::from(input[0].paths[0].clone());
-        let mut keep = MultiPolygon(vec![Polygon::new(frame, vec![])]);
-        for s in &input[1..] {
-            let b = s.polygons();
-            keep = if op == "Subtrair" {
-                keep.difference(&b)
-            } else {
-                keep.intersection(&b)
-            };
-        }
-        let mut shape = input[0].carve(&keep)?.context("Resultado vazio")?;
-        shape.group = 0;
-        shape.subgroups.clear();
-        shape.name = op.into();
-        return Ok(shape);
-    }
     let mut shape = input[0].drawn().into_owned();
-    shape.text = None;
-    shape.curves.clear();
     shape.appearance.gradient = None;
     shape.appearance.radial_gradient = None;
     shape.appearance.gradient_stops.clear();
     shape.appearance.gradient_alpha.clear();
-    let mut poly = shape.polygons();
-    for s in &input[1..] {
-        let b = s.polygons();
-        poly = match op {
-            "Interseção" => poly.intersection(&b),
-            "Subtrair" => poly.difference(&b),
-            "Excluir" => poly.xor(&b),
-            _ => poly.union(&b),
-        };
+    let mut poly = crate::combine::unite(input.iter().map(crate::combine::solid).collect());
+    let mut from = crate::combine::Source::of(input);
+    if offset != 0. {
+        poly = poly.buffer(offset);
+        from = Default::default();
     }
-    if op == "Contorno" {
-        if offset != 0. {
-            poly = poly.buffer(offset);
-        }
-        shape.fill = false;
-        shape.color = INK;
-    }
-    shape.paths = rings(&poly);
-    shape.angle = 0.;
+    from.put(&mut shape, &poly);
+    shape.fill = false;
+    shape.color = INK;
     shape.group = 0;
     shape.subgroups.clear();
+    shape.paper = None;
+    shape.inside = false;
+    shape.joined = false;
     shape.name = op.into();
     ensure!(!shape.paths.is_empty(), "Resultado vazio");
     Ok(shape)
@@ -682,6 +667,12 @@ impl Doc {
                     && s.appearance.stroke_opacity <= 100
                     && (0.0..=100.).contains(&s.appearance.width),
                 "Estilo inválido"
+            );
+            ensure!(
+                s.paper
+                    .as_ref()
+                    .is_none_or(|p| s.raster.is_none() && p.valid()),
+                "Papel de fundo inválido"
             );
             if let Some(data) = &s.raster {
                 ensure!(

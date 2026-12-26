@@ -405,6 +405,7 @@ impl App {
             Panel::Image => self.image_panel(ui),
             Panel::Paint if self.desktop.section.is_none() => self.fill_panel(ui),
             Panel::Paint if self.desktop.section == Some(sections::POR_COR) => self.color_panel(ui),
+            Panel::Paint if self.desktop.section == Some(sections::PAPEL) => self.paper_panel(ui),
             Panel::Paint => self.stroke_panel(ui),
             Panel::Design => match self.desktop.section {
                 Some(sections::COMBINAR) => self.modify_panel(ui),
@@ -503,7 +504,7 @@ fn panel_mouse_workflow_preserves_camera_and_geometry() -> Result<()> {
             app.desktop.inspector = false;
             frame(&mut app, vec![]);
             click(&mut app, s.id)?;
-            assert!(app.desktop.inspector);
+            assert!(app.desktop.inspector, "{} {width}", s.id);
             assert_eq!(app.section().unwrap().id, s.id);
         }
         click(&mut app, "mais")?;

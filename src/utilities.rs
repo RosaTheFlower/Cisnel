@@ -3,7 +3,6 @@
 use super::edit_sections::{
     amount, bar, choice, dropdown, entry, line_button, push, share, tile, title,
 };
-use super::fill_panel::color_button;
 use super::*;
 use crate::icons::Icon;
 use crate::{codes, font_maker, image_effects, shape_lab, spelling, warp};
@@ -95,11 +94,10 @@ pub(crate) struct State {
     mesh: (usize, Vec<Pt>),
     quad: [Pt; 4],
     cone: [f64; 3],
-    tile: image_effects::Tile,
-    inks: (Color, Color),
-    swatches: Vec<egui::TextureHandle>,
-    last_pattern: Option<image::RgbaImage>,
-    retile: bool,
+    pub(crate) inks: (Color, Color),
+    pub(crate) swatches: Vec<egui::TextureHandle>,
+    /// Alças do papel de fundo à mostra no desenho.
+    pub(crate) paper: bool,
     pub(crate) magnet: Option<image_effects::Magnet>,
     keep: bool,
     code: (codes::Kind, String, f64, f64),
@@ -139,11 +137,9 @@ impl Default for State {
             mesh: (4, even_mesh(4)),
             quad: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
             cone: [90., 70., 120.],
-            tile: Default::default(),
             inks: ([122, 46, 93], [255, 255, 255]),
             swatches: vec![],
-            last_pattern: None,
-            retile: false,
+            paper: false,
             magnet: None,
             keep: false,
             code: (codes::Kind::Qr, String::new(), 40., 15.),
@@ -887,125 +883,6 @@ impl App {
         note(ui, "A sombra entra atrás da arte, só para impressão.");
     }
 
-    pub(crate) fn texture_ui(&mut self, ui: &mut Ui) {
-        let on = self.picked();
-        ui.horizontal(|ui| {
-            ui.label("Cores");
-            let (front, back) = &mut self.util.inks;
-            if color_button(ui, front).changed() | color_button(ui, back).changed() {
-                self.util.swatches.clear();
-            }
-        });
-        if self.util.swatches.is_empty() {
-            let (front, back) = self.util.inks;
-            self.util.swatches = (0..image_effects::PATTERNS.len())
-                .map(|kind| {
-                    let img = image_effects::pattern(kind, front, back);
-                    let picture = egui::ColorImage::from_rgba_unmultiplied(
-                        [img.width() as usize, img.height() as usize],
-                        img.as_raw(),
-                    );
-                    ui.ctx().load_texture("padrão", picture, Default::default())
-                })
-                .collect();
-        }
-        let mut chosen = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(5., 5.);
-            for (kind, name) in image_effects::PATTERNS.iter().enumerate() {
-                let image = egui::Image::new((self.util.swatches[kind].id(), vec2(40., 40.)));
-                let button = egui::ImageButton::new(image).frame(true);
-                if ui.add_enabled(on, button).on_hover_text(*name).clicked() {
-                    chosen = Some(kind);
-                }
-            }
-        });
-        if let Some(kind) = chosen {
-            let (front, back) = self.util.inks;
-            self.run(|a| a.apply_texture(&image_effects::pattern(kind, front, back)));
-        }
-        let before = self.util.tile;
-        let t = &mut self.util.tile;
-        amount(ui, "Escala", &mut t.width, 2. ..=300., "mm", 1);
-        amount(ui, "Ângulo", &mut t.angle, 0. ..=360., "°", 1);
-        amount(ui, "Opacidade", &mut t.opacity, 0. ..=100., "%", 0);
-        ui.horizontal(|ui| {
-            ui.label("Espelhar");
-            ui.check(&mut t.mirror[0], "Horizontal");
-            ui.check(&mut t.mirror[1], "Vertical");
-        });
-        ui.collapsing("Posição e proporção", |ui| {
-            for (v, label) in t.shift.iter_mut().zip(["Mover em X", "Mover em Y"]) {
-                amount(ui, label, v, -200. ..=200., "mm", 1);
-            }
-            amount(ui, "Altura do padrão", &mut t.stretch, 10. ..=400., "%", 0);
-            if crate::shell::edit_sections::act(ui, "Restaurar").clicked() {
-                *t = Default::default();
-            }
-        });
-        self.util.retile |= before != self.util.tile;
-        // Reaplica quando o controle é solto, em um só passo do histórico.
-        if self.util.retile && !ui.input(|i| i.pointer.any_down()) {
-            self.util.retile = false;
-            let patterned = self
-                .sel
-                .iter()
-                .any(|&i| Self::is_texture(&self.doc.shapes[i]));
-            if patterned && let Some(img) = self.util.last_pattern.clone() {
-                self.run(|a| a.apply_texture(&img));
-            }
-        }
-        self.go(ui, "Escolher imagem e preencher…", on, |a| {
-            let Some(path) = rfd::FileDialog::new()
-                .add_filter(
-                    "Imagens",
-                    &["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff"],
-                )
-                .pick_file()
-            else {
-                return Ok(());
-            };
-            ensure!(fs::metadata(&path)?.len() < 100_000_000, "Limite de 100 MB");
-            let img = image::load_from_memory(&fs::read(path)?)
-                .context("Imagem do padrão inválida")?
-                .into_rgba8();
-            a.apply_texture(&img)
-        });
-    }
-    /// Imagem de padrão criada antes, que uma nova aplicação substitui.
-    fn is_texture(s: &Shape) -> bool {
-        s.raster.is_some() && s.name.starts_with("Textura •")
-    }
-    pub(crate) fn apply_texture(&mut self, data: &image::RgbaImage) -> Result<()> {
-        self.sel.sort_unstable();
-        let tile = self.util.tile;
-        let mut out = Vec::new();
-        for s in self.chosen() {
-            if Self::is_texture(&s) {
-                continue;
-            }
-            let mut t = image_effects::texture(&s, data, &tile)?;
-            let mut line = s.clone();
-            line.fill = false;
-            line.color = s.appearance.edge.unwrap_or(s.color);
-            line.appearance.edge = None;
-            t.group = s.group;
-            out.extend([t, line]);
-        }
-        ensure!(!out.is_empty(), "Selecione também o contorno do padrão");
-        self.util.last_pattern = Some(data.clone());
-        let mut ids = self.available_groups();
-        for pair in out.chunks_mut(2).filter(|p| p[0].group == 0) {
-            let id = ids.next().unwrap();
-            pair.iter_mut().for_each(|s| s.group = id);
-        }
-        let at = self.sel[0];
-        self.checkpoint();
-        self.remove_selected();
-        self.sel = (at..at + out.len()).collect();
-        self.doc.shapes.splice(at..at, out);
-        Ok(())
-    }
     fn magnet_ui(&mut self, ui: &mut Ui) {
         ui.check(&mut self.util.keep, "Recortar o fundo da imagem");
         if let Some(m) = &self.util.magnet {
@@ -2031,25 +1908,4 @@ mod tests {
         assert_eq!(saved.shapes.len(), 1);
         Ok(())
     }
-}
-
-#[test]
-fn a_new_pattern_replaces_the_old_one() -> Result<()> {
-    let mut app = App::default();
-    app.doc.shapes = vec![Shape::new(
-        "R",
-        vec![Bounds::between([10.; 2], [40.; 2]).rect()],
-        INK,
-    )];
-    app.sel = vec![0];
-    for (kind, steps) in [(0, 1), (3, 2)] {
-        let img = image_effects::pattern(kind, [200, 0, 0], [255; 3]);
-        app.apply_texture(&img)?;
-        assert_eq!((app.doc.shapes.len(), app.sel.len()), (2, 2));
-        assert_eq!(app.undo.len(), steps);
-    }
-    app.sel = vec![0];
-    let img = image_effects::pattern(1, [0; 3], [255; 3]);
-    assert!(app.apply_texture(&img).is_err());
-    Ok(())
 }

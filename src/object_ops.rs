@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Comandos sobre peças. Grupos se movem como uma unidade.
 use super::*;
+use crate::combine::{self, Source};
 use anyhow::bail;
 use geo::{BooleanOps, MultiPolygon};
 
@@ -28,11 +29,14 @@ pub(crate) enum ObjectOp {
     Crop,
     SubtractAll,
     Divide,
+    Exclude,
     DetachLines,
     ToPath,
     Compound,
     Release,
     Simplify,
+    Link,
+    Unlink,
 }
 use ObjectOp::*;
 
@@ -97,7 +101,10 @@ pub(crate) const MODIFY: &[Item] = &[
     ("Manter sobreposição", Crop),
     ("Subtrair tudo", SubtractAll),
     ("Dividir", Divide),
+    ("Furar onde se cruzam", Exclude),
     ("Separar linhas", DetachLines),
+    ("Vincular dentro da forma", Link),
+    ("Desvincular", Unlink),
 ];
 pub(crate) const PATHS: &[Item] = &[
     ("Converter em caminho", ToPath),
@@ -116,79 +123,208 @@ pub(crate) const OBJECT: [(&str, &[Item]); 7] = [
     ("Espelhar", MIRROR),
     ("Repetir", REPLICATE),
 ];
-fn piece(base: &Shape, poly: &MultiPolygon<f64>) -> Result<Option<Shape>> {
-    if base.raster.is_some() {
-        let mut part = base.carve(poly)?;
-        if let Some(s) = &mut part {
-            s.group = 0;
-            s.subgroups.clear();
-        }
-        return Ok(part);
-    }
-    let mut s = base.clone();
-    s.text = None;
-    s.curves.clear();
-    s.angle = 0.;
+fn free(mut s: Shape) -> Shape {
     s.group = 0;
     s.subgroups.clear();
-    s.paths = rings(poly);
+    s.inside = false;
+    s
+}
+/// A peça `base` com outra área. `None` quando não sobra nada.
+fn piece(base: &Shape, area: MultiPolygon<f64>, from: &Source) -> Result<Option<Shape>> {
+    let area = combine::clean(area);
+    if area.0.is_empty() {
+        return Ok(None);
+    }
+    if base.raster.is_some() {
+        return base.carve(&area);
+    }
+    let mut s = base.clone();
+    from.put(&mut s, &area);
+    s.fill |= !base.paths.iter().any(closed);
+    s.joined = true;
     Ok((!s.paths.is_empty()).then_some(s))
 }
-
-/// Recebe as peças de trás para a frente, na ordem do documento.
-fn modify(input: &[Shape], op: ObjectOp) -> Result<Vec<Shape>> {
-    ensure!(input.len() > 1, "Selecione pelo menos duas peças");
-    ensure!(
-        input.iter().all(|s| s.paths.iter().all(closed)),
-        "Selecione contornos fechados"
+/// As linhas abertas da peça, que não têm área para entrar na conta.
+fn loose(s: &Shape) -> Option<Shape> {
+    if s.raster.is_some() || s.paths.iter().all(closed) {
+        return None;
+    }
+    let mut line = s.clone();
+    let open = |i: &usize| !closed(&s.paths[*i]);
+    let keep: Vec<usize> = (0..s.paths.len()).filter(open).collect();
+    line.paths = keep.iter().map(|&i| s.paths[i].clone()).collect();
+    if !s.curves.is_empty() {
+        line.curves = keep.iter().map(|&i| s.curves[i].clone()).collect();
+    }
+    line.text = None;
+    line.fill = false;
+    Some(line)
+}
+/// Pedaços de uma linha dentro ou fora da área.
+fn clip_lines(line: &Shape, area: &MultiPolygon<f64>, inside: bool) -> Option<Shape> {
+    let lines = geo::MultiLineString(
+        (line.paths.iter())
+            .map(|p| geo::LineString::from(p.clone()))
+            .collect(),
     );
-    let polys: Vec<_> = input.iter().map(Shape::polygons).collect();
-    let mut out = Vec::new();
+    let mut s = line.clone();
+    s.curves.clear();
+    s.paths = area
+        .clip(&lines, !inside)
+        .into_iter()
+        .map(|l| l.0.iter().map(|c| [c.x, c.y]).collect::<Path>())
+        .filter(|p| p.len() > 1)
+        .collect();
+    (!s.paths.is_empty()).then_some(s)
+}
+/// O quadro da imagem inclui as bordas suaves, que o contorno deixa de fora.
+fn room(s: &Shape, area: &MultiPolygon<f64>) -> MultiPolygon<f64> {
+    if s.raster.is_none() {
+        return area.clone();
+    }
+    let frame = geo::LineString::from(s.paths[0].clone());
+    MultiPolygon(vec![geo::Polygon::new(frame, vec![])])
+}
+/// Contas entre peças. Recebe as unidades de trás para a frente: um grupo conta como uma
+/// peça só, e as peças dele continuam separadas no resultado.
+pub(crate) fn blend(units: &[Vec<Shape>], op: ObjectOp) -> Result<Vec<Shape>> {
+    let areas: Vec<Vec<MultiPolygon<f64>>> = units
+        .iter()
+        .map(|u| u.iter().map(combine::solid).collect())
+        .collect();
+    let whole: Vec<MultiPolygon<f64>> = areas.iter().map(|a| combine::unite(a.clone())).collect();
+    let from = Source::of(units.iter().flatten());
+    let filled = whole.iter().filter(|a| !a.0.is_empty()).count();
+    ensure!(
+        filled > usize::from(op != Weld),
+        "Use pelo menos duas formas fechadas. Uma linha aberta não tem área"
+    );
+    let mut out = vec![];
+    // Cada peça da unidade perde ou guarda a parte coberta por `other`.
+    let cut = |u: usize, other: &MultiPolygon<f64>, keep: bool, out: &mut Vec<Shape>| {
+        for (s, area) in units[u].iter().zip(&areas[u]) {
+            let mine = room(s, area);
+            let left = if keep {
+                mine.intersection(other)
+            } else {
+                mine.difference(other)
+            };
+            out.extend(piece(s, left, &from)?);
+            out.extend(loose(s).and_then(|l| clip_lines(&l, other, keep)));
+        }
+        anyhow::Ok(())
+    };
     match op {
+        Weld => {
+            // A peça da frente dá a aparência. As linhas abertas seguem soltas.
+            let flat = || units.iter().flatten().zip(areas.iter().flatten());
+            let (base, _) = flat()
+                .filter(|(s, a)| s.raster.is_none() && !a.0.is_empty())
+                .last()
+                .context("Selecione formas fechadas")?;
+            let list = flat().filter(|(s, _)| s.raster.is_none());
+            let sum = combine::unite(list.map(|(_, a)| a.clone()).collect());
+            let mut one = free(piece(base, sum, &from)?.context("Resultado vazio")?);
+            one.layer = units[0][0].layer;
+            one.name = "União".into();
+            one.angle = 0.;
+            let mut art: Vec<Shape> = (units.iter().flatten())
+                .filter(|s| s.raster.is_some())
+                .cloned()
+                .collect();
+            if !art.is_empty() {
+                let picture = match art.len() {
+                    1 => art.remove(0),
+                    _ => crate::paper::merge(&art)?,
+                };
+                one.paper = Some(crate::paper::Paper::of(&picture)?.into());
+            }
+            out.push(one);
+            out.extend(units.iter().flatten().filter_map(loose).map(free));
+        }
+        Subtract => {
+            let base = whole.iter().position(|a| !a.0.is_empty()).unwrap_or(0);
+            let cutters = combine::unite(whole[base + 1..].to_vec());
+            cut(base, &cutters, false, &mut out)?;
+        }
+        Intersect => {
+            let mut rest = whole[1].clone();
+            for a in &whole[2..] {
+                rest = rest.intersection(a);
+            }
+            cut(0, &rest, true, &mut out)?;
+        }
         // Cada peça perde o que as da frente cobrem.
         SubtractAll => {
             let mut above = MultiPolygon(vec![]);
-            for (s, poly) in input.iter().zip(&polys).rev() {
-                out.extend(piece(s, &poly.difference(&above))?);
-                above = above.union(poly);
+            for u in (0..units.len()).rev() {
+                let mut part = vec![];
+                cut(u, &above, false, &mut part)?;
+                out.splice(0..0, part);
+                above = above.union(&whole[u]);
             }
-            out.reverse();
         }
         // Fica a área comum a pelo menos duas peças.
         Crop => {
             let mut seen = MultiPolygon(vec![]);
             let mut shared = MultiPolygon(vec![]);
-            for poly in &polys {
-                shared = shared.union(&seen.intersection(poly));
-                seen = seen.union(poly);
+            for a in &whole {
+                shared = shared.union(&seen.intersection(a));
+                seen = seen.union(a);
             }
-            out.extend(piece(&input[0], &shared)?);
+            let base = (units.iter().flatten())
+                .find(|s| s.raster.is_none())
+                .unwrap_or(&units[0][0]);
+            out.extend(piece(base, shared, &from)?.map(free));
+        }
+        // Tira só a parte comum, e o que sobra vira uma peça.
+        Exclude => {
+            let mut sum = MultiPolygon(vec![]);
+            for a in &whole {
+                sum = sum.xor(a);
+            }
+            let base = (units.iter().flatten().rev())
+                .find(|s| s.raster.is_none())
+                .context("Selecione pelo menos uma forma")?;
+            out.extend(piece(base, sum, &from)?.map(free));
         }
         Divide => {
-            ensure!(input.len() <= 8, "Divida no máximo oito peças por vez");
-            let mut parts: Vec<(usize, MultiPolygon<f64>)> = Vec::new();
-            let mut seen = MultiPolygon(vec![]);
-            for (i, poly) in polys.iter().enumerate() {
-                let mut next = Vec::new();
+            let mut parts: Vec<(&Shape, MultiPolygon<f64>)> = vec![];
+            for (s, area) in units.iter().flatten().zip(areas.iter().flatten()) {
+                let mut next = vec![];
+                let mut left = area.clone();
                 for (owner, part) in parts {
-                    next.push((owner, part.difference(poly)));
+                    if !touch(&part, area) {
+                        next.push((owner, part));
+                        continue;
+                    }
+                    left = left.difference(&part);
                     // A cor visível da sobreposição é a da peça da frente.
-                    next.push((i, part.intersection(poly)));
+                    next.push((s, part.intersection(area)));
+                    next.push((owner, part.difference(area)));
                 }
-                next.push((i, poly.difference(&seen)));
-                seen = seen.union(poly);
+                next.push((s, left));
+                next.retain(|p| !p.1.0.is_empty());
+                ensure!(next.len() <= 2000, "Peças demais para dividir de uma vez");
                 parts = next;
             }
             for (owner, part) in parts {
                 for p in part {
-                    out.extend(piece(&input[owner], &MultiPolygon(vec![p]))?);
+                    out.extend(piece(owner, MultiPolygon(vec![p]), &from)?.map(free));
                 }
             }
         }
         _ => bail!("Operação inválida"),
     }
-    ensure!(!out.is_empty(), "Resultado vazio");
+    ensure!(!out.is_empty(), "As peças não se cruzam, e nada sobraria");
     Ok(out)
+}
+fn touch(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> bool {
+    use geo::{BoundingRect, Intersects};
+    match (a.bounding_rect(), b.bounding_rect()) {
+        (Some(a), Some(b)) => a.intersects(&b),
+        _ => false,
+    }
 }
 
 fn detach(input: Vec<Shape>) -> Result<Vec<Shape>> {
@@ -236,11 +372,21 @@ impl App {
         match op {
             Align(_) => self.units().len() > 1,
             Space(_) => self.units().len() > 2,
-            Weld | Intersect | Subtract | Crop | SubtractAll | Divide | Compound => {
-                self.sel.len() > 1
-            }
+            Compound => self.sel.len() > 1,
+            // Um texto ou uma peça de vários contornos também pode virar um contorno só.
+            Weld => match self.sel[..] {
+                [] => false,
+                [i] => self.doc.shapes[i].paths.len() > 1,
+                _ => shapes().any(|s| s.raster.is_some() || s.paths.iter().any(closed)),
+            },
+            Intersect | Subtract | Crop | SubtractAll | Divide | Exclude => self.units().len() > 1,
             DetachLines => shapes().any(|s| s.fill && s.appearance.edge.is_some()),
             ToPath => shapes().any(|s| s.text.is_some()),
+            Link => self.sel.len() > 1,
+            Unlink => {
+                shapes().any(|s| s.inside || s.paper.is_some())
+                    || self.host().is_some_and(|i| !self.contents(i).is_empty())
+            }
             Release => shapes().any(|s| match &s.raster {
                 Some(data) => data.outline_ready().is_some_and(|o| o.rings.len() > 1),
                 None => s.paths.len() > 1,
@@ -477,26 +623,20 @@ impl App {
                 }
                 self.place_copies(edits)?;
             }
-            Weld => {
-                // A peça da frente define a aparência do conjunto.
-                let mut input = self.chosen();
-                let layer = input[0].layer;
-                input.reverse();
-                let mut s = combine(&input, "Fundir", 0.)?;
-                s.layer = layer;
-                self.swap_selected(vec![s]);
+            Weld if self.chosen().iter().all(|s| s.raster.is_some()) => {
+                let one = crate::paper::merge(&self.chosen())?;
+                self.swap_selected(vec![one]);
             }
-            Intersect => {
-                let s = combine(&self.chosen(), "Interseção", 0.)?;
-                self.swap_selected(vec![s]);
-            }
-            Subtract => {
-                let s = combine(&self.chosen(), "Subtrair", 0.)?;
-                self.swap_selected(vec![s]);
-            }
-            Crop | SubtractAll | Divide => {
-                let items = modify(&self.chosen(), op)?;
-                self.swap_selected(items);
+            Weld | Intersect | Subtract | Crop | SubtractAll | Divide | Exclude => {
+                let mut units = self.units();
+                if units.len() == 1 && op != Weld {
+                    bail!("Selecione pelo menos duas peças ou grupos");
+                }
+                units.sort_by_key(|u| u[0]);
+                let units: Vec<Vec<Shape>> = (units.iter())
+                    .map(|u| u.iter().map(|&i| self.doc.shapes[i].clone()).collect())
+                    .collect();
+                self.swap_selected(blend(&units, op)?);
             }
             DetachLines => {
                 let items = detach(self.chosen())?;
@@ -546,6 +686,8 @@ impl App {
                 }
                 self.swap_selected(out);
             }
+            Link => self.link_selection(),
+            Unlink => self.unlink_selection(),
             Simplify => self.change(|s| {
                 if s.raster.is_none() {
                     s.simplify(0.25)
@@ -659,8 +801,97 @@ mod tests {
         assert_eq!(parts.iter().filter(|s| close(area(s), 100.)).count(), 4);
         // Um vértice em comum não gera área partilhada pelas três.
         assert!(run(Intersect).is_err());
+        // Nove peças de 5 mm, uma a cada milímetro: um pedaço por milímetro.
         let mut many = app((0..9).map(|i| rect(i as f64, 0., 5., 5.)).collect());
-        assert!(many.object(Divide).is_err() && many.undo.is_empty());
+        many.object(Divide)?;
+        assert!(many.doc.shapes.len() == 13 && many.undo.len() == 1);
+        Ok(())
+    }
+
+    fn disc(x: f64, y: f64, r: f64) -> Shape {
+        let b = Bounds::between([x - r, y - r], [x + r, y + r]);
+        let mut s = Shape::new("Disco", vec![], INK);
+        s.curves = vec![crate::canvas::arc(b, 0., 360.)];
+        s.rebuild_paths();
+        s.fill = true;
+        s
+    }
+    #[test]
+    fn curves_come_back_from_every_operation() -> Result<()> {
+        let pair = || vec![vec![disc(20., 20., 10.)], vec![disc(30., 20., 10.)]];
+        // Dois discos de raio 10 a 10 mm um do outro.
+        let lens = 200. * (std::f64::consts::PI / 3.) - 5. * 300_f64.sqrt();
+        let full = 100. * std::f64::consts::PI;
+        for (op, want) in [
+            (Weld, 2. * full - lens),
+            (Intersect, lens),
+            (Subtract, full - lens),
+            (Exclude, 2. * (full - lens)),
+        ] {
+            let out = blend(&pair(), op)?;
+            let got: f64 = out.iter().map(area).sum();
+            assert!((got / want - 1.).abs() < 6e-3, "{op:?} {got} {want}");
+            for c in out.iter().flat_map(|s| &s.curves) {
+                assert!(c.nodes.len() <= 12, "{op:?} {}", c.nodes.len());
+                assert!(c.nodes.iter().any(|n| n.outgoing.is_some()));
+            }
+            assert!(out.iter().all(|s| !s.curves.is_empty()), "{op:?}");
+        }
+        Ok(())
+    }
+    #[test]
+    fn overlapping_letters_and_groups_count_as_one_piece() -> Result<()> {
+        // Um texto em que as letras se encostam: a área comum não vira furo.
+        let mut word = rect(0., 0., 10., 10.);
+        word.paths.push(rect(5., 0., 10., 10.).paths.remove(0));
+        word.text = Some(crate::model::Lettering {
+            size: None,
+            content: "ab".into(),
+            style: Default::default(),
+            font: "Arial".into(),
+            height: 10.,
+        });
+        let out = blend(&[vec![word.clone()], vec![rect(12., 0., 10., 10.)]], Weld)?;
+        assert!(out.len() == 1 && out[0].paths.len() == 1);
+        assert!((area(&out[0]) - 220.).abs() < 1e-3);
+        // Um texto sozinho também une as próprias letras.
+        let mut one = app(vec![word]);
+        assert!(one.object_enabled(Weld));
+        one.object(Weld)?;
+        assert_eq!(one.doc.shapes[0].paths.len(), 1);
+        // O grupo da frente corta a peça de trás inteiro e some.
+        let mut shapes = vec![
+            rect(0., 0., 30., 10.),
+            rect(2., 2., 4., 4.),
+            rect(12., 2., 4., 4.),
+        ];
+        shapes[1].group = 3;
+        shapes[2].group = 3;
+        let mut a = app(shapes);
+        a.object(Subtract)?;
+        assert_eq!(a.doc.shapes.len(), 1);
+        assert!((area(&a.doc.shapes[0]) - 268.).abs() < 1e-3);
+        Ok(())
+    }
+    #[test]
+    fn open_lines_and_looks_survive() -> Result<()> {
+        let line = Shape::new("Linha", vec![vec![[-5., 5.], [25., 5.]]], [9; 3]);
+        let mut back = rect(0., 0., 20., 10.);
+        back.appearance.gradient = Some([7; 3]);
+        let crop = blend(&[vec![line], vec![back.clone()]], Crop);
+        assert!(crop.is_err(), "uma linha não tem área para cruzar");
+        let mut cross = rect(0., 0., 20., 10.);
+        cross.paths.push(vec![[-5., 5.], [25., 5.]]);
+        let out = blend(&[vec![cross], vec![rect(10., 0., 30., 10.)]], Subtract)?;
+        // Metade do quadro e o pedaço da linha que ficou fora do corte.
+        assert!((out.iter().map(area).sum::<f64>() - 100.).abs() < 1e-3);
+        let open: Vec<_> = (out.iter())
+            .filter(|s| s.paths.iter().any(|p| !closed(p)))
+            .collect();
+        assert_eq!(open.len(), 1);
+        assert!((open[0].bbox().size()[0] - 15.).abs() < 1e-6);
+        let kept = blend(&[vec![back], vec![rect(10., 0., 30., 10.)]], Subtract)?;
+        assert_eq!(kept[0].appearance.gradient, Some([7; 3]));
         Ok(())
     }
 

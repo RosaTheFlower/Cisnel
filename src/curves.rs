@@ -163,6 +163,23 @@ impl Contour {
             )),
         }
     }
+    pub(crate) fn segments(&self) -> impl Iterator<Item = PathSeg> + '_ {
+        (0..self.segment_count()).map(|i| self.segment(i))
+    }
+    /// Os mesmos pontos que `flatten` põe em um trecho.
+    pub(crate) fn flat(seg: PathSeg) -> Path {
+        let [a, b] = [seg.eval(0.), seg.eval(1.)].map(pt);
+        let mut nodes = [Node::corner(a), Node::corner(b)];
+        if let PathSeg::Cubic(c) = seg {
+            nodes[0].outgoing = Some(pt(c.p1));
+            nodes[1].incoming = Some(pt(c.p2));
+        }
+        Self {
+            nodes: nodes.into(),
+            closed: false,
+        }
+        .flatten()
+    }
     fn bezier(&self, split_extrema: bool) -> BezPath {
         let mut path = BezPath::new();
         let Some(first) = self.nodes.first() else {

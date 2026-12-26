@@ -1606,56 +1606,48 @@ impl App {
     pub(super) fn modify_panel(&mut self, ui: &mut Ui) {
         use ObjectOp::*;
         ui.spacing_mut().item_spacing = vec2(6., 2.);
-        let some = self.sel.len() > 1;
         for (icon, name, hint, op) in [
-            (Icon::Union, "Unir", "Vira um contorno só", Some(Weld)),
+            (
+                Icon::Union,
+                "Unir",
+                "As que se tocam viram um contorno só",
+                Weld,
+            ),
             (
                 Icon::Subtract,
                 "Subtrair",
                 "A peça da frente fura a de trás",
-                Some(Subtract),
+                Subtract,
             ),
             (
                 Icon::SubtractAll,
                 "Subtrair tudo",
                 "Cada peça perde o que a da frente cobre",
-                Some(SubtractAll),
+                SubtractAll,
             ),
             (
                 Icon::Intersect,
                 "Interseccionar",
                 "Fica só o que é comum a todas",
-                Some(Intersect),
+                Intersect,
             ),
             (
                 Icon::Keep,
                 "Manter sobreposição",
                 "Fica onde ao menos duas se cobrem",
-                Some(Crop),
+                Crop,
             ),
-            (
-                Icon::Divide,
-                "Dividir",
-                "Cada pedaço vira uma peça",
-                Some(Divide),
-            ),
+            (Icon::Divide, "Dividir", "Cada pedaço vira uma peça", Divide),
             (
                 Icon::Exclude,
                 "Furar onde se cruzam",
                 "Tira só a parte comum",
-                None,
+                Exclude,
             ),
         ] {
-            let on = op.map_or(some, |op| self.object_enabled(op));
+            let on = self.object_enabled(op);
             if line_button(ui, icon, name, hint, on) {
-                self.run(|a| match op {
-                    Some(op) => a.object(op),
-                    None => {
-                        let s = combine(&a.chosen(), "Excluir", 0.)?;
-                        a.add(vec![s], true);
-                        Ok(())
-                    }
-                });
+                self.run(|a| a.object(op));
             }
         }
         for (name, rows) in [

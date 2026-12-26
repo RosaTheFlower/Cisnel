@@ -87,7 +87,9 @@ fn svg_nodes(
             usvg::Node::Group(group) => svg_nodes(group, out, opacity, viewport, apply),
             usvg::Node::Text(t) => {
                 let start = out.len();
-                svg_nodes(t.flattened(), out, opacity, viewport, apply);
+                // Os traços do texto não trazem a escala do desenho nem a dos grupos em volta.
+                let inside = viewport.pre_concat(t.abs_transform());
+                svg_nodes(t.flattened(), out, opacity, inside, apply);
                 // Keep usvg's actual outlines even for editable text.
                 if let [shape] = &mut out[start..]
                     && let Some(value) = svg_lettering(t, shape)
@@ -2273,6 +2275,24 @@ fn dxf_inch_layers() -> Result<()> {
     assert_eq!(shapes[2].layer, 2);
     assert!((shapes[0].bbox().size()[0] - 25.4).abs() < 1e-6);
     assert!((shapes[1].bbox().size()[1] - 50.8).abs() < 1e-6);
+    Ok(())
+}
+#[test]
+fn svg_text_follows_the_scale_of_the_drawing() -> Result<()> {
+    let opts = fonts();
+    let one = |head: &str| -> Result<Bounds> {
+        let text = r#"<text x="10" y="30" font-family="Arial" font-size="20">Festa</text>"#;
+        let head = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {head}>{text}</svg>"#);
+        Ok(svg(head.as_bytes(), &opts)?[0].bbox())
+    };
+    let small = one(r#"width="100mm" height="50mm" viewBox="0 0 100 50""#)?;
+    let big = one(r#"width="200mm" height="100mm" viewBox="0 0 100 50""#)?;
+    for k in 0..2 {
+        assert!((big.size()[k] / small.size()[k] - 2.).abs() < 1e-3);
+        assert!((big.min[k] / small.min[k] - 2.).abs() < 1e-3);
+    }
+    // Letras de 20 mm em uma folha medida em milímetros.
+    assert!((10. ..20.).contains(&small.size()[1]), "{small:?}");
     Ok(())
 }
 #[test]

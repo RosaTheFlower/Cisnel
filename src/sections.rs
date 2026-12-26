@@ -22,6 +22,7 @@ pub(crate) const COMBINAR: &str = "combinar";
 pub(crate) const PARALELA: &str = "paralela";
 pub(crate) const FOTO: &str = "foto";
 pub(crate) const TRACO: &str = "traco";
+pub(crate) const PAPEL: &str = "papel";
 /// As utilidades usam o próprio nome como chave.
 pub(crate) const CARTAO: &str = "Cartão com dobra";
 
@@ -70,12 +71,13 @@ use Panel::{
     Rhinestones, Text, Tiles, Utility, Warp,
 };
 #[rustfmt::skip]
-pub(crate) static SECTIONS: [Section; 25] = [
+pub(crate) static SECTIONS: [Section; 26] = [
     on("folha", Page, None, "Folha e base", "Folha", PAGINA, Icon::Sheet),
     on("grade", Grid, None, "Grade e guias", "Grade", PAGINA, Icon::Guides),
     on("marcas", Marks, None, "Marcas e impressão", "Marcas", PAGINA, Icon::Marks),
     on("cor", Paint, None, "Preenchimento", "Cor", APARENCIA, Icon::Fill),
     on("contorno", Paint, Some(CONTORNO), "Contorno", "Contorno", APARENCIA, Icon::Outline),
+    on("papel_de_fundo", Paint, Some(PAPEL), "Papel de fundo", "Papel", APARENCIA, Icon::Texture),
     on("texto", Text, None, "Texto", "Texto", APARENCIA, Icon::Lettering),
     on("ajustes", Effects, None, "Ajustes e sombra", "Ajustes", APARENCIA, Icon::Adjust),
     extra("por_cor", Paint, Some(POR_COR), ["Selecionar pela cor", "Por cor"], APARENCIA, Icon::ByColor),
@@ -122,13 +124,13 @@ impl App {
 fn sections_are_unique_and_reachable() {
     let ids: std::collections::BTreeSet<_> = SECTIONS.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), SECTIONS.len());
-    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 19);
+    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 20);
     for panel in tests::PANELS {
         assert_eq!(find(panel, None).is_some(), panel != Panel::Cut);
     }
     for g in GROUPS {
         // As seções de um grupo ficam juntas, na ordem da tela.
-        let at: Vec<_> = (0..25).filter(|&i| SECTIONS[i].group == g).collect();
+        let at: Vec<_> = (0..26).filter(|&i| SECTIONS[i].group == g).collect();
         assert_eq!(at.last().unwrap() - at[0] + 1, at.len(), "{g}");
     }
     assert!(find(Panel::Page, Some("inexistente")).is_none());

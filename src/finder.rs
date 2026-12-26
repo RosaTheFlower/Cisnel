@@ -18,6 +18,10 @@ const OTHER_WORDS: &[(&str, &str)] = &[
     ("Grade e guias", "regua linhas snap prender"),
     ("Marcas e impressão", "registro imprimir recorte print cut"),
     ("Preenchimento", "cor pintar fundo gradiente padrao"),
+    (
+        "Papel de fundo",
+        "padrao textura estampa digital imagem vincular dentro",
+    ),
     ("Contorno", "linha traco espessura borda cor"),
     ("Texto", "letra fonte escrever palavra"),
     ("Ajustes e sombra", "brilho contraste efeito imagem foto"),
@@ -281,7 +285,8 @@ fn finder_reaches_every_section_and_runs_commands() {
             s.name
         );
     }
-    assert_eq!(first(&app, "papel").name, "Folha e base");
+    assert_eq!(first(&app, "papel").name, "Papel de fundo");
+    assert_eq!(first(&app, "tapete").name, "Folha e base");
     let known: Vec<_> = app.catalog().iter().map(|e| e.name).collect();
     for (name, words) in OTHER_WORDS {
         assert!(known.contains(name) && *words == plain(words), "{name}");

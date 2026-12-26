@@ -16,6 +16,8 @@ mod fill_panel;
 pub(crate) mod inspector;
 #[path = "page_controls.rs"]
 mod page_controls;
+#[path = "paper_panel.rs"]
+mod paper_panel;
 #[path = "section_index.rs"]
 mod section_index;
 #[path = "utilities.rs"]

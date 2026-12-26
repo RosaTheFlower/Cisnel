@@ -231,6 +231,13 @@ pub(crate) const SHORTCUTS: &[(&str, &[Row])] = &[
                 Op(ObjectOp::Release),
             ),
             ("Unir", CTRL_SHIFT, Key::W, Op(ObjectOp::Weld)),
+            (
+                "Vincular ao soltar ou vincular a seleção",
+                NONE,
+                Key::U,
+                Op(ObjectOp::Link),
+            ),
+            ("Desvincular", SHIFT, Key::U, Op(ObjectOp::Unlink)),
             ("Buscar função", CTRL_SHIFT, Key::K, Run(App::open_finder)),
             (
                 "Preferências",

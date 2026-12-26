@@ -323,6 +323,11 @@ impl App {
             }
             // Ctrl+C, X e V chegam como eventos próprios. Veja clip.rs.
         } else {
+            if key(Key::Escape) && self.util.paper {
+                self.util.paper = false;
+                self.gesture = None;
+                return;
+            }
             if key(Key::Escape) {
                 self.sel.clear();
                 self.tool = Tool::Select;
