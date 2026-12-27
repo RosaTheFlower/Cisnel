@@ -6,30 +6,62 @@ use super::*;
 use crate::figures::{self, Figure, KINDS};
 use egui::Rect;
 
-/// Desenho de uma forma dentro de `r`, com os valores de fábrica e a linha dos ícones.
+/// Lado do quadro em que as miniaturas são guardadas.
+const SIDE: f64 = 100.;
+/// As linhas da miniatura de cada forma, com os valores de fábrica. São sempre as mesmas,
+/// então ficam guardadas.
+fn outline(kind: u8) -> &'static [Path] {
+    static MADE: [std::sync::OnceLock<Vec<Path>>; KINDS.len()] =
+        [const { std::sync::OnceLock::new() }; KINDS.len()];
+    let kind = kind.min(KINDS.len() as u8 - 1);
+    MADE[usize::from(kind)].get_or_init(|| {
+        let mut values = figures::usual(kind);
+        if kind == figures::ROUNDED {
+            // O raio é em milímetros, e o quadro da miniatura tem 100.
+            values[0] = 28.;
+        }
+        // Um quadrado deixaria irreconhecíveis as formas que costumam ser largas ou estreitas.
+        let size = match KINDS[usize::from(kind)].name {
+            "Nuvem" => [SIDE, SIDE * 0.62],
+            "Semicírculo" => [SIDE, SIDE * 0.52],
+            "Meia-lua" => [SIDE * 0.62, SIDE],
+            "Seta" | "Seta dupla" => [SIDE, SIDE * 0.8],
+            "Faixa" => [SIDE, SIDE * 0.55],
+            _ => [SIDE; 2],
+        };
+        let from = size.map(|v| (SIDE - v) / 2.);
+        let b = Bounds::between(from, [from[0] + size[0], from[1] + size[1]]);
+        (Figure::new(kind, values, b).contours().iter())
+            .map(|c| {
+                // Na miniatura, um ponto a cada 2% do lado já é uma curva lisa.
+                let line = c.flatten();
+                let last = line.len() - 1;
+                let mut out: Path = vec![];
+                for (i, p) in line.into_iter().enumerate() {
+                    if i == last || out.last().is_none_or(|q| distance(*q, p) > 2.) {
+                        out.push(p);
+                    }
+                }
+                out
+            })
+            .collect()
+    })
+}
+/// Desenho de uma forma dentro de `r`, com a linha dos ícones.
 pub(crate) fn draw(p: &egui::Painter, r: Rect, kind: u8, ink: Color32) {
-    const SIDE: f64 = 100.;
-    let mut values = figures::usual(kind);
-    if kind == figures::ROUNDED {
-        // O raio é em milímetros, e o quadro da miniatura tem 100.
-        values[0] = 28.;
-    }
-    // Um quadrado deixaria irreconhecíveis as formas que costumam ser largas ou estreitas.
-    let size = match figures::KINDS[usize::from(kind)].name {
-        "Nuvem" => [SIDE, SIDE * 0.62],
-        "Semicírculo" => [SIDE, SIDE * 0.52],
-        "Meia-lua" => [SIDE * 0.62, SIDE],
-        "Seta" | "Seta dupla" => [SIDE, SIDE * 0.8],
-        "Faixa" => [SIDE, SIDE * 0.55],
-        _ => [SIDE; 2],
-    };
-    let from = size.map(|v| (SIDE - v) / 2.);
-    let b = Bounds::between(from, [from[0] + size[0], from[1] + size[1]]);
     let place = |[x, y]: Pt| r.min + vec2((x / SIDE) as f32, (y / SIDE) as f32) * r.size();
-    for c in Figure::new(kind, values, b).contours() {
-        let line: Vec<_> = c.flatten().into_iter().map(place).collect();
+    for path in outline(kind) {
+        let line = path.iter().map(|&q| place(q)).collect();
         p.add(egui::Shape::line(line, Stroke::new(1.6_f32, ink)));
     }
+}
+/// Faz de uma vez, fora da tela, o que as formas e os padrões precisam para aparecer.
+pub(crate) fn warm() {
+    figures::warm();
+    (0..KINDS.len() as u8).for_each(|k| {
+        outline(k);
+    });
+    crate::image_effects::warm();
 }
 fn tool_of(kind: u8) -> Tool {
     match kind {
@@ -164,5 +196,30 @@ impl App {
             Ok(())
         });
         self.live_foot(ui, KEY);
+    }
+}
+/// Depois de aberta, nenhuma seção pode pesar no quadro. A nuvem já custou 99 ms.
+#[cfg(not(debug_assertions))]
+#[test]
+fn an_open_section_does_not_slow_the_frame() {
+    let ctx = egui::Context::default();
+    crate::ui::style(&ctx);
+    let mut app = App::default();
+    app.new_design();
+    let b = Bounds::between([20.; 2], [80.; 2]);
+    app.doc.shapes = [22, 11, 9]
+        .map(|k| Figure::new(k, figures::usual(k), b).shape(INK))
+        .into();
+    for s in &crate::sections::SECTIONS {
+        app.sel = vec![0];
+        app.show_panel(s.panel, s.key);
+        app.desktop.inspector = true;
+        let cost = |_| {
+            let start = std::time::Instant::now();
+            let _ = ctx.run(egui::RawInput::default(), |ctx| app.render(ctx));
+            start.elapsed().as_secs_f32()
+        };
+        let best = (0..12).map(cost).fold(f32::MAX, f32::min);
+        assert!(best < 0.02, "{}: {best}", s.id);
     }
 }

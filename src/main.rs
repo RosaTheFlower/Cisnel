@@ -1109,6 +1109,7 @@ fn main() -> eframe::Result {
         opts,
         Box::new(move |cc| {
             ui::style(&cc.egui_ctx);
+            std::thread::spawn(shell::figures_panel::warm);
             app.reset(app.blank_doc(), None);
             app.desktop.home = std::env::var_os("CISNEL_PREVIEW").is_none();
             if let Some(c) = app.settings.default_color {

@@ -166,6 +166,29 @@ struct Edge {
     from: f64,
     to: f64,
 }
+/// Onde, na curva, está o ponto `p`, que fica depois de `from`. Os pontos saem da própria
+/// curva em ordem, então poucas aproximações bastam.
+fn along(seg: PathSeg, p: Pt, from: f64) -> f64 {
+    use kurbo::ParamCurveDeriv;
+    let PathSeg::Cubic(c) = seg else { return from };
+    let (p, slope) = (kurbo::Point::new(p[0], p[1]), c.deriv());
+    let start = c.eval(from);
+    let speed = slope.eval(from).to_vec2().hypot().max(1e-9);
+    let mut t = (from + (p - start).hypot() / speed).min(1.);
+    for _ in 0..12 {
+        let off = c.eval(t) - p;
+        if off.hypot2() < 1e-14 {
+            break;
+        }
+        let v = slope.eval(t).to_vec2();
+        t = (t - off.dot(v) / v.hypot2().max(1e-12)).clamp(from, 1.);
+    }
+    if (c.eval(t) - p).hypot2() < 1e-10 {
+        t
+    } else {
+        seg.nearest(p, 1e-6).t.max(from)
+    }
+}
 /// As curvas das peças que entraram na conta, para devolver ao resultado.
 #[derive(Default)]
 pub(crate) struct Source {
@@ -222,8 +245,7 @@ impl Source {
             let to = if i + 1 == last {
                 1.
             } else {
-                let p = kurbo::Point::new(w[1][0], w[1][1]);
-                seg.nearest(p, 1e-9).t.max(from)
+                along(seg, w[1], from)
             };
             self.edges.push(Edge {
                 a: w[0],

@@ -3,7 +3,7 @@
 use super::edit_sections::{amount, bar, choice, line_button, title};
 use super::fill_panel::color_button;
 use super::*;
-use crate::image_effects::{PATTERNS, pattern};
+use crate::image_effects::{PATTERNS, pattern, pattern_swatch};
 use crate::paper::{LAYOUTS, Paper, takes};
 use egui::{Sense, StrokeKind};
 
@@ -117,7 +117,7 @@ impl App {
         if self.util.swatches.is_empty() {
             self.util.swatches = (0..PATTERNS.len())
                 .map(|kind| {
-                    let img = pattern(kind, inks.0, inks.1);
+                    let img = pattern_swatch(kind, inks.0, inks.1);
                     let size = [img.width() as usize, img.height() as usize];
                     let picture = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
                     let look = egui::TextureOptions::LINEAR

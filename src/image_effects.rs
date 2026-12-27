@@ -197,8 +197,55 @@ pub const PATTERNS: [&str; 17] = [
     "Triângulos",
     "Confete",
 ];
+/// Quanto da cor da frente há em cada ponto de um padrão. Não muda com as cores, então é
+/// calculado uma vez só.
+struct Cover {
+    size: [u32; 2],
+    ink: Vec<u8>,
+}
+static COVERS: [std::sync::OnceLock<Cover>; PATTERNS.len()] =
+    [const { std::sync::OnceLock::new() }; PATTERNS.len()];
+fn cover(kind: usize) -> &'static Cover {
+    let kind = kind.min(PATTERNS.len() - 1);
+    COVERS[kind].get_or_init(|| draw_cover(kind))
+}
+/// Deixa os padrões prontos antes de alguém pedir.
+pub(crate) fn warm() {
+    (0..PATTERNS.len()).for_each(|k| {
+        cover(k);
+    });
+}
 /// Padrão pronto de duas cores que emenda em todos os lados.
 pub fn pattern(kind: usize, front: Color, back: Color) -> RgbaImage {
+    blend(cover(kind), 1, front, back)
+}
+/// O mesmo padrão em um terço do tamanho, para os quadradinhos de escolha.
+pub fn pattern_swatch(kind: usize, front: Color, back: Color) -> RgbaImage {
+    blend(cover(kind), 3, front, back)
+}
+fn blend(cover: &Cover, less: u32, front: Color, back: Color) -> RgbaImage {
+    let [w, h] = cover.size;
+    // Cada quantidade de tinta tem uma cor só.
+    let inks: Vec<Rgba<u8>> = (0..=255_u16)
+        .map(|k| {
+            let c: Color = std::array::from_fn(|i| {
+                let (a, b) = (f32::from(back[i]), f32::from(front[i]));
+                (a + (b - a) * f32::from(k) / 255.).round() as u8
+            });
+            Rgba([c[0], c[1], c[2], 255])
+        })
+        .collect();
+    RgbaImage::from_fn(w / less, h / less, |x, y| {
+        let mut sum = 0;
+        for v in 0..less {
+            for u in 0..less {
+                sum += u32::from(cover.ink[((y * less + v) * w + x * less + u) as usize]);
+            }
+        }
+        inks[(sum / (less * less)) as usize]
+    })
+}
+fn draw_cover(kind: usize) -> Cover {
     let hex = kind == 10;
     let (w, h) = if hex { (240, 416) } else { (240, 240) };
     let inside = |x: f64, y: f64| -> f64 {
@@ -291,20 +338,18 @@ pub fn pattern(kind: usize, front: Color, back: Color) -> RgbaImage {
             }
         }
     };
-    RgbaImage::from_fn(w, h, |px, py| {
-        // Quatro amostras por pixel deixam a borda lisa.
-        let mut k = 0.;
-        for (a, b) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
-            k += inside(
-                (f64::from(px) + a) / f64::from(w),
-                (f64::from(py) + b) / f64::from(h),
-            ) / 4.;
-        }
-        let c: Color = std::array::from_fn(|i| {
-            (f64::from(back[i]) + (f64::from(front[i]) - f64::from(back[i])) * k).round() as u8
-        });
-        Rgba([c[0], c[1], c[2], 255])
-    })
+    let ink = (0..w * h)
+        .map(|i| {
+            // Quatro amostras por pixel deixam a borda lisa.
+            let (px, py) = (f64::from(i % w), f64::from(i / w));
+            let mut k = 0.;
+            for (a, b) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                k += inside((px + a) / f64::from(w), (py + b) / f64::from(h)) / 4.;
+            }
+            (k * 255.).round() as u8
+        })
+        .collect();
+    Cover { size: [w, h], ink }
 }
 pub fn soft_shadow(s: &Shape, offset: Pt, blur: f64, color: Color, opacity: u8) -> Result<Shape> {
     ensure!((0.1..=50.).contains(&blur), "Desfoque inválido");

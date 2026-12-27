@@ -632,8 +632,21 @@ fn waves(n: usize, depth: f64, s: Pt) -> Contour {
         closed: true,
     }
 }
-/// Bolas em cima de uma base reta, unidas em um contorno só.
+/// Quantos gomos a nuvem pode ter.
+const PUFFS: usize = 9;
+/// A nuvem de `n` gomos no quadro pedido. A união das bolas é feita uma vez por quantidade.
 fn puffs(n: usize, [w, h]: Pt) -> Contour {
+    static MADE: [std::sync::OnceLock<Contour>; PUFFS + 1] =
+        [const { std::sync::OnceLock::new() }; PUFFS + 1];
+    let n = n.min(PUFFS);
+    let mut c = MADE[n].get_or_init(|| cloud(n)).clone();
+    for node in &mut c.nodes {
+        node.transform(|p| [p[0] * w, p[1] * h]);
+    }
+    c
+}
+/// Bolas em cima de uma base reta, unidas em um contorno só, em um quadro de lado 1.
+fn cloud(n: usize) -> Contour {
     let ball = |x: f64, y: f64, r: f64| {
         let c = arc(Bounds::between([x, y], [x, y]).pad(r), 0., 360.);
         Shape::from_curves("", vec![c], [0; 3])
@@ -652,9 +665,15 @@ fn puffs(n: usize, [w, h]: Pt) -> Contour {
     let mut s = Shape::new("", vec![], [0; 3]);
     crate::combine::Source::of(&parts).put(&mut s, &crate::combine::clean(area));
     let b = s.bbox();
-    let k = [w / b.size()[0].max(1e-9), h / b.size()[1].max(1e-9)];
-    s.transform(|p| [(p[0] - b.min[0]) * k[0], (p[1] - b.min[1]) * k[1]]);
+    let [w, h] = b.size().map(|v| v.max(1e-9));
+    s.transform(|p| [(p[0] - b.min[0]) / w, (p[1] - b.min[1]) / h]);
     s.curves.into_iter().next().unwrap_or_default()
+}
+/// Deixa prontas as formas que dão trabalho.
+pub(crate) fn warm() {
+    (2..=PUFFS).for_each(|n| {
+        puffs(n, [1.; 2]);
+    });
 }
 
 /// O que a peça é, com os valores escolhidos e onde o quadro dela está.
