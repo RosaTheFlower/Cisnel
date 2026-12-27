@@ -304,7 +304,7 @@ impl App {
         // A linha fica por baixo do olho e da seta, que ganham o clique deles.
         let body = Rect::from_min_max(r.min + vec2(30., 0.), r.max);
         let res = ui.interact(body, id, Sense::click_and_drag());
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, &l.name)
         });
         let hot = crate::motion::fade(ui.ctx(), id, res.hovered());
@@ -321,7 +321,9 @@ impl App {
         let eye = Rect::from_center_size(pos2(r.left() + 15., r.center().y), KEY);
         let look = ui.interact(eye, id.with("olho"), Sense::click());
         let tip = if l.hidden { "Mostrar" } else { "Ocultar" };
-        look.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+        crate::help::info(&look, || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip)
+        });
         let icon = if l.hidden { Icon::EyeOff } else { Icon::Eye };
         let ink = if gone { c.apoio } else { c.tinta };
         icons::paint(&p, eye.center(), 18., icon, ink);
@@ -349,7 +351,9 @@ impl App {
             } else {
                 "Abrir o grupo"
             };
-            fold.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+            crate::help::info(&fold, || {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip)
+            });
             theme::arrow(
                 &p,
                 pos2(pic.left() + 5., pic.center().y),
@@ -379,7 +383,7 @@ impl App {
             let spot = Rect::from_min_size(pos2(x, pic.top()), pic.size());
             let hit = ui.interact(spot, id.with("máscara"), Sense::click());
             let tip = "Clique para pintar na máscara • Shift liga e desliga";
-            hit.widget_info(|| {
+            crate::help::info(&hit, || {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Máscara")
             });
             p.rect_filled(spot, 0., Color32::from_gray(if m.on { 40 } else { 120 }));
@@ -573,7 +577,7 @@ impl App {
             let popup = ui.id().with("efeitos novos");
             let key = Vec2::splat(key.min_elem());
             let (r, res) = ui.allocate_exact_size(key, Sense::click());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Acrescentar efeito")
             });
             let c = t(ui);

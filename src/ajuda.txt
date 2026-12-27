@@ -1,0 +1,1047 @@
+# Começar
+== Início
+! Sheet
+~ Tela de Início; Tela inicial
+A primeira tela do Cisnel. Daqui saem folhas novas, projetos prontos para adaptar e os arquivos que você abriu há pouco. O logotipo no canto de cima traz você de volta.
+- Clique em uma folha pronta ou digite a medida e clique em Criar.
+- Para abrir algo que já existe, clique em um recente ou arraste o arquivo para a janela.
+> Para etiquetas de festa, clique em Etiquetas com furo. O projeto já abre com uma peça para você copiar.
+* Novo projeto: Volta à escolha da folha.
+* Abrir arquivo; Escolher arquivo: Abre projetos, SVG, PDF, imagens, DXF e outros formatos.
+* Recuperar projetos: Mostra os projetos que não foram salvos antes de o programa fechar.
+* Converter arquivos: Troca o formato de arquivos sem abrir nenhum no desenho.
+* Continuar; Continuar Sem título-1: Volta ao projeto que está aberto.
+* Criar: Cria a folha com a largura e a altura escolhidas.
+* Folha em branco: Uma folha vazia do tamanho padrão.
+* Adesivos impressos: Folha com marcas de registro, para imprimir e depois cortar.
+* Cartão dobrado: Folha pronta para um cartão com vinco no meio.
+* Etiquetas com furo: Etiquetas para cortar, já com o furo do barbante.
+* Escrita com caneta: Folha preparada para desenhar com uma caneta no lugar da lâmina.
+* Relevo em papel: Linhas para marcar o papel sem cortar.
+* Foto de uma folha: Endireita a foto de uma folha e usa como fundo na medida certa.
+* Strass: Desenho feito de furos para pedras.
+* Desenho em pontos: Transforma uma forma em pontilhado.
++ Folha e base; Projetos abertos; Biblioteca
+== Desenhar
+! Edit
+A aba onde se cria e arruma o que vai ser impresso ou cortado. À esquerda ficam as ferramentas, à direita as seções com os ajustes, e no meio a folha.
+- Escolha uma ferramenta à esquerda e arraste na folha.
+- Clique na peça para selecionar. Os ajustes dela aparecem na seção aberta à direita.
+- Toda mudança vale na hora. Cancelar volta o ajuste, e Ctrl+Z desfaz.
+> Um adesivo simples: escreva o nome com Texto, abra Borda paralela, escolha Por fora com 3 mm e siga para Enviar.
++ Seleção; Transformar; Folha e base; Enviar
+== Painel da direita
+! Dock
+Mostra os ajustes da seção aberta. As seções do mesmo grupo ficam uma embaixo da outra, e só uma abre por vez.
+- Clique em um desenho da barra da direita para abrir a seção. Clique de novo para fechar o painel.
+- Arraste a borda para alargar.
+* Soltar em uma janela; Acoplar à borda: O painel vira uma janela solta, ou volta para a borda.
+* Fechar: Esconde o painel. As mudanças ficam.
+* Cancelar: Volta ao desenho de antes da última mudança deste painel.
++ Desenhar; Mais ferramentas
+== Projetos abertos
+! New
+~ Sem título-1; Nova aba; Fechar aba
+Cada projeto aberto tem uma aba ao lado dos menus de cima. Elas não se misturam: cada uma tem a própria folha, seleção e histórico.
+- Clique em uma aba para ir até ela.
+- O X fecha a aba aberta. Se houver mudança sem salvar, o programa pergunta antes.
+- O sinal de mais cria um projeto novo.
+> Para usar uma peça de outro projeto, copie com Ctrl+C em uma aba e cole com Ctrl+V na outra.
++ Novo; Salvar; Histórico
+== O que é isto?
+! Help
+~ Manual; Manual inteiro
+O botão com a interrogação deixa em destaque tudo o que se pode usar na tela. Clique em qualquer coisa destacada e o manual abre na explicação dela.
+- Clique na interrogação ou aperte Shift+F1.
+- Passe o ponteiro para ver um resumo. Clique para abrir a página.
+- Esc sai sem abrir nada.
+- F1 abre o manual direto. Se o ponteiro estiver em cima de um botão, abre na página dele.
+> Não sabe para que serve a chave de ferramenta na barra da direita? Shift+F1, clique nele e pronto.
++ Buscar função; Preferências
+== Buscar função
+! Search
+Acha qualquer painel, ferramenta ou comando pelo nome, com ou sem acento, e abre na hora.
+- Clique na lupa ou aperte Ctrl+Shift+K.
+- Digite parte do nome. Outras palavras também servem: “tapete” acha Folha e base.
+- Enter abre o primeiro da lista. As setas escolhem outro.
+> Digite “coracao” para abrir Formas prontas sem procurar na barra.
++ O que é isto?
+== Histórico
+! History
+A lista de tudo o que você fez neste projeto. Clicar em um passo volta para ele, para trás ou para a frente.
+- Clique no relógio, ao lado da lupa.
+- Clique no passo em que tudo estava certo.
+- Se voltou demais, clique em um passo mais novo. Eles só somem quando você faz outra mudança.
+> Fez dez ajustes e gostou do terceiro? Em vez de Ctrl+Z sete vezes, clique nele.
++ Desfazer; Refazer
+== Trocar tema
+! Theme
+~ Trocar para o tema branco; Trocar para o tema preto
+Alterna entre o tema Preto e o Branco. Só muda a cor do programa: a folha e as peças ficam iguais.
++ Preferências
+== Preferências
+! Settings
+Tudo o que vale para o programa inteiro, e não só para um projeto. O menu da esquerda separa por assunto, e o que você muda já fica valendo.
+* Geral: Unidade das medidas, resolução das imagens, atualizações e arquivos recentes.
+* mm; cm; pol.: A unidade usada em todas as medidas do programa.
+* Resolução das imagens: Quantos pontos por polegada têm as imagens que o Cisnel grava. 300 serve para imprimir.
+* Procurar versão nova ao abrir o programa: Avisa quando sai uma versão nova. Nada é instalado sem você pedir.
+* Procurar agora: Confere se há versão nova neste momento.
+* Limpar arquivos recentes: Esvazia a lista do Início. Os arquivos continuam no computador.
+* Folha nova: Medida e opções com que cada projeto começa.
+* A atual; A4; Carta; 12 × 12: Medida das folhas novas.
+* Largura da folha padrão; Altura da folha padrão: Medida das folhas novas, em números.
+* Começar com marcas de registro: Folhas novas já vêm com as marcas ligadas.
+* Desenhar formas sem preenchimento: As formas nascem só com o contorno.
+* Restaurar padrões de desenho: Volta estas opções ao que vieram de fábrica.
+* Aparência: Tema, transparência dos painéis e animações.
+* Vidro fosco nos painéis: Deixa o desenho aparecer desfocado atrás dos painéis. Desligue em um computador lento.
+* Animar painéis, botões e zoom: Desligue para tudo aparecer sem movimento.
+* Inspetor solto: O painel da direita vira uma janela que você põe onde quiser.
+* Camadas sempre à vista: Mantém a lista de camadas aberta ao lado do desenho.
+* Restaurar larguras: Barras e painéis voltam à largura de fábrica.
+* Área de desenho: Réguas, grade, mira e o que aparece em volta da folha.
+* Grade isométrica: Troca os quadrados da grade por linhas inclinadas.
+* Mouse e ferramentas: Teclas de selecionar e duplicar, roda do mouse e encaixe.
+* Voltar para a Seleção; Continuar desenhando: O que acontece com a ferramenta depois de desenhar uma forma.
+* Shift ou Ctrl; Só Shift; Só Ctrl: A tecla que, com o clique, soma peças à seleção.
+* Alt; Ctrl; Nenhuma: A tecla que leva uma cópia ao arrastar.
+* Usar a roda para zoom: Sem isto, a roda sobe e desce a tela e Ctrl+roda dá zoom.
+* Distância do encaixe: De quão perto uma peça é puxada para o alinhamento das outras.
+* Força das imagens: Transparência da parte impressa na prévia do Enviar.
+* Atalhos: Todas as teclas do programa. Clique em uma para trocar.
+* Restaurar todos: Os atalhos voltam ao que eram de fábrica.
+* Aba Avançado: Mostra ou esconde o editor de imagem na faixa de cima.
+* Camadas em janela solta: No Avançado, as camadas ficam em uma janela que se move.
++ Buscar função; Trocar tema
+
+# Menus
+== Menu Arquivo
+! Open
+~ Arquivo
+Abrir, salvar, exportar, imprimir e fechar.
+> Para mandar a arte a outra pessoa, use Exportar e escolha PDF ou PNG. Para continuar editando depois, guarde também o projeto com Salvar.
+* Recuperar projetos: Traz de volta o que não foi salvo.
+* Inserir arquivo na página: Põe outro arquivo dentro do projeto aberto.
+* Exportar: Grava em outro formato, sem mudar o projeto.
+* Exportar seleção: Grava só as peças selecionadas.
+* Digitalizar: Recebe uma folha do scanner.
++ Salvar; Abrir; Imprimir
+== Menu Editar
+! Copy
+~ Editar
+Desfazer, copiar, colar, duplicar e selecionar.
++ Desfazer; Histórico; Copiar e colar; Preferências
+== Menu Exibir
+! Eye
+~ Exibir
+O que aparece na tela: abas, zoom, réguas, grade, tema e painéis.
++ Grade e guias; Zoom e vista; Trocar tema
+== Menu Objeto
+! Combine
+~ Objeto
+Tudo o que se faz com peças selecionadas: agrupar, transformar, combinar, alinhar, ordenar, girar, espelhar e repetir. O botão direito sobre uma peça mostra o mesmo.
++ Transformar; Combinar formas; Posição e tamanho; Agrupar
+== Menu Painéis
+! Layers
+~ Painéis
+Todas as seções da barra da direita, por grupo. Serve quando a janela é pequena e nem todos os botões cabem.
++ Mais ferramentas; Buscar função
+== Menu Extensões
+! Toolbox
+~ Extensões
+Programas menores dentro do Cisnel, cada um com a própria janela.
+* Remover fundo: Recorta a figura de uma foto ou logotipo.
+* Mapa de Pranchetas: Cria e arruma as páginas do projeto.
+* Conversor de Arquivos: Troca o formato de vários arquivos de uma vez.
+* Encaixe de Peças: Arruma as peças para gastar menos material.
+* Verificador de Corte: Acha problemas antes do envio.
+* Desligar o Avançado; Ligar o Avançado: Tira ou devolve a aba de edição de imagem.
++ Remover fundo; Mapa de Pranchetas; Conversor de Arquivos; Encaixe de Peças; Verificador de Corte
+== Menu Ajuda
+! Help
+~ Ajuda
+Manual, primeiros passos, atalhos, atualizações e informações do programa.
++ O que é isto?; Preferências
+
+# Comandos
+== Desfazer
+! Undo
+Volta o último passo. Cada ajuste inteiro conta como um passo, mesmo que você tenha arrastado o controle várias vezes.
+> Apagou uma peça sem querer? Ctrl+Z.
++ Refazer; Histórico
+== Refazer
+! Redo
+Traz de volta o passo que você desfez. Fazer uma mudança nova apaga o que havia para refazer.
++ Desfazer; Histórico
+== Novo
+! New
+~ Nova aba
+Abre um projeto em branco em outra aba, com a folha padrão das Preferências.
++ Projetos abertos; Folha e base
+== Abrir
+! Open
+Abre um arquivo. Projetos e STUDIO3 abrem em uma aba nova. Os outros formatos entram na folha em uso, se já houver algo nela.
+- Clique em Abrir ou arraste o arquivo para a janela.
+- Imagens copiadas em outro programa entram com Ctrl+V.
++ Menu Arquivo; Conversor de Arquivos
+== Salvar
+! Save
+Grava o projeto no formato .cisnel, com camadas, pranchetas, textos e ajustes que continuam editáveis.
+> Exportar um PNG não substitui o projeto: no PNG as peças não se separam mais.
++ Menu Arquivo
+== Imprimir
+! Print
+Manda a folha para a impressora, com as marcas de registro se estiverem ligadas.
+- Ligue as marcas em Marcas e impressão, se depois for cortar.
+- Clique em Imprimir e confira a impressora e o papel.
+- Imprima sempre em 100%. Se a impressora “ajustar à página”, o corte sai fora do lugar.
++ Marcas e impressão; Enviar
+== Copiar e colar
+! Copy
+~ Recortar; Copiar; Colar; Colar no mesmo lugar
+Ctrl+C copia, Ctrl+X recorta e Ctrl+V cola as peças selecionadas, também entre projetos.
+- Ctrl+F cola exatamente no lugar de onde a peça saiu.
+- Uma imagem ou um SVG copiado em outro programa também entra com Ctrl+V.
++ Duplicar; Projetos abertos
+== Selecionar tudo
+! SelectAll
+Seleciona todas as peças da prancheta em uso, menos as ocultas e as travadas.
++ Limpar seleção; Seleção; Selecionar pela cor
+== Limpar seleção
+! Deselect
+Deixa tudo sem seleção. Clicar em um lugar vazio da folha faz o mesmo.
++ Seleção
+== Agrupar
+! Group
+~ Separar grupo
+Junta as peças selecionadas para elas andarem juntas. Nada é fundido: Ctrl+Shift+G separa de novo.
+> Agrupe o nome e a coroa de um topo de bolo antes de duplicar para todos os convidados.
++ Camadas; Combinar formas
+== Ordem das peças
+! Front
+~ Trazer para a frente; Enviar para trás; Avançar; Recuar
+Diz qual peça fica por cima das outras. Vale para o que se vê na impressão e para operações como Subtrair, em que a da frente corta a de trás.
++ Camadas; Combinar formas
+== Duplicar
+! Duplicate
+Cria uma cópia ao lado da peça.
+- Ctrl+D copia.
+- Alt e arrastar leva uma cópia para onde você quiser.
+- Ctrl com uma seta copia encostado naquele lado.
+> Para uma fileira de etiquetas, selecione uma e aperte Ctrl+seta para a direita quantas vezes precisar.
++ Repetir; Copiar e colar
+== Virar
+! Flip
+~ Virar horizontalmente; Virar verticalmente; Espelhar
+Espelha a peça sem mudar o tamanho.
+> Para vinil termocolante, vire o desenho na horizontal antes de cortar.
++ Repetir; Transformar
+== Excluir
+! Delete
+Apaga as peças selecionadas. Ctrl+Z traz de volta.
++ Desfazer
+== Medidas da seleção
+! Position
+~ X; Y; L; A; Largura e altura mudam juntas
+Os números da barra de cima mostram o centro (X e Y), a largura (L) e a altura (A) do que está selecionado. Clique em um e digite para mudar.
+- O cadeado prende a proporção: mudar a largura muda a altura junto.
+> Precisa de um círculo de 5 cm? Selecione, digite 5 em L com o cadeado fechado e aperte Enter.
++ Posição e tamanho; Preferências
+== Novas formas
+! Outline
+~ Cor do contorno; Cor de preenchimento; Contínuo; Espessura do contorno; Ações
+Sem nada selecionado, a barra de cima mostra como as próximas formas vão nascer: contorno, tipo de linha, espessura e cor. Com uma peça selecionada, os mesmos botões mudam a peça.
+- O quadrado riscado tira a cor ou o contorno.
++ Contorno; Preenchimento
+
+# Ferramentas
+== Seleção
+! Select
+Escolhe, move, gira e muda o tamanho das peças. É a ferramenta de todo dia, e a tecla V volta para ela.
+- Clique em uma peça para selecionar. Arraste em volta de várias para pegar todas.
+- Shift ou Ctrl com o clique soma ou tira peças.
+- Arraste para mover. Shift prende em uma direção, e Ctrl solta do ímã.
+- Alt e arrastar leva uma cópia.
+- Os quadradinhos mudam o tamanho, e a bolinha de cima gira.
+> Para pôr dois quadrados lado a lado certinhos, arraste um até a linha de alinhamento aparecer.
+* Seleção com laço: Desenhe em volta das peças à mão livre para selecionar.
++ Transformar; Medidas da seleção; Selecionar pela cor
+== Transformar
+! Rotate
+~ Modo da transformação; Giro; Pronto
+Muda tamanho, giro e forma das peças com as mesmas alças do Avançado, em uma barra simples no alto do desenho.
+- Selecione uma peça ou imagem e aperte Ctrl+T.
+- Arraste os cantos para o tamanho e fora da peça para girar.
+- Ligue Ponto central para ver o alvo em volta do qual tudo gira, e arraste o alvo para onde quiser. Ele encaixa nos cantos e no meio.
+- Enter ou Pronto guarda. Esc ou Cancelar volta ao que era.
+> Para abrir um leque, ponha o ponto central na ponta de baixo da pétala e gire.
+* Livre: Tamanho e giro. Os cantos guardam a proporção, Shift solta e Alt cresce a partir do meio.
+* Inclinar: Os lados deslizam.
+* Distorcer: Cada canto vai para onde você quiser.
+* Perspectiva: Um lado cresce ou diminui por igual, como uma estrada ao longe.
+* Malha: Dezesseis pontos entortam a peça.
+* Ponto central; Mostrar o ponto central: Mostra o alvo do giro. Escondido, o giro volta a ser em volta do meio.
++ Seleção; Posição e tamanho; Deformar
+== Editar pontos
+! Edit
+Mostra os pontos e as linhas da peça para mudar o desenho dela.
+- Aperte N, A ou escolha a ferramenta, e clique na peça.
+- Arraste um ponto para mudar a forma. Arraste uma linha para mover só ela.
+- Duplo clique na linha cria um ponto. O botão direito apaga.
+- As bolinhas pequenas são alças e mudam a curva. Alt mexe em uma alça sem a outra.
+> Para transformar um retângulo em casinha, dê duplo clique no lado de cima e arraste o ponto novo.
++ Nós e caminhos
+== Formas
+! Rect
+~ Retângulo; Retângulo arredondado; Polígono; Elipse; Estrela
+Desenha retângulos, elipses, estrelas e as outras formas prontas.
+- Clique no botão da barra da esquerda e escolha a forma no quadro.
+- Arraste na folha para desenhar. Shift iguala os lados, e Alt desenha a partir do centro.
++ Formas prontas; Novas formas
+== Linha
+! Line
+Desenha uma linha reta. A medida e o ângulo aparecem ao lado do ponteiro.
+- Clique no botão da barra da esquerda. Ele guarda também a polilinha, a curva, o arco, o arco por três pontos, a onda e o ziguezague.
+- Arraste do começo ao fim. Shift prende em ângulos de 45°.
++ Polilinha; Arco; Onda; Configurações de ferramenta
+== Polilinha
+! Polyline
+Várias retas emendadas, um clique para cada canto.
+- Clique em cada canto. A medida do trecho aparece enquanto você move.
+- Clique no primeiro ponto para fechar, ou aperte Enter para deixar aberta.
+- Backspace volta um ponto, e Esc cancela.
+> É o jeito mais rápido de contornar uma casa ou uma caixa.
++ Linha; Curva; Nós e caminhos
+== Curva
+! Curve
+Desenha com curvas exatas. Cada ponto tem alças que dizem para onde a linha sai.
+- Clique para um canto. Clique e arraste para uma curva.
+- Clique no primeiro ponto para fechar, ou aperte Enter.
+- Depois, use Editar pontos para ajustar.
++ Polilinha; Lápis; Editar pontos
+== Arco
+! Arc
+~ Arco escolhido
+Desenha um pedaço de círculo a partir do centro, com o raio e o ângulo escritos na tela.
+- Arraste do centro até onde o arco começa. Isso define o raio.
+- Mova a mão para abrir o arco e clique para terminar. Shift prende de 15 em 15 graus.
+- Depois de pronto, as bolinhas nas pontas mudam a abertura, e a do meio muda o raio.
+> Para um arco-íris, faça três arcos com o mesmo centro e raios diferentes.
+* Raio: Distância do centro até a linha.
+* Começo: Ângulo em que o arco começa. Zero é à direita.
+* Abertura: Quantos graus o arco tem. 180 é meia volta.
+* Aberto; Fechado; Fatia: Como a forma termina. Fechado liga as pontas, e Fatia passa pelo centro, como em uma pizza.
++ Arco por três pontos; Linha
+== Arco por três pontos
+! ArcBend
+Desenha um arco quando você sabe onde ele começa e termina, mas não o centro.
+- Arraste de uma ponta à outra.
+- Mova a mão para curvar e clique para terminar.
+> Bom para a aba curva de uma embalagem, entre dois cantos que já existem.
++ Arco; Curva
+== Onda
+! Wave
+~ Onda escolhida
+Desenha uma linha ondulada do começo ao fim do arraste.
+- Escolha a altura e o comprimento em Configurações de ferramenta.
+- Arraste. A onda sempre termina onde você soltou.
+- Com a onda selecionada, mudar os números refaz ela.
+> Uma onda baixa e comprida dá uma borda de babado para convites.
++ Ziguezague; Linha
+== Ziguezague
+! Zigzag
+Como a onda, mas com pontas retas.
+> Serve de borda de tesoura de picotar.
++ Onda; Linha
+== Lápis
+! Pencil
+~ Lápis suave
+Desenha à mão livre. O lápis suave tira também o tremor da mão.
+- Arraste para desenhar. Cada traço vira uma peça.
+- A ferramenta continua ativa para você fazer vários traços.
++ Curva; Nós e caminhos
+== Conta-gotas
+! Dropper
+Pega a cor de uma peça ou de um ponto de uma imagem.
+- Selecione as peças que vão receber a cor.
+- Aperte I ou clique no conta-gotas da barra da esquerda.
+- Clique na peça ou na imagem de onde a cor sai.
+- Sem nada selecionado, a cor fica guardada para as próximas formas.
+> Para combinar o texto com a foto, selecione o texto e clique no vestido com o conta-gotas.
++ Preenchimento; Selecionar pela cor
+== Faca
+! Knife
+Corta peças em pedaços, seguindo um traço seu.
+- Escolha reta, livre, retângulo ou elipse em Configurações de ferramenta.
+- Arraste de um lado ao outro da peça.
+- Com algo selecionado, só a seleção é cortada.
+> Para dividir um coração ao meio, use a faca reta de cima até embaixo.
+* Livre: A faca segue a mão.
++ Combinar formas; Borracha
+== Borracha
+! Eraser
+Apaga o pedaço da peça por onde passa. O que sobra continua sendo uma forma fechada.
+* Redonda; Quadrada: O formato da ponta.
++ Faca; Configurações de ferramenta
+== Nota
+! Note
+~ Adicionar nota sem impressão ou corte; Inserir nota
+Escreve um lembrete na folha. Ele não é impresso nem cortado.
+> “Cortar em vinil dourado, fosco.”
++ Texto
+== Zoom e vista
+! ZoomArea
+~ Mover a vista; Zoom por arrasto; Ampliar uma área; Enquadrar a página; Ampliar; Reduzir; Escolher o zoom
+Os botões do canto de baixo aproximam, afastam e movem a vista. Nada disso muda as peças.
+- A roda do mouse aproxima onde está o ponteiro.
+- Segure Espaço e arraste para mover a vista.
+- A tecla 0 enquadra a folha inteira.
++ Mapa de Pranchetas; Preferências
+
+# Página
+== Folha e base
+! Sheet
+Medida da folha, máquina e base de corte.
+- Escolha um tamanho pronto ou digite a largura e a altura.
+- Escolha a máquina. Em Automática, vale a que estiver ligada.
+- Confira a base: ela é o tapete em que a folha é colada.
+> Papel A4 em uma máquina de 12 polegadas: escolha A4 e deixe a base em Automática.
+* Tamanho: Medidas prontas de folha.
+* Largura da folha; Altura da folha: A medida em números. As pranchetas vizinhas se afastam para dar lugar.
+* Girar folha: Troca a largura pela altura.
+* Ajustar à base: Reduz a folha até caber na base.
+* Usar esta medida em todas: As outras pranchetas ficam deste tamanho. As peças não mudam.
+* Máquina: Modelo que vai cortar. Ele muda os limites e as bases.
+* Base: O tapete de corte. Sem base é para material com papel de apoio, como vinil em rolo.
+* Manter a folha dentro da base: Impede uma folha maior que a base.
+* 0°; 90°; 180°; 270°: Gira a vista, e não as peças. Ajuda a comparar com a máquina à sua frente.
+* Ver a base através da folha: Deixa a folha transparente para ver as medidas da base.
+* Branco; Creme; Kraft; Cinza; Preto; Rosa; Outra cor: Cor do papel só na tela, para simular o material.
+* Limite de corte: Mostra até onde a máquina alcança.
+* Grade: Liga as linhas da grade.
++ Mapa de Pranchetas; Marcas e impressão; Enviar
+== Grade e guias
+! Guides
+Linhas de apoio que ajudam a alinhar. Não são impressas nem cortadas.
+- Arraste da régua para a folha para criar uma guia.
+- Arraste a guia de volta para a régua para apagar.
+* Margem da impressora; Largura da margem: Mostra a borda em que a impressora não imprime.
+* Prender à grade: As peças andam de linha em linha da grade.
+* Encaixe entre peças: Mostra e segue o alinhamento com as outras peças.
+* Tolerância: De quão perto o encaixe puxa.
+* Mostrar réguas; Réguas: Régua no alto e ao lado do desenho.
+* Mostrar mira; Mira: Duas linhas que seguem o ponteiro.
+* Mostrar guias: Esconde as guias sem apagar.
+* Prender às guias: As peças encostam nas guias.
+* Bloquear guias: Evita arrastar uma guia sem querer.
+* + Guia vertical; + Guia horizontal: Cria uma guia no meio da folha.
+* Limpar guias: Apaga todas.
+* Distância entre as linhas: O tamanho dos quadrados da grade.
++ Folha e base; Seleção
+== Marcas e impressão
+! Marks
+As marcas de registro mostram à máquina onde a arte foi impressa, para o corte cair no lugar.
+- Ligue Marcas de registro.
+- Use 4 marcas em modelos que leem quatro, como a Cameo 5 Alpha. Os outros usam 3 marcas.
+- Imprima em 100%, cole a folha na base na mesma posição da tela e envie.
+> Adesivos impressos: arte, borda de 2 mm, sangria de 1 mm, marcas ligadas, imprimir e cortar.
+* Marcas de registro: Liga as marcas neste projeto.
+* 3 marcas; 4 marcas: Depende do que a sua máquina lê. Trocar exige imprimir de novo.
+* Comprimento; Espessura: Tamanho dos traços das marcas.
+* Distância da borda: Quanto as marcas ficam para dentro da folha.
+* Restaurar: Volta às medidas que a máquina lê melhor.
+* Sangria na impressão; Largura da sangria: Alarga a cor impressa para não sobrar branco na beirada. O corte não muda.
++ Imprimir; Enviar
+
+# Aparência
+== Preenchimento
+! Fill
+~ Cor
+A cor de dentro da peça: lisa, em degradê ou com um padrão.
+- Selecione a peça e clique em uma cor.
+- O quadrado riscado tira a cor. Em uma imagem pintada, devolve as cores dela.
+* Degradê: Uma cor que passa para outra, em linha ou em círculo.
+* Textura: Padrões que se repetem, com as cores que você quiser, ou uma imagem sua.
+* Opacidade: Quanto se vê do que está atrás. 100% é cor cheia.
+* Cria uma paleta com a cor atual e as recentes, ou junta a cor atual à paleta escolhida; Paletas :: Guarda as suas cores para usar de novo em outros projetos.
++ Contorno; Papel de fundo; Conta-gotas
+== Contorno
+! Outline
+A linha em volta da peça: cor, espessura, tipo e quinas.
+- Escolha a cor. O quadrado riscado tira o contorno.
+- Mude a espessura. Ela é só visual: a lâmina corta sempre no meio da linha.
+* Viva; Redonda; Chanfrada: Formato das quinas da linha.
+* Reta; Quadrada: Formato das pontas de uma linha aberta.
+* Sobre a cor de dentro; Sob a cor de dentro: Se a linha cobre a cor ou fica por trás dela.
++ Preenchimento; Borda paralela
+== Papel de fundo
+! Texture
+Põe uma imagem ou um padrão dentro de uma forma, como um papel digital recortado.
+- Selecione uma forma e escolha um padrão, ou Escolher imagem.
+- Também funciona arrastando uma imagem sobre a forma com a tecla U apertada.
+- Ligue Mexer no papel pelo desenho para arrastar e girar o papel com o mouse.
+> Um número de bolo com papel de confete: escreva o número, escolha Confete e diminua o tamanho do padrão.
+* Sem papel; Desvincular: Tira o papel e deixa a forma.
+* Escolher imagem: Usa uma imagem do computador.
+* Mexer no papel pelo desenho: Mostra as alças do papel. Esc termina.
+* Uma imagem; Padrão: Uma imagem só, ou repetida até cobrir a forma.
+* Ângulo do papel; Mover em X; Mover em Y: Gira e muda o papel de lugar sem mexer na forma.
+* Espaço entre as cópias: Vão entre as repetições.
+* Lado a lado; Tijolo; Espelhado: Como as repetições se arrumam.
+* Opacidade do papel: Força da imagem.
+* Cobrir a forma: Aumenta o papel até não sobrar vazio.
+* Centralizar: Põe o papel no meio.
+* Listras; Listras finas; Diagonal; Xadrez; Bolinhas; Bolinhas alternadas; Escamas; Losangos; Vichy; Colmeia; Estrelas; Ondas; Corações; Quadriculado; Triângulos; Confete: Um padrão pronto. As cores mudam em Preenchimento, em Textura.
++ Preenchimento; Vincular
+== Vincular
+! Clip
+~ Vincular dentro da forma; Desvincular a peça
+Prende uma peça dentro de outra. A de dentro acompanha o que você fizer com a de fora.
+- Arraste um texto ou uma imagem sobre a forma, segure U e solte.
+- Ou selecione as duas e aperte U.
+- Shift+U desvincula.
++ Papel de fundo; Agrupar
+== Texto
+! Lettering
+~ Letra do texto; Tamanho da letra
+Escreve e formata textos, que continuam editáveis.
+- Aperte T, clique na folha e escreva. Ctrl+Enter termina.
+- Clique duas vezes em um texto para corrigir.
+- Com o texto selecionado, mude a letra, o tamanho e os espaços.
+- Se as letras se encostam, use Unir em Combinar formas antes de cortar. Senão a lâmina corta no encontro delas.
+> Nome para topo de bolo: letra cursiva, Unir, e depois Borda paralela para dar firmeza.
+* Letra: Fonte, tamanho e espaços.
+* Ortografia: Confere as palavras em português e inglês.
+* Negrito; Itálico; Sublinhado; Tachado: Estilo da letra.
+* Esquerda; Centro; Direita; Justificado: Alinhamento das linhas.
+* Na horizontal; Na vertical: Direção do texto.
+* Entre linhas; Entre letras; Entre palavras: Os espaços do texto.
+* Ajuste fino entre letras: Aproxima pares como AV e To.
+* Largura da letra; Altura da letra: Estica a letra em um sentido.
+* Restaurar estilo: Volta aos espaços de fábrica.
+* Seguir a linha: Curva o texto ao longo de uma linha selecionada junto.
+* Português; Inglês: A língua usada na conferência.
++ Combinar formas; Glifos; Criar fonte
+== Ajustes e sombra
+! Adjust
+Muda cor, brilho e contraste de imagens e põe sombra em qualquer peça.
+- Selecione uma imagem e escolha um ajuste no alto. O resultado aparece na hora.
+* Tons de cinza; Sépia; Inverter: Troca as cores da imagem.
+* Girar as cores: Muda todas as cores juntas.
+* Brilho e contraste; Gama: Clareia, escurece e separa mais os tons.
+* Equilíbrio de cor: Puxa a imagem para uma cor.
+* Sombra: Sombra que continua editável. Arraste a bolinha dela no desenho.
+* Força: Quanto do ajuste é usado.
+* Transformar em peça: A sombra vira uma peça separada, que pode ser cortada.
++ Preenchimento; Sombra em peça
+== Selecionar pela cor
+! ByColor
+Pega de uma vez todas as peças da mesma cor.
+- Escolha se vale o contorno ou o preenchimento.
+- Clique na cor.
+> Em um SVG com 80 pedaços, pegue todos os vermelhos para cortar no vinil vermelho.
+* Pelo contorno; Pelo preenchimento: Qual cor da peça conta.
+* Levar o grupo inteiro: Se uma peça do grupo tem a cor, o grupo todo entra.
+* Só peças dentro da folha: Ignora o que está do lado de fora.
++ Conta-gotas; Enviar
+
+# Forma
+== Posição e tamanho
+! Position
+Alinha, move, gira e inclina com números.
+* Alinhar; Mover; Girar: As abas desta seção.
+* Alinhar à esquerda; Centralizar na horizontal; Alinhar à direita; Alinhar em cima; Centralizar na vertical; Alinhar embaixo; Alinhar pelo centro: Alinha as peças selecionadas entre si.
+* Distribuir na horizontal; Distribuir na vertical: Deixa o mesmo espaço entre três peças ou mais.
+* Leva a seleção ao centro da folha; Centralizar na folha: Põe tudo no meio da folha.
+* Tamanho do passo: Quanto cada seta move.
+* Ângulo: Gira a peça, no sentido do relógio.
+> Para distribuir cinco etiquetas, alinhe em cima e depois clique em Distribuir na horizontal.
++ Transformar; Transformação precisa; Medidas da seleção
+== Formas prontas
+! Star
+As formas que o Cisnel já sabe desenhar. Pontas, lados e cantos mudam antes ou depois de desenhar.
+- Clique em uma forma e arraste na folha.
+- Mude os números. A forma selecionada acompanha.
+- Isso vale enquanto você não editar os pontos dela.
+> Um selo de promoção: Estrela com 24 pontas e pouca profundidade.
+* Triângulo; Losango; Trapézio; Paralelogramo; Coração; Gota; Flor; Selo ondulado; Engrenagem; Anel; Fatia; Meia-lua; Seta; Seta dupla; Cruz; Placa; Etiqueta; Bandeirola; Balão de fala; Nuvem; Raio; Semicírculo; Folha; Janela em arco; Escudo; Faixa; Moldura; Espiral: Clique e arraste na folha para desenhar esta forma.
+* Pontas; Lados; Profundidade; Cantos: O formato da forma escolhida.
++ Formas; Combinar formas
+== Combinar formas
+! Combine
+Junta, corta e fura peças. Precisa de pelo menos duas, e um grupo conta como uma.
+- Ponha as peças uma sobre a outra.
+- Selecione todas e clique na operação.
+> Etiqueta com furo: ponha um círculo sobre a etiqueta, selecione as duas e clique em Subtrair.
+* Unir: Faz uma peça só, com a cor da que está na frente. Em um texto, junta as letras que se encostam.
+* Subtrair: As peças da frente cortam a de trás.
+* Subtrair tudo: Cada peça corta as que estão atrás dela.
+* Interseccionar: Fica só a parte que todas têm em comum.
+* Manter sobreposição: Guarda as partes cobertas.
+* Dividir: Cada pedaço vira uma peça.
+* Furar onde se cruzam: Tira só o cruzamento.
+* Juntar: As formas de dentro viram furos da de fora.
+* Soltar: Cada furo volta a ser uma peça.
++ Faca; Ordem das peças; Borda paralela
+== Borda paralela
+! Parallel
+Cria outra linha em volta da peça, sempre à mesma distância.
+- Selecione a peça e escolha Por fora ou Por dentro.
+- Mude a distância. A borda acompanha.
+> Adesivo com beirada branca: borda por fora de 3 mm. Corte a borda e só imprima o desenho.
+* Por fora; Por dentro: O lado da borda.
+* Distância: Quanto a borda se afasta.
+* Vivas; Redondas: Formato das quinas da borda.
+* Tamanho máximo da ponta: Corta pontas compridas demais em quinas vivas.
++ Combinar formas; Contorno
+== Repetir
+! Repeat
+Faz cópias arrumadas: ao lado, em grade, em círculo ou ao longo de uma linha.
+> Mandala: ponha uma pétala, escolha Em círculo e doze cópias.
+* Direções: Copia ou espelha para um dos lados.
+* 3 na linha; 4 na linha; 3 na coluna; 4 na coluna: Fileiras prontas.
+* Repete até não caber mais; Encher a folha: Cobre a folha com cópias da peça.
+* Em círculo; +1; +2; +3; +5: Gira cópias em volta do centro.
+* Medida exata: Número de cópias e distância em números.
+* Ao longo de uma linha: As cópias seguem uma linha selecionada junto.
+* Espaço; Cópias: Vão entre as cópias e quantas são.
+* Espelhar cada cópia: Uma sim, outra não, ao contrário.
+* Copiar à esquerda; Copiar à direita; Copiar acima; Copiar abaixo; Repetir à esquerda; Repetir à direita; Repetir acima; Repetir abaixo: Põe cópias daquele lado.
+* Espelhar à esquerda; Espelhar à direita; Espelhar acima; Espelhar abaixo: Põe daquele lado uma cópia virada.
++ Duplicar; Encaixe de Peças; Montagem da folha
+== Nós e caminhos
+! Nodes
+Mostra cada linha da peça em uma lista, para mexer em uma por uma. Serve também para tirar pontos que sobram.
+- Selecione a peça. A lista mostra as linhas, com quantos pontos cada uma tem.
+- Clique em uma linha, na lista ou no desenho, e arraste para mover só ela.
+- Clique em um ponto para ver os ajustes dele.
+> Quer só o miolo de um desenho? Clique na linha de dentro e em Tirar da peça.
+* Mexer nos pontos; Mostra os pontos no desenho (N); Pronto: Liga e desliga a edição dos pontos.
+* Linha 1; Linha 2: Uma linha da peça. Clique para escolher, e Shift ou Ctrl para somar.
+* Separar linhas: Cada linha vira uma peça, para mover, pintar ou apagar sozinha.
+* Separar trechos: Cada pedaço entre dois pontos vira uma peça.
+* Juntar linhas: Emenda as linhas abertas pelas pontas que se encostam, também de peças diferentes. Se nenhuma encosta, liga as mais próximas com uma reta.
+* Tirar da peça: A linha vira uma peça própria, no mesmo lugar.
+* Abrir; Fechar: Solta a linha em um ponto ou liga o fim ao começo.
+* Arredondar: Todos os pontos da linha ficam suaves.
+* Inverter sentido: A lâmina percorre a linha ao contrário.
+* Apagar: Apaga só as linhas escolhidas.
+* Canto; Suave: Se a linha vira de repente ou faz curva no ponto.
+* Cortar aqui: Abre a linha no ponto.
+* Apagar ponto: Tira o ponto, e a linha segue até o próximo.
+* Começar o corte aqui: A lâmina entra na linha por este ponto.
+* Novo ponto no meio: Cria um ponto entre este e o próximo.
+* Desvio aceito: Quanto o desenho pode mudar ao simplificar. 0,02 mm não se vê.
+* Tirar pontos que sobram; Simplificar pontos: Tira os pontos que não mudam o desenho e mostra quantos ficaram. O corte fica mais liso e rápido.
++ Editar pontos; Configurações de ferramenta; Vetorizar imagem
+== Configurações de ferramenta
+! Tool
+Os ajustes das ferramentas de linha, da faca e da borracha. Abre sozinha quando você escolhe uma delas.
+* Curva: Desenha com alças. Também chamada de caneta.
+* Altura; Comprimento de cada volta: Medidas da onda e do ziguezague. Com um selecionado, ele muda junto.
+* Tamanho: Largura da borracha.
+* Concluir; Voltar um ponto: Termina ou volta um passo do traço em curso.
++ Linha; Arco; Onda; Faca; Borracha
+
+# Imagem
+== Vetorizar imagem
+! Trace
+Acha o contorno de uma foto ou desenho e transforma em linhas que a máquina corta.
+- Selecione a imagem.
+- Mude a Sensibilidade até o amarelo cobrir o que interessa.
+- Escolha um dos botões de contorno.
+> Desenho a lápis: fotografe com boa luz, aumente a sensibilidade e use Contornar tudo.
+* Sensibilidade: Quanto precisa ser escuro para contar.
+* Ignorar pontos pequenos: Tira a sujeira do papel.
+* Destacar bordas: Ajuda em fotos sem fundo liso.
+* Área cheia; Só o contorno: Como ver a prévia.
+* Contornar tudo; Contornar só por fora: Com os furos ou só a volta de fora.
+* Recortar a parte escolhida: Tira da imagem o que está fora do contorno.
++ Remover fundo; Nós e caminhos
+== Foto da folha
+! Photo
+Usa a foto ou a digitalização de uma folha como fundo, na medida certa, para cortar em cima do que já existe.
+- Escolha a foto e marque os quatro cantos da folha.
+- Informe a medida real da folha.
+- Confira a escala com uma régua antes de cortar.
+* Importar do scanner: Recebe a folha de um scanner do Windows.
++ Vetorizar imagem; Folha e base
+== Traço à mão e pontos
+! Sketch
+Preenche formas com linhas e pontos, para desenhar com caneta ou furar.
+> Um nome “escrito à caneta”: selecione o texto, escolha Rabisco e envie com a ação Desenhar.
+* À mão: Linhas com jeito de feitas à mão.
+* Pontos: Transforma a forma em pontilhado.
+* Nenhuma; Simples; Rabisco; Dupla; Encaracolada; Áspera; Carvão: Estilo da linha de fora.
+* Nenhum; Linhas; Cruzado; Concêntrico; Encaracolado: Como o lado de dentro é preenchido.
+* Espaçamento: Distância entre as linhas ou os pontos.
+* Foto: Transforma uma foto em linhas ou pontos.
++ Enviar; Padrões de strass
+
+# Produção
+== Camadas
+! Layers
+A lista de tudo o que está na folha. Serve para achar, esconder, travar e ordenar.
+- Arraste uma linha para mudar a ordem.
+- Clique com o botão direito no nome para renomear.
+* Sempre à vista: Deixa a lista aberta ao lado do desenho.
+* Camada ativa: Onde entram as peças novas.
+* + Nova camada: Cria uma camada vazia.
+* Selecionar camada; Selecionar peças da camada: Seleciona tudo o que há nela.
+* Mover a seleção para a camada ativa: Muda as peças de camada.
+* Ocultar camada; Ocultar peça: Some da tela, da impressão e do corte.
+* Travar camada; Travar peça: Não deixa mexer por engano.
++ Agrupar; Ordem das peças; Enviar
+== Encaixe e strass
+! Nest
+Repete a peça na folha, cria linhas de depilação e distribui pedras.
+* Espaço entre as peças; Encaixe simples, por caixas: Arruma as peças pelo quadro delas. Para usar o formato real, abra Encaixe de Peças.
+* Gerar linhas de depilação: Cria cortes em volta para o vinil sair em pedaços.
+* Hachurar: Enche a forma de linhas.
+* Diâmetro da pedra: Medida do furo de cada pedra.
+* Strass no contorno; Grade de strass; Grade hexagonal: Furos na linha ou enchendo a forma.
+* Colunas; Repetir em grade: Cópias em linhas e colunas.
+* Ângulo entre as cópias; Repetir em círculo: Cópias em volta do centro.
+* Manter proporção; Sobreposição; Grade regular; Recalcular grade automática; Separação na tela: Divisão de um trabalho grande em folhas. Veja Dividir em folhas.
++ Encaixe de Peças; Padrões de strass; Dividir em folhas
+== Cartão com dobra
+! Card
+Transforma uma figura em cartão que fica em pé quando se abre.
+- Selecione a figura e clique em Criar o cartão.
+- Dobre nas linhas tracejadas.
+* Distância do fundo: Quanto a figura avança para a frente.
+* Tiras de apoio; Largura das tiras: O que segura a figura.
+* Corte da base: A linha na base da figura.
+* Vincar as dobras em vez de perfurar; Traço da perfuração: Como a dobra é marcada.
+* Largura do cartão; Altura fechado; Criar cartão: Um cartão simples, só com a dobra.
+* Criar o cartão: Gera as linhas de corte e de dobra em volta da figura.
++ Mais ferramentas
+== Mais ferramentas
+! Toolbox
+~ ‹ Todas as ferramentas; Mais painéis
+Funções que não se usam todo dia. Clique em uma para abrir.
++ Transformação precisa; Deformar; Quebra-cabeça; Relevo; Códigos; Glifos; Criar fonte
+== Montagem da folha
+! Mounting
+Repete a arte na folha e já mostra quantas cabem.
+* Largura; Altura; Usar o tamanho do desenho: A medida da folha montada.
+* Margem; Espaço X; Espaço Y: Bordas e vãos.
+* Somente seleção: Monta só as peças selecionadas.
+* Limitar à folha; Encher a folha; Encaixar peças: Quantas cópias e como se arrumam.
+* Ativar divisão em painéis: Divide em folhas o que não cabe em uma.
+* Abrir a montagem em nova aba: Leva o resultado para um projeto separado.
+* Voltar ao desenho: Sai sem usar a montagem.
+* Enquadrar: Mostra a folha montada inteira.
++ Encaixe de Peças; Dividir em folhas
+== Dividir em folhas
+! Split
+Corta um trabalho maior que a máquina em partes que se emendam.
+- Escolha as linhas e as colunas ou deixe automático.
+- Dê uma sobreposição de 5 a 10 mm para colar uma parte na outra.
+* Sobreposição: Quanto cada parte invade a vizinha.
+* Marcas de registro por painel: Cada parte ganha as próprias marcas.
+* Incluir todos os painéis; Todos: Quais partes entram.
+* Mostrar dimensões; Separação na tela: Só ajudam a ver.
+* Mapa de montagem e ordem de produção no ZIP; Exportar painéis (.zip): Grava as partes e um mapa para montar.
+* Abrir painéis em abas; Adicionar painéis à fila: Leva as partes para o corte.
+* PNG; CISNEL; PDF: Os formatos em que as partes são gravadas.
++ Montagem da folha; Enviar
+== Dados variáveis
+! Table
+Faz uma cópia da arte para cada linha de uma planilha.
+- Escreva {nome} no texto, com o nome da coluna.
+- Carregue o arquivo CSV ou TSV e gere as peças.
+> Uma lista com 40 convidados vira 40 etiquetas com um clique.
+* Carregar CSV ou TSV: Escolhe a planilha.
++ Texto; Encaixe de Peças
+== Padrões de strass
+! Gems
+Guarda e reaproveita arranjos de pedras, em arquivos .srgems.
+* Salvar padrão; Abrir padrão; Adicionar seleção ao padrão: Grava, abre e aumenta o seu padrão.
++ Encaixe e strass
+== Curvar
+! Bend
+Curva a peça como um sorriso ou um arco, com um controle só.
+> Um nome em arco sobre um brasão: escreva, curve e ajuste.
++ Deformar; Texto
+
+# Mais ferramentas
+== Transformação precisa
+! Measure
+Move, muda a escala e inclina com números exatos, em volta do ponto que você escolher.
+* Horizontal; Vertical: Os valores para cada direção.
+* em cima, à esquerda; em cima, no centro; em cima, à direita; no meio, à esquerda; no meio, no centro; no meio, à direita; embaixo, à esquerda; embaixo, no centro; embaixo, à direita: O ponto que fica parado enquanto a peça gira ou cresce.
++ Transformar; Posição e tamanho
+== Deformar
+! Bend
+Entorta peças e imagens com modelos prontos, malha, perspectiva ou em cone.
+* Modelo: Formas como arco, onda e bandeira, com um controle de força.
+* Cone: Prepara a arte para um copo de boca mais larga que a base.
+* Forma: O modelo escolhido.
++ Curvar; Transformar
+== Quebra-cabeça
+! Puzzle
+Divide uma imagem ou forma em peças de encaixar.
+* Tamanho do encaixe: O tamanho do dente entre as peças.
+* Criar quebra-cabeça: Gera as linhas de corte.
++ Dividir em folhas
+== Peças ao longo de uma linha
+! Along
+~ Distribuir na linha
+Espalha cópias de uma peça sobre uma linha.
+- Selecione a peça e a linha.
+- Escolha quantas cópias.
+* Girar junto com a linha: Cada cópia acompanha a direção da linha.
+* Afastar da linha: Distância entre as cópias e a linha.
++ Repetir; Onda
+== Sombra em peça
+! Shadow
+~ Criar sombra
+Cria uma sombra que é uma peça de verdade e pode ser cortada em outro papel.
+* Longa: Sombra reta e comprida, como em cartazes.
+* Desfocada: Sombra suave, só para impressão.
+* Expandir: Sombra igual, um pouco maior.
++ Ajustes e sombra; Borda paralela
+== Contorno que segue a borda
+! Lasso
+Você clica em volta da figura e a linha gruda na borda dela.
+- Clique em Começar o contorno e depois em volta da figura.
+- Enter termina, e Backspace volta um ponto.
+* Recortar o fundo da imagem: Além da linha, apaga o que ficou de fora.
+* Começar o contorno: Liga a ferramenta. Depois clique em volta da figura.
++ Remover fundo; Vetorizar imagem
+== Relevo
+! Relief
+Linhas para marcar o papel com a ponta de vinco.
+* Baixo relevo; Alto relevo; Contornos: O que é marcado: dentro, fora ou só a volta.
+* Criar relevo: Gera as linhas. Envie com a ação Vincar.
++ Enviar
+== Códigos
+! Code
+Cria QR Code e códigos de barras na medida que você quiser.
+* Tipo: QR Code, Code 128, Code 39 ou EAN-13.
+* Inserir código: Põe o código na folha. Teste com o celular antes de imprimir muitos.
++ Dados variáveis
+== Glifos
+! Glyphs
+Mostra todos os caracteres de uma fonte, inclusive enfeites que não estão no teclado.
+> Fontes de convite costumam ter corações e arabescos escondidos aqui.
++ Texto
+== Criar fonte
+! TypeMaker
+Transforma desenhos seus em uma fonte para usar aqui e em outros programas.
+* Associar a seleção: O desenho selecionado vira a letra que você digitou.
+* Espaço entre palavras; Altura de referência: As medidas da fonte.
+* Usar neste editor: Já deixa a fonte na lista de letras.
+* Salvar TTF: Grava o arquivo da fonte.
+* Espaço entre letras: Distância entre uma letra e a outra.
++ Texto
+
+# Extensões
+== Remover fundo
+! Photo
+Recorta a figura de uma foto ou limpa o fundo de um logotipo. Tudo roda no seu computador, sem internet.
+- Selecione a imagem e abra em Extensões.
+- O programa reconhece se é foto ou arte e já recorta.
+- Se errou, risque o que manter ou apagar.
+- Ao fechar, o recorte fica na imagem. Cancelar descarta.
+> Logotipo com fundo branco: ele fica transparente, inclusive no miolo das letras.
+* Desfazer o automático: Volta para a imagem inteira, para você marcar à mão.
++ Vetorizar imagem; Contorno que segue a borda
+== Mapa de Pranchetas
+! Board
+Cria e arruma as páginas de um projeto. Cada prancheta é uma folha, com a própria medida.
+- Escolha se a nova entra ao lado ou embaixo.
+- Clique em + Nova prancheta.
+- Arraste as miniaturas para mudar de lugar.
+> Frente de um convite em uma prancheta e verso na outra: na hora de enviar, o programa pergunta qual.
+* Prancheta 1; Prancheta 2: Clique para trabalhar nela.
+* Ao lado; Embaixo: Onde a próxima prancheta entra.
+* + Nova prancheta: Em branco, do tamanho da atual.
+* Subir na lista; Descer na lista: Muda a ordem, sem mudar o lugar.
+* Excluir a prancheta e manter as peças: Tira só a folha.
+* Posição horizontal; Posição vertical: O lugar no mapa, em números.
+* Espaço entre elas; Por fileira; Alinhar em fileiras: Arruma todas de uma vez.
+* Ver todas: Enquadra todas na tela.
+* Escolher a pasta: Grava um arquivo para cada prancheta.
++ Folha e base; Enviar
+== Conversor de Arquivos
+! Convert
+Troca o formato de um ou vários arquivos sem abrir nenhum no desenho. O original nunca é apagado.
+- Escolha os arquivos ou arraste para a janela.
+- Escolha o formato e a pasta.
+* Escolher arquivos: Um ou vários de uma vez.
+* PNG, com transparência; JPEG; WebP; Bitmap; TIFF; GIF, uma imagem parada; Ícone de Windows: Formatos de imagem.
+* SVG; EPS; PDF; DXF, só contornos; HPGL, só contornos; STUDIO3, experimental; Projeto Cisnel: Formatos com linhas.
+* Resolução: Pontos por polegada da imagem gravada.
+* Fundo branco no lugar da transparência: Para formatos ou lugares que não aceitam transparência.
+* Pasta: Onde os arquivos vão ficar.
++ Abrir; Menu Arquivo
+== Encaixe de Peças
+! Nest
+Arruma as peças para gastar menos folha, usando o formato real de cada uma.
+- Selecione as peças, ou nenhuma para usar todas.
+- Escolha quantas cópias e a margem.
+- O resultado entra na folha. Cancelar traz tudo de volta.
+* Margem da folha; Espaço entre as peças: Distâncias em volta e entre as peças.
+* Cópias de cada peça: Quantas de cada.
+* Não girar; Livre: Se as peças podem girar para caber.
+* Rápido; Normal; Caprichado: Quanto tempo o programa pode procurar uma arrumação melhor.
+* Usar os furos das peças grandes: Põe peças pequenas dentro dos furos.
+* Manter juntos os desenhos que se tocam: Não separa a arte da borda dela.
+* Usar mais pranchetas quando não couber: Cria folhas novas para o resto.
++ Mapa de Pranchetas; Montagem da folha
+== Verificador de Corte
+! CutLine
+Procura o que costuma estragar material: linhas abertas, cortes repetidos, partes finas, peças que se cruzam e cortes fora da folha.
+- Clique em um aviso para ir até ele.
+- Corrigir resolve os casos com conserto seguro.
+- Em Enviar, Ignorar verificador de corte tira os avisos do projeto, para peças que se cortam de propósito.
+* Avisar partes mais finas que; Avisar cortes menores que: A partir de que medida algo é pequeno demais.
+* Corrigir: Conserta este aviso.
+* Ignorar verificador de corte; Voltar a verificar o corte: Desliga e liga os avisos neste projeto.
++ Enviar; Nós e caminhos
+== Biblioteca
+! Folder
+Mostra em miniaturas os arquivos de uma pasta, com busca, favoritos e coleções.
+- Clique em Escolher pasta.
+- Busque por nome, pasta ou palavra-chave.
+- Clique em uma miniatura para abrir ou inserir.
+* Ícones; Lista: Como mostrar os arquivos.
+* Importar arquivos: Copia arquivos para a pasta.
+* Atualizar: Lê a pasta de novo.
+* Voltar ao editor: Volta ao desenho.
++ Abrir
+
+# Enviar
+== Enviar
+! Cut
+~ Enviar para a máquina
+Onde se escolhe a máquina, a lâmina e o que cada linha faz, antes de mandar cortar.
+- Em Conexão, escolha USB ou Bluetooth e conecte. Sem máquina, o programa simula.
+- Em Corte, escolha o material e a ação de cada suporte.
+- Toque a prévia para ver o caminho da lâmina.
+- Clique em Teste e corte uma forma pequena em uma sobra do material.
+- Se saiu bem, clique em Enviar para a máquina.
+> Em vinil adesivo, comece com pouca força e uma passada, e aumente no Teste. O corte certo passa o vinil e não o papel de trás.
+* Trocar; Conexão: Escolhe e conecta a máquina.
+* Corte: Material, lâmina e o que cada linha faz.
+* USB; Bluetooth: Por onde a máquina está ligada.
+* Procurar de novo: Refaz a busca por máquinas.
+* Suporte 1; Suporte 2: Cada suporte segura uma lâmina ou caneta. Clique para ajustar.
+* Material: Traz força, velocidade e lâmina já escolhidas para aquele material.
+* Ação: Cortar, desenhar com caneta ou vincar.
+* Cortar; Desenhar; Vincar: O que o suporte faz.
+* Lâmina: Quanto a ponta sai. Um número maior corta mais fundo.
+* Força: Quanto a lâmina aperta.
+* Velocidade: Devagar corta melhor curvas pequenas.
+* Passadas: Quantas vezes a lâmina repete o caminho.
+* Suporte 1: cortar todas as linhas escolhidas; Suporte 2: cortar todas as linhas escolhidas; Todas :: Corta todas as linhas das peças selecionadas.
+* Suporte 1: cortar só a borda das peças escolhidas; Suporte 2: cortar só a borda das peças escolhidas; Só a borda :: Ignora as linhas de dentro.
+* Não cortar as linhas escolhidas; Não cortar: As peças selecionadas ficam só para impressão.
+* Mostrar imagens: Mostra a parte impressa na prévia.
+* Mostrar o caminho do corte; Repetir do começo: Toca, pausa e repete a prévia da lâmina.
+* Teste: Corta uma forma pequena antes do trabalho.
+* Todos os ajustes: Etapas por cor ou camada, ordem dos cortes, espelhar e outros.
++ Verificador de Corte; Marcas e impressão; Folha e base
+
+# Avançado
+== Avançado
+! Brush
+Um editor de imagem em camadas, dentro do mesmo projeto. Cada camada pintada é também uma peça no Desenhar.
+- Clique em Avançado na faixa de cima.
+- Escolha a camada à direita e pinte.
+- Volte ao Desenhar para cortar em volta do que pintou.
+> Apague uma mancha da foto com o Corretor automático e volte para fazer o contorno de corte.
+* Matiz; Saturação e brilho; Transparência: Escolhem a cor de pintar.
+* Travar a camada: Impede mudanças nela.
+* Pintar só onde já há pintura: O pincel não passa da borda do desenho.
+* Prender à camada de baixo: A camada só aparece onde a de baixo tem pintura.
+* Máscara: Esconde partes sem apagar.
+* Camada nova; Abrir imagem como camada: Acrescenta uma camada.
+* Acrescentar efeito: Sombra, brilho, relevo e outros, que continuam editáveis.
+* Mostrar o papel no lugar do xadrez: Troca o fundo da tela.
+* Ocultar; Ocultar a camada: Esconde a camada.
+* Camada 1; Camada 2: Clique para trabalhar nela.
++ Pincel; Seleções do Avançado; Transformar
+== Mover camada
+! Move
+Move a camada escolhida ou a que está sob o ponteiro.
++ Transformar
+== Seleções do Avançado
+! Marquee
+~ Seleção retangular; Seleção oval; Laço; Laço de pontos; Laço magnético; Varinha mágica; Pincel de seleção
+Escolhem uma parte da imagem. O que você pintar ou ajustar depois vale só ali.
+- Shift soma à seleção, e Alt tira.
+- O laço segue a mão, o de pontos vai por cliques, e o magnético gruda na borda.
+- A varinha pega a cor parecida, e o pincel de seleção cresce conforme você pinta.
++ Avançado; Recortar a prancheta
+== Recortar a prancheta
+! Crop
+Muda o tamanho da folha arrastando um quadro. Enter confirma.
++ Folha e base
+== Conta-gotas do Avançado
+! Dropper
+~ Conta-gotas
+Pega uma cor da imagem para pintar. Com o pincel na mão, Alt e clique faz o mesmo.
++ Pincel; Cores de pintar
+== Pincel
+! Brush
+~ Pincel do histórico
+Pinta na camada com a cor da frente.
+- Mude o tamanho com as teclas [ e ].
+- Na barra de cima ficam a dureza, a força, a simetria e a firmeza da mão.
+- O pincel do histórico pinta de volta como era antes.
++ Borrachas; Cores de pintar
+== Borrachas
+! Eraser
+~ Borracha; Borracha mágica; Borracha de cor
+Apagam a pintura e deixam transparente. A mágica apaga de uma vez a cor em que você clica, e a de cor apaga só o tom que está sob o centro dela.
++ Pincel
+== Balde e degradê
+! Bucket
+~ Balde de tinta; Degradê
+O balde enche uma área com a cor da frente. O degradê passa de uma cor para outra no sentido em que você arrasta.
++ Cores de pintar
+== Corretores
+! Heal
+~ Corretor automático; Corretor com origem; Tirar olho vermelho
+Somem com manchas e defeitos usando o que está em volta. Com origem, Alt e clique diz de onde copiar.
++ Carimbo
+== Carimbo
+! Stamp
+Copia um pedaço da imagem para outro lugar.
+- Alt e clique escolhe de onde copiar.
+- Pinte onde a cópia deve aparecer.
++ Corretores
+== Borrar e empurrar
+! Smudge
+~ Borrar com o dedo; Empurrar a pintura
+Arrastam a tinta como um dedo, ou deformam a imagem por onde passam.
++ Desfocar e nitidez
+== Desfocar e nitidez
+! Blur
+~ Desfocar; Dar nitidez
+Suavizam ou destacam só o lugar por onde você passa.
++ Clarear e escurecer
+== Clarear e escurecer
+! Light
+~ Clarear; Escurecer; Esponja de cor
+Mudam a luz por onde passam. A esponja deixa a cor mais viva ou mais apagada.
++ Desfocar e nitidez
+== Texto do Avançado
+! Text
+~ Texto
+Escreve na imagem. O texto vira uma camada e continua editável nas duas abas.
++ Texto
+== Formas do Avançado
+! Combine
+~ Formas
+Desenha formas em uma camada, para pintar ou cortar.
++ Formas prontas
+== Cores de pintar
+! Fill
+~ Cor da frente; Cor de trás
+As duas cores do pincel. X troca uma pela outra.
++ Pincel; Balde e degradê

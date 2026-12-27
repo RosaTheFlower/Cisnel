@@ -52,7 +52,9 @@ pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
         .text(row.center(), Align2::CENTER_CENTER, title, font, c.tinta);
     let spot = Rect::from_min_max(pos2(row.right() - X, row.top()), row.max);
     let close = ui.interact(spot, ui.id().with("fechar"), Sense::click());
-    close.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Fechar"));
+    crate::help::info(&close, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Fechar")
+    });
     crate::ui::marca(ui, "janela.fechar", spot);
     let near = crate::motion::fade(ui.ctx(), close.id, close.hovered() || close.has_focus());
     let face = c.elevado.gamma_multiply(near);
@@ -162,6 +164,8 @@ fn tab_goes_around_every_screen() {
             }),
         ),
         ("mapa".into(), Box::new(|a| a.open_board_map())),
+        ("manual".into(), Box::new(App::open_manual)),
+        ("transformar".into(), Box::new(App::start_reshape)),
         ("conversor".into(), Box::new(|a| a.converter.open = true)),
         ("encaixe de peças".into(), Box::new(App::open_nesting)),
         (

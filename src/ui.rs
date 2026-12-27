@@ -52,7 +52,7 @@ impl Check for Ui {
             *on = !*on;
             res.mark_changed();
         }
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             let kind = egui::WidgetType::Checkbox;
             egui::WidgetInfo::selected(kind, self.is_enabled(), *on, &text)
         });
@@ -280,6 +280,26 @@ impl App {
                 self.finish_pen(false);
             } else if key(Key::Backspace) || key(Key::Delete) || (ctrl && key(Key::Z)) {
                 self.pen.draft.nodes.pop();
+                self.gesture = None;
+                return;
+            }
+        }
+        if self.reshape.is_some() {
+            match pressed {
+                Key::Enter => return self.finish_reshape(true),
+                Key::Escape => return self.finish_reshape(false),
+                Key::Z if ctrl => return self.finish_reshape(false),
+                _ => {}
+            }
+        }
+        if self.staking() && !self.pen.stakes.is_empty() {
+            if key(Key::Backspace) || key(Key::Delete) || (ctrl && key(Key::Z)) {
+                self.pen.stakes.pop();
+                self.gesture = None;
+                return;
+            } else if key(Key::Escape) {
+                // O primeiro Esc larga só o arco. O segundo volta para a Seleção.
+                self.pen = Default::default();
                 self.gesture = None;
                 return;
             }

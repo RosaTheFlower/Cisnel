@@ -107,6 +107,7 @@ const GENERAL: &[General] = &[
         Icon::Cut,
         Run(App::open_checker),
     ),
+    ("Manual", "F1", Icon::Help, Run(App::open_manual)),
     ("Avançado", "", Icon::Brush, Run(App::open_studio)),
     ("Histórico", "", Icon::History, Run(App::open_history)),
     (
@@ -222,6 +223,7 @@ pub(crate) const SHORTCUTS: &[(&str, &[Row])] = &[
     (
         "Editar",
         &[
+            ("Transformar", CTRL, Key::T, Run(App::start_reshape)),
             ("Limpar seleção", CTRL_SHIFT, Key::A, Command(16)),
             ("Colar no mesmo lugar", CTRL, Key::F, Command(15)),
             ("Juntar forma vazada", CTRL, Key::E, Op(ObjectOp::Compound)),
@@ -469,6 +471,8 @@ pub(crate) const COMMON: &[(&str, &str)] = &[
     ("Selecionar tudo", "Ctrl+A"),
     ("Agrupar", "Ctrl+G"),
     ("Separar grupo", "Ctrl+Shift+G"),
+    ("Manual", "F1"),
+    ("O que é isto?", "Shift+F1"),
     ("Seleção", "V"),
     ("Texto", "T"),
     ("Mover a vista", "Espaço e arraste"),
@@ -688,6 +692,11 @@ impl App {
             ],
         );
         ui.separator();
+        let turn = Button::new("Transformar…").shortcut_text(crate::keys::shown("Ctrl+T"));
+        if ui.add(turn).clicked() {
+            ui.close_menu();
+            self.start_reshape();
+        }
         for (name, items) in OBJECT {
             crate::shell::submenu(ui, name, |ui| self.op_rows(ui, items));
         }

@@ -214,7 +214,7 @@ impl App {
                                         ui.scroll_to_rect(r, None);
                                     }
                                     row(ui, r, e, i == at);
-                                    res.widget_info(|| {
+                                    crate::help::info(&res, || {
                                         let kind = egui::WidgetType::Button;
                                         egui::WidgetInfo::selected(kind, e.enabled, i == at, e.name)
                                     });

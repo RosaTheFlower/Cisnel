@@ -231,12 +231,17 @@ fn dense(path: &Path, step: f64) -> Path {
 pub fn apply(shapes: &[Shape], warp: &Warp) -> Result<Vec<Shape>> {
     let frame = bounds(shapes).context("Selecione as peças para distorcer")?;
     let map = warp.map(frame)?;
+    apply_map(shapes, &map)
+}
+/// Leva cada ponto pela função `map`, que pode entortar as retas.
+pub(crate) fn apply_map(shapes: &[Shape], map: &dyn Fn(Pt) -> Pt) -> Result<Vec<Shape>> {
+    let frame = bounds(shapes).context("Selecione as peças para distorcer")?;
     let step = (frame.size()[0].max(frame.size()[1]) / 150.).clamp(0.2, 5.);
     shapes
         .iter()
         .map(|s| {
             if s.raster.is_some() {
-                return warp_image(s, &map);
+                return warp_image(s, map);
             }
             let mut out = s.clone();
             out.text = None;
@@ -244,7 +249,7 @@ pub fn apply(shapes: &[Shape], warp: &Warp) -> Result<Vec<Shape>> {
             out.angle = 0.;
             for p in out.paths.iter_mut().filter(|p| !p.is_empty()) {
                 let end = closed(p);
-                let line: Path = dense(p, step).into_iter().map(&map).collect();
+                let line: Path = dense(p, step).into_iter().map(map).collect();
                 // Remove pontos redundantes sem perder a curva.
                 use geo::Simplify;
                 *p = geo::LineString::from(line)

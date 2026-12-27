@@ -3,9 +3,10 @@
 //! “Configurações de ferramenta”, com os ajustes da ferramenta que está na mão.
 use super::*;
 use crate::curves::NodeEdit;
+use crate::line_tools::{Ending, WAVE, ZIGZAG};
 use crate::lines::{LineId, UNSEEN};
 use crate::shell::edit_sections::{
-    act_on, amount, bar, choice, entry, icon_tile, pair, pictured, push, share, title,
+    act_on, amount, bar, choice, icon_tile, pair, pictured, push, share, title,
 };
 use crate::ui::{count, heading, note};
 use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, vec2};
@@ -16,7 +17,15 @@ const ROW: f32 = 38.;
 pub(crate) fn adjustable(tool: Tool) -> bool {
     matches!(
         tool,
-        Tool::Bezier | Tool::Polyline | Tool::Knife | Tool::Erase | Tool::Arc
+        Tool::Line
+            | Tool::Bezier
+            | Tool::Polyline
+            | Tool::Knife
+            | Tool::Erase
+            | Tool::Arc
+            | Tool::ArcBend
+            | Tool::Wave
+            | Tool::Zigzag
     )
 }
 #[derive(Clone, Copy)]
@@ -148,7 +157,7 @@ impl App {
     fn line_row(&self, ui: &mut Ui, k: usize, line: LineId, on: bool) -> egui::Response {
         let (r, res) = ui.allocate_exact_size(vec2(ui.available_width() - 2., ROW), Sense::click());
         let name = format!("Linha {}", k + 1);
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name.as_str())
         });
         let ink = theme::face(ui, r, on, res.hovered(), true);
@@ -348,24 +357,57 @@ impl App {
         self.message = spared(done);
     }
 
+    /// Altura e comprimento. Mudam também a onda escolhida.
+    fn wave_fields(&mut self, ui: &mut Ui) {
+        let was = self.util.wave;
+        amount(ui, "Altura", &mut self.util.wave[0], 0.5..=100., "mm", 1);
+        amount(
+            ui,
+            "Comprimento de cada volta",
+            &mut self.util.wave[1],
+            1. ..=200.,
+            "mm",
+            1,
+        );
+        if self.util.wave != was {
+            self.reshape_wave();
+        }
+    }
     pub(super) fn tool_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        const TOOLS: [(Icon, &str, Tool); 5] = [
-            (Icon::Curve, "Caneta", Tool::Bezier),
+        const TOOLS: [(Icon, &str, Tool); 9] = [
+            (Icon::Line, "Linha", Tool::Line),
             (Icon::Polyline, "Polilinha", Tool::Polyline),
+            (Icon::Curve, "Curva", Tool::Bezier),
             (Icon::Arc, "Arco", Tool::Arc),
+            (Icon::ArcBend, "Arco por três pontos", Tool::ArcBend),
+            (Icon::Wave, "Onda", Tool::Wave),
+            (Icon::Zigzag, "Ziguezague", Tool::Zigzag),
             (Icon::Knife, "Faca", Tool::Knife),
             (Icon::Eraser, "Borracha", Tool::Erase),
         ];
-        ui.horizontal(|ui| {
-            let cell = share(ui, TOOLS.len(), 38.);
-            for (icon, name, tool) in TOOLS {
-                if icon_tile(ui, icon, name, true, self.tool == tool, cell) {
-                    self.select_tool(tool);
+        for row in TOOLS.chunks(5) {
+            ui.horizontal(|ui| {
+                let cell = share(ui, 5, 40.);
+                for &(icon, name, tool) in row {
+                    if icon_tile(ui, icon, name, true, self.tool == tool, cell) {
+                        self.select_tool(tool);
+                    }
                 }
-            }
-        });
+            });
+        }
+        self.arc_fields(ui);
         let Some((_, name, _)) = TOOLS.iter().find(|x| x.2 == self.tool) else {
+            if self.chosen_arc().is_some() {
+                return;
+            }
+            if let [i] = self.sel[..]
+                && [WAVE, ZIGZAG].contains(&self.doc.shapes[i].name.as_str())
+            {
+                heading(ui, "Onda escolhida");
+                self.wave_fields(ui);
+                return;
+            }
             note(
                 ui,
                 "Escolha uma ferramenta para ver os ajustes dela. As formas prontas têm os ajustes na seção Formas prontas.",
@@ -417,10 +459,36 @@ impl App {
                     "Arraste de um lado ao outro da peça. Com algo selecionado, só a seleção é cortada.",
                 );
             }
+            Tool::Wave | Tool::Zigzag => {
+                note(
+                    ui,
+                    "Arraste do começo ao fim. Shift prende em ângulos de 45°.",
+                );
+                self.wave_fields(ui);
+            }
+            Tool::Line => note(
+                ui,
+                "Arraste do começo ao fim. A medida e o ângulo aparecem ao lado do ponteiro, e Shift prende em ângulos de 45°.",
+            ),
             _ => {
-                entry(ui, "Início", &mut self.arc_start, -360. ..=360., "°", 2);
-                entry(ui, "Abertura", &mut self.arc_sweep, 1. ..=359.99, "°", 2);
-                note(ui, "Arraste no desenho para criar o arco.");
+                note(
+                    ui,
+                    if self.tool == Tool::Arc {
+                        "Arraste do centro até o começo do arco. Depois mova a mão para abrir e clique para terminar. Shift prende de 15 em 15 graus."
+                    } else {
+                        "Arraste de uma ponta à outra. Depois mova a mão para curvar e clique para terminar."
+                    },
+                );
+                title(ui, "Terminar");
+                choice(
+                    ui,
+                    &mut self.util.arc_end,
+                    &[
+                        (Ending::Open, "Aberto"),
+                        (Ending::Chord, "Fechado"),
+                        (Ending::Slice, "Fatia"),
+                    ],
+                );
             }
         }
     }

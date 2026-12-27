@@ -54,7 +54,8 @@ pub fn open(ctx: &Context, id: Id, on: bool) -> f32 {
 /// Endereço de um controle desenhado à mão. Vale enquanto ele não muda de lugar na área.
 pub fn spot(ui: &Ui, r: Rect) -> Id {
     let at = (r.min - ui.max_rect().min).round();
-    ui.id().with(("realce", at.x as i32, at.y as i32))
+    // Duas linhas de botões têm o mesmo `id` e só se distinguem pelo número único.
+    ui.unique_id().with(("realce", at.x as i32, at.y as i32))
 }
 /// Desliza até `target`. A posição é contada a partir de `origin`, para a rolagem não animar.
 pub fn slide(ctx: &Context, id: Id, origin: Rect, target: Rect) -> Rect {

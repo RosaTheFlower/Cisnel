@@ -50,8 +50,9 @@ pub(crate) fn command_button(
         Sense::hover()
     };
     let (r, response) = ui.allocate_exact_size(Vec2::splat(BUTTON), sense);
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, active, tip));
+    crate::help::info(&response, || {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, active, tip)
+    });
     let ink = theme::face(ui, r, active, response.hovered(), enabled);
     paint(ui.painter(), r.center(), ink);
     response.on_hover_text(tip)
@@ -120,6 +121,11 @@ impl App {
                         .clicked()
                     {
                         self.settings.show = true;
+                    }
+                    let help = "O que é isto? • Shift+F1";
+                    if command_icon(ui, Icon::Help, help, self.help.asking, true).clicked() {
+                        let ctx = ui.ctx().clone();
+                        self.ask_for_help(&ctx, true);
                     }
                     let next = self.desktop.tema.next();
                     let name = theme::TEMAS
@@ -249,7 +255,7 @@ impl App {
             marca(ui, mark, r);
             let on = open == Some(n);
             let res = ui.interact(r, ui.id().with(mark), Sense::click());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
             });
             let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered() && !on);
@@ -324,7 +330,7 @@ impl App {
                         left = r.right();
                         let id = ui.id().with(("aba", index));
                         let res = ui.interact(r, id, Sense::click());
-                        res.widget_info(|| {
+                        crate::help::info(&res, || {
                             let kind = egui::WidgetType::RadioButton;
                             egui::WidgetInfo::selected(kind, true, on, title.as_str())
                         });
@@ -625,11 +631,11 @@ impl App {
         };
         let font = one.as_ref().map_or(&self.font, |(_, t)| &t.font).clone();
         let name = Button::new(RichText::new(&font).size(12.5)).truncate();
-        if ui
+        let font = ui
             .add_sized([(ui.available_width() - 70.).clamp(36., 92.), 24.], name)
-            .on_hover_text(format!("{font} • abrir Texto"))
-            .clicked()
-        {
+            .on_hover_text(format!("{font} • abrir Texto"));
+        crate::help::spot(ui, font.rect, "Letra do texto");
+        if font.clicked() {
             self.panel_to(Panel::Text)
         }
         let mut pt = one.as_ref().and_then(|(_, t)| t.size).unwrap_or(self.pt);
@@ -641,6 +647,7 @@ impl App {
                     .suffix(" pt"),
             )
             .on_hover_text("Tamanho da letra");
+        crate::help::spot(ui, field.rect, "Tamanho da letra");
         if field.changed() {
             if let Some((i, text)) = one {
                 self.load_lettering(&text);
@@ -779,7 +786,9 @@ impl App {
         ui.spacing_mut().item_spacing.x = 1.;
         let small = |ui: &mut Ui, icon, tip: &str, on| {
             let (r, res) = ui.allocate_exact_size(Vec2::splat(22.), Sense::click());
-            res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip));
+            crate::help::info(&res, || {
+                egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip)
+            });
             let ink = theme::face(ui, r, on, res.hovered(), true);
             icons::paint(ui.painter(), r.center(), 16., icon, ink);
             res.on_hover_text(tip)
@@ -806,6 +815,7 @@ impl App {
         let level = ui
             .add_sized([46., 20.], Button::new(percent).frame(false))
             .on_hover_text("Escolher o zoom");
+        crate::help::spot(ui, level.rect, "Escolher o zoom");
         let id = level.id.with("lista");
         if level.clicked() {
             ui.memory_mut(|m| m.toggle_popup(id));
@@ -870,7 +880,7 @@ fn ring(p: &egui::Painter, r: Rect, color: Option<Color32>) {
 fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
     // Quem digita vê só o número, sem a palavra nem a unidade.
     let typing = ui.memory(|m| m.has_focus(ui.next_auto_id()));
-    ui.add(
+    let field = ui.add(
         egui::DragValue::new(pt)
             .range(0.0..=280.)
             .clamp_existing_to_range(false)
@@ -885,9 +895,9 @@ fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
                 let text = text.trim().trim_end_matches("pt").trim();
                 text.replace(',', ".").parse().ok()
             }),
-    )
-    .on_hover_text("Espessura do contorno")
-    .changed()
+    );
+    crate::help::spot(ui, field.rect, "Espessura do contorno");
+    field.on_hover_text("Espessura do contorno").changed()
 }
 /// Amostra de 18 com rótulo curto que abre uma escolha embaixo.
 fn dropdown(
@@ -903,7 +913,9 @@ fn dropdown(
         .layout_no_wrap(label.into(), FontId::proportional(12.5), c.tinta);
     let gap = if label.is_empty() { 0. } else { 5. };
     let (r, res) = ui.allocate_exact_size(vec2(26. + gap + text.size().x, 24.), Sense::click());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, tip));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, tip)
+    });
     let id = res.id.with("opções");
     let open = ui.memory(|m| m.is_popup_open(id));
     theme::face(ui, r, open, res.hovered(), true);

@@ -167,6 +167,7 @@ impl Step<'_> {
             pos2(area.left() + FIELD + 2., y - FIELD / 2.),
             pos2(area.right() - FIELD - 2., y + FIELD / 2.),
         );
+        crate::help::spot(ui, area, self.label);
         // Fora do fluxo da linha, para não empurrar o que vem depois.
         let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(middle));
         inner.spacing_mut().button_padding.x = 4.;
@@ -190,7 +191,7 @@ impl Step<'_> {
             let r = Rect::from_min_size(pos2(side, y - FIELD / 2.), Vec2::splat(FIELD));
             let id = own_id(ui, (self.label, tip));
             let res = ui.interact(r, id, Sense::click());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 let name = format!("{tip} {}", self.label);
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
             });
@@ -331,6 +332,7 @@ pub(crate) fn amount<T: Numeric>(
     let (lo, hi) = (*range.start(), *range.end());
     let mut now = value.to_f64();
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE), Sense::hover());
+    crate::help::spot(ui, row, label);
     let y = row.top() + 37.;
     let (left, right) = (row.left() + 3., row.right() - 3.);
     let track = ui.interact(
@@ -427,7 +429,7 @@ fn segment(ui: &mut Ui, active: &mut usize, items: &[(Option<Icon>, &str)]) -> b
         let r = place(i);
         let res = ui.interact(r, id.with(i), Sense::click());
         let on = *active == i;
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), on, *name)
         });
         let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered() && !on);
@@ -484,6 +486,7 @@ pub(crate) fn dropdown(ui: &mut Ui, name: &str, value: &str, options: impl FnOnc
         let ink = t(ui).tinta;
         ui.painter()
             .text(area.left_center(), Align2::LEFT_CENTER, name, font, ink);
+        crate::help::spot(ui, ui.max_rect(), name);
         egui::ComboBox::from_id_salt(name)
             .selected_text(value)
             .truncate()
@@ -506,7 +509,7 @@ pub(crate) fn push(ui: &mut Ui, label: &str, on: bool, size: Vec2) -> egui::Resp
         let wide = text(ui, f32::INFINITY).size().x + 16.;
         let size = vec2(size.x.max(wide.min(ui.available_width())), size.y);
         let (r, res) = ui.allocate_exact_size(size, Sense::click());
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
         });
         let c = t(ui);
@@ -567,7 +570,9 @@ pub(crate) fn tile(
 ) -> bool {
     let sense = if on { Sense::click() } else { Sense::hover() };
     let (r, res) = ui.allocate_exact_size(size, sense);
-    res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, on, active, tip));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, on, active, tip)
+    });
     let c = t(ui);
     if !active {
         // Sem a borda, a grade de botões se confunde com um desenho.
@@ -608,7 +613,9 @@ pub(crate) fn icon_tile(
 pub(crate) fn line_button(ui: &mut Ui, icon: Icon, name: &str, hint: &str, on: bool) -> bool {
     let sense = if on { Sense::click() } else { Sense::hover() };
     let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), sense);
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, name));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, on, name)
+    });
     let ink = theme::face(ui, r, false, res.hovered(), on);
     let p = ui.painter();
     crate::icons::paint(p, r.left_center() + vec2(18., 0.), 20., icon, ink);
@@ -896,6 +903,7 @@ impl App {
             });
             note(ui, "Sentido horário, em volta do centro de giro.");
             self.live_foot(ui, "giro");
+            self.pivot_check(ui);
         });
         title(ui, "Espelhar");
         ui.horizontal(|ui| {
@@ -1452,7 +1460,7 @@ impl App {
                                 ui.ctx().request_repaint();
                             }
                             let (r, res) = ui.allocate_exact_size(wide, Sense::click());
-                            res.widget_info(|| {
+                            crate::help::info(&res, || {
                                 egui::WidgetInfo::selected(
                                     egui::WidgetType::SelectableLabel,
                                     true,

@@ -187,7 +187,7 @@ impl App {
                 };
                 let (r, res) = ui.allocate_exact_size(size, Sense::click());
                 let name = format!("Suporte {n}");
-                res.widget_info(|| {
+                crate::help::info(&res, || {
                     egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &name)
                 });
                 let c = t(ui);
@@ -441,7 +441,9 @@ fn row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// Cabeçalho que abre e fecha o que vem embaixo.
 fn fold(ui: &mut Ui, name: &str, open: bool) -> bool {
     let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click());
-    res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, name));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, name)
+    });
     let c = t(ui);
     let edge = Stroke::new(1_f32, if res.hovered() { c.primaria } else { c.borda });
     ui.painter()

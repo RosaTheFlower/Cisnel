@@ -34,7 +34,9 @@ fn fit_panel(bounds: Rect, preferred: Vec2, saved: Option<[f32; 4]>) -> Rect {
 
 fn head_button(ui: &Ui, r: Rect, icon: Icon, tip: &str) -> egui::Response {
     let res = ui.interact(r, ui.id().with(tip), Sense::click());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip)
+    });
     let ink = theme::face(ui, r, false, res.hovered(), true);
     let size = if icon == Icon::Close { 14. } else { 17. };
     icons::paint(ui.painter(), r.center(), size, icon, ink);
@@ -256,7 +258,7 @@ impl App {
                     let expanded = on && !hidden;
                     let (r, res) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 33.), Sense::click());
-                    res.widget_info(|| {
+                    crate::help::info(&res, || {
                         egui::WidgetInfo::selected(
                             egui::WidgetType::CollapsingHeader,
                             true,

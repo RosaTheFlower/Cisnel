@@ -74,7 +74,7 @@ impl App {
         crate::ui::marca(ui, s.id, cell);
         let active = self.desktop.inspector && self.section().is_some_and(|o| o.id == s.id);
         let res = ui.interact(cell, ui.id().with(s.id), Sense::click());
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, s.name)
         });
         rail_face(ui, cell, labels, active, res.hovered(), s.icon, s.short);
@@ -90,7 +90,7 @@ impl App {
     fn rail_more(&mut self, ui: &mut Ui, cell: Rect, labels: bool) {
         crate::ui::marca(ui, "mais painéis", cell);
         let more = ui.interact(cell, ui.id().with("mais painéis"), Sense::click());
-        more.widget_info(|| {
+        crate::help::info(&more, || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Mais painéis")
         });
         let inside = self.desktop.inspector && self.section().is_some_and(|s| !s.on_rail);
@@ -159,7 +159,9 @@ fn rail_face(
 /// Linha de lista com o desenho e o nome da seção.
 pub(super) fn section_row(ui: &mut Ui, s: &Section, on: bool) -> egui::Response {
     let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click());
-    res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, s.name));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, s.name)
+    });
     let ink = theme::face(ui, r, on, res.hovered(), true);
     let p = ui.painter();
     icons::paint(p, r.left_center() + vec2(17., 0.), 18., s.icon, ink);

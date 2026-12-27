@@ -15,6 +15,9 @@ pub struct Pen {
     pub draft: Contour,
     pub selected: Option<(usize, usize, usize)>,
     pub press: Option<Pt>,
+    /// Pontos já marcados de um arco e a abertura que a mão deu.
+    pub stakes: Vec<Pt>,
+    pub sweep: f64,
     /// Linhas escolhidas: a peça e o contorno dela.
     pub lines: Vec<(usize, usize)>,
 }

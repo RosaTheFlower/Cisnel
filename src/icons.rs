@@ -82,6 +82,9 @@ pub(crate) enum Icon {
     Tool,
     History,
     Help,
+    ArcBend,
+    Wave,
+    Zigzag,
     Trace,
     Photo,
     Sketch,
@@ -331,40 +334,46 @@ pub(crate) fn paint(p: &Painter, center: Pos2, size: f32, icon: Icon, ink: Color
     }
 }
 
+impl Icon {
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        ALL.iter().copied().find(|i| format!("{i:?}") == name)
+    }
+}
+#[rustfmt::skip]
+const ALL: &[Icon] = &[
+    Icon::New, Icon::Open, Icon::Save, Icon::Print, Icon::Cut, Icon::Copy, Icon::Paste,
+    Icon::Undo, Icon::Redo, Icon::SelectAll, Icon::Deselect, Icon::ByColor, Icon::Fit,
+    Icon::ZoomArea, Icon::Search, Icon::ZoomDrag, Icon::Pan, Icon::Settings, Icon::Theme, Icon::Plus,
+    Icon::Minus,
+    Icon::Close, Icon::Down, Icon::Right, Icon::Float, Icon::Dock, Icon::Lock, Icon::Unlock, Icon::Group, Icon::Ungroup, Icon::Front, Icon::Back,
+    Icon::Duplicate, Icon::Union, Icon::Flip, Icon::Delete, Icon::Select, Icon::Lasso,
+    Icon::Dropper, Icon::Edit, Icon::Rect, Icon::Rounded, Icon::Ellipse, Icon::Star,
+    Icon::Polygon, Icon::Line, Icon::Polyline, Icon::Curve, Icon::Arc, Icon::Pencil,
+    Icon::Smooth, Icon::Text, Icon::Knife, Icon::Eraser, Icon::Note, Icon::Sheet,
+    Icon::Guides, Icon::Marks, Icon::Fill, Icon::Outline, Icon::Lettering, Icon::Adjust,
+    Icon::Position, Icon::Combine, Icon::Parallel, Icon::Repeat, Icon::Nodes, Icon::Trace,
+    Icon::Photo, Icon::Sketch, Icon::Layers, Icon::Nest, Icon::Card, Icon::Toolbox,
+    Icon::More, Icon::Mounting, Icon::Split, Icon::Table, Icon::Gems, Icon::Bend,
+    Icon::AlignLeft, Icon::AlignCenter, Icon::AlignRight, Icon::AlignTop, Icon::AlignMiddle, Icon::AlignBottom,
+    Icon::CenterBoth, Icon::SpaceAcross, Icon::SpaceDown, Icon::CenterSheet, Icon::Resize, Icon::Move,
+    Icon::Rotate, Icon::Shear, Icon::FlipDown, Icon::ArrowLeft, Icon::ArrowRight, Icon::ArrowUp,
+    Icon::ArrowDown, Icon::Subtract, Icon::SubtractAll, Icon::Intersect, Icon::Keep, Icon::Divide,
+    Icon::Exclude, Icon::JoinHoles, Icon::SplitHoles, Icon::DetachLines, Icon::Outside, Icon::Inside,
+    Icon::CornerSharp, Icon::CornerRound, Icon::CornerCut, Icon::CapFlat, Icon::CapRound, Icon::CapSquare,
+    Icon::OverFill, Icon::UnderFill, Icon::Directions, Icon::Rows, Icon::Ring, Icon::Measure,
+    Icon::Along, Icon::FillSheet, Icon::TextLeft, Icon::TextCenter, Icon::TextRight, Icon::TextJustify,
+    Icon::Spelling, Icon::Solid, Icon::Gradient, Icon::Texture,
+    Icon::Gray, Icon::Hue, Icon::Light, Icon::Gamma, Icon::Invert, Icon::Sepia,
+    Icon::Balance, Icon::Shadow, Icon::Puzzle, Icon::Relief, Icon::Code, Icon::Glyphs, Icon::TypeMaker, Icon::Person, Icon::Wand, Icon::Brush, Icon::CutLine, Icon::Eye, Icon::EyeOff, Icon::Tiles, Icon::List,
+    Icon::AllLines, Icon::EdgeOnly, Icon::NoCut, Icon::Unplugged, Icon::Plugged, Icon::Simulated,
+    Icon::Board, Icon::Convert, Icon::Bucket, Icon::Stamp, Icon::Smudge, Icon::Blur, Icon::Burn, Icon::Marquee, Icon::MarqueeOval, Icon::Mask, Icon::Clip, Icon::Folder, Icon::Effects, Icon::MergeDown, Icon::PolyLasso, Icon::MagnetLasso, Icon::QuickSelect, Icon::Crop, Icon::Heal, Icon::HealFrom, Icon::RedEye, Icon::Liquify, Icon::Sharpen, Icon::Sponge, Icon::PastBrush, Icon::MagicEraser, Icon::ColorEraser, Icon::Play, Icon::Pause, Icon::Loop, Icon::Keyboard, Icon::Tool, Icon::History, Icon::Help, Icon::ArcBend, Icon::Wave, Icon::Zigzag,
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use eframe::egui::{self, Rect};
 
-    #[rustfmt::skip]
-    const ALL: &[Icon] = &[
-        Icon::New, Icon::Open, Icon::Save, Icon::Print, Icon::Cut, Icon::Copy, Icon::Paste,
-        Icon::Undo, Icon::Redo, Icon::SelectAll, Icon::Deselect, Icon::ByColor, Icon::Fit,
-        Icon::ZoomArea, Icon::Search, Icon::ZoomDrag, Icon::Pan, Icon::Settings, Icon::Theme, Icon::Plus,
-        Icon::Minus,
-        Icon::Close, Icon::Down, Icon::Right, Icon::Float, Icon::Dock, Icon::Lock, Icon::Unlock, Icon::Group, Icon::Ungroup, Icon::Front, Icon::Back,
-        Icon::Duplicate, Icon::Union, Icon::Flip, Icon::Delete, Icon::Select, Icon::Lasso,
-        Icon::Dropper, Icon::Edit, Icon::Rect, Icon::Rounded, Icon::Ellipse, Icon::Star,
-        Icon::Polygon, Icon::Line, Icon::Polyline, Icon::Curve, Icon::Arc, Icon::Pencil,
-        Icon::Smooth, Icon::Text, Icon::Knife, Icon::Eraser, Icon::Note, Icon::Sheet,
-        Icon::Guides, Icon::Marks, Icon::Fill, Icon::Outline, Icon::Lettering, Icon::Adjust,
-        Icon::Position, Icon::Combine, Icon::Parallel, Icon::Repeat, Icon::Nodes, Icon::Trace,
-        Icon::Photo, Icon::Sketch, Icon::Layers, Icon::Nest, Icon::Card, Icon::Toolbox,
-        Icon::More, Icon::Mounting, Icon::Split, Icon::Table, Icon::Gems, Icon::Bend,
-        Icon::AlignLeft, Icon::AlignCenter, Icon::AlignRight, Icon::AlignTop, Icon::AlignMiddle, Icon::AlignBottom,
-        Icon::CenterBoth, Icon::SpaceAcross, Icon::SpaceDown, Icon::CenterSheet, Icon::Resize, Icon::Move,
-        Icon::Rotate, Icon::Shear, Icon::FlipDown, Icon::ArrowLeft, Icon::ArrowRight, Icon::ArrowUp,
-        Icon::ArrowDown, Icon::Subtract, Icon::SubtractAll, Icon::Intersect, Icon::Keep, Icon::Divide,
-        Icon::Exclude, Icon::JoinHoles, Icon::SplitHoles, Icon::DetachLines, Icon::Outside, Icon::Inside,
-        Icon::CornerSharp, Icon::CornerRound, Icon::CornerCut, Icon::CapFlat, Icon::CapRound, Icon::CapSquare,
-        Icon::OverFill, Icon::UnderFill, Icon::Directions, Icon::Rows, Icon::Ring, Icon::Measure,
-        Icon::Along, Icon::FillSheet, Icon::TextLeft, Icon::TextCenter, Icon::TextRight, Icon::TextJustify,
-        Icon::Spelling, Icon::Solid, Icon::Gradient, Icon::Texture,
-        Icon::Gray, Icon::Hue, Icon::Light, Icon::Gamma, Icon::Invert, Icon::Sepia,
-        Icon::Balance, Icon::Shadow, Icon::Puzzle, Icon::Relief, Icon::Code, Icon::Glyphs, Icon::TypeMaker, Icon::Person, Icon::Wand, Icon::Brush, Icon::CutLine, Icon::Eye, Icon::EyeOff, Icon::Tiles, Icon::List,
-        Icon::AllLines, Icon::EdgeOnly, Icon::NoCut, Icon::Unplugged, Icon::Plugged, Icon::Simulated,
-        Icon::Board, Icon::Convert, Icon::Bucket, Icon::Stamp, Icon::Smudge, Icon::Blur, Icon::Burn, Icon::Marquee, Icon::MarqueeOval, Icon::Mask, Icon::Clip, Icon::Folder, Icon::Effects, Icon::MergeDown, Icon::PolyLasso, Icon::MagnetLasso, Icon::QuickSelect, Icon::Crop, Icon::Heal, Icon::HealFrom, Icon::RedEye, Icon::Liquify, Icon::Sharpen, Icon::Sponge, Icon::PastBrush, Icon::MagicEraser, Icon::ColorEraser, Icon::Play, Icon::Pause, Icon::Loop, Icon::Keyboard, Icon::Tool, Icon::History, Icon::Help,
-    ];
     fn shapes(size: egui::Vec2, draw: impl Fn(&Painter)) -> (egui::Context, egui::FullOutput) {
         let ctx = egui::Context::default();
         // Os discos prontos moram na textura, que esta pintura simples não lê.

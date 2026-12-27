@@ -703,10 +703,10 @@ fn paint_shape(
 pub(crate) struct View {
     turns: u8,
     origin: Pos2,
-    k: f32,
+    pub(crate) k: f32,
 }
 impl View {
-    fn screen(&self, [x, y]: Pt) -> Pos2 {
+    pub(crate) fn screen(&self, [x, y]: Pt) -> Pos2 {
         self.origin + turn(vec2(x as f32, y as f32), self.turns) * self.k
     }
     fn world(&self, p: Pos2) -> Pt {
@@ -1271,11 +1271,16 @@ fn resize_coords(b: Bounds, index: usize, at: Pt, lock: bool, middle: bool) -> (
     (anchor, scale)
 }
 impl App {
-    fn drawing(&self, a: Pt, b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
+    pub(crate) fn drawing(&self, a: Pt, b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
         let mut s = self.build_drawing(a, b, trail, shift, alt);
         if self.settings.outline_only {
             s.fill = false;
         }
+        self.dress(&mut s);
+        s
+    }
+    /// Traço e cor das novas formas.
+    pub(crate) fn dress(&self, s: &mut Shape) {
         if s.fill {
             s.appearance.edge = (!self.desktop.line_off).then_some(self.desktop.line_color)
         } else {
@@ -1283,21 +1288,14 @@ impl App {
         }
         s.appearance.width = self.desktop.line_pt * 25.4 / 72.;
         s.appearance.dashed = self.desktop.line_dashed;
-        s
     }
     fn build_drawing(&self, a: Pt, mut b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
-        if shift && self.tool == Tool::Line {
+        if shift && matches!(self.tool, Tool::Line | Tool::Wave | Tool::Zigzag) {
             b = constrain_line(a, b);
         }
         let from_center = matches!(
             self.tool,
-            Tool::Rect
-                | Tool::Rounded
-                | Tool::Arc
-                | Tool::Ellipse
-                | Tool::Star
-                | Tool::Polygon
-                | Tool::Figure
+            Tool::Rect | Tool::Rounded | Tool::Ellipse | Tool::Star | Tool::Polygon | Tool::Figure
         );
         if shift && from_center {
             let side = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
@@ -1322,12 +1320,12 @@ impl App {
             Tool::Ellipse => {
                 return Shape::from_curves("Elipse", vec![arc(bounds, -90., 360.)], self.color);
             }
-            Tool::Arc => {
-                return Shape::from_curves(
-                    "Arco",
-                    vec![arc(bounds, self.arc_start, self.arc_sweep)],
-                    self.color,
-                );
+            Tool::Wave | Tool::Zigzag => {
+                use crate::line_tools::{WAVE, ZIGZAG, wave};
+                let sharp = self.tool == Tool::Zigzag;
+                let name = if sharp { ZIGZAG } else { WAVE };
+                let line = wave(a, b, self.util.wave, sharp);
+                return Shape::from_curves(name, vec![line], self.color);
             }
             Tool::Pencil | Tool::Erase | Tool::Smooth => ("Traço", trail.clone()),
             Tool::Knife if self.util.knife == 1 => ("Corte", trail.clone()),
@@ -1343,6 +1341,9 @@ impl App {
             || self.tool == Tool::Knife && self.util.knife == 1
     }
     fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, m: egui::Modifiers) {
+        if self.reshape_press(at, view) {
+            return;
+        }
         let (shift, copy) = (self.settings.picks(m), self.settings.copies(m));
         let tol = 7. / view.k as f64;
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) {
@@ -1353,6 +1354,13 @@ impl App {
                 draft.nodes.push(Node::corner(snap));
                 self.pen.press = (self.tool == Tool::Bezier).then_some(at);
                 self.gesture = Some(Gesture::Pen);
+            }
+            return;
+        }
+        if self.staking() {
+            self.stake_press(snap, m.shift);
+            if self.staking() {
+                self.gesture = Some(Gesture::Stake);
             }
             return;
         }
@@ -1415,8 +1423,19 @@ impl App {
                 return;
             }
             if self.tool == Tool::Select
+                && let Some((grip, arc)) = self.arc_grip(at, tol)
+            {
+                self.checkpoint();
+                self.gesture = Some(Gesture::Bow(grip, arc));
+                return;
+            }
+            if self.tool == Tool::Select
                 && let Some(b) = self.bbox()
             {
+                if self.settings.show_pivot && distance(self.pivot(b), at) < tol {
+                    self.gesture = Some(Gesture::Center(b));
+                    return;
+                }
                 let rotation = view.world(view.rect(b).center_top() - vec2(0., 24.));
                 if distance(at, rotation) < tol {
                     self.checkpoint();
@@ -1607,6 +1626,21 @@ impl App {
                 if release {
                     self.pen.press = None;
                 }
+            }
+            Gesture::Turn(handle, from, start) => {
+                let m = p.ctx().input(|i| i.modifiers);
+                self.reshape_drag(*handle, *from, start, at, m);
+            }
+            Gesture::Center(b) => {
+                self.drag_center(*b, at, p.ctx().input(|i| i.modifiers.alt));
+            }
+            Gesture::Stake => {
+                if release {
+                    self.stake_release(snap, p.ctx().input(|i| i.modifiers.shift));
+                }
+            }
+            Gesture::Bow(grip, arc) => {
+                self.drag_arc(*grip, arc, snap, p.ctx().input(|i| i.modifiers.shift));
             }
             Gesture::Node(i, j, k, h) => {
                 if self.pen.press.is_none() {
@@ -1815,7 +1849,11 @@ impl App {
                             Stroke::new(view.k * self.eraser as f32, Color32::from_black_alpha(50)),
                         ));
                     } else {
-                        view.draw(p, &s)
+                        view.draw(p, &s);
+                        if matches!(self.tool, Tool::Line | Tool::Wave | Tool::Zigzag) {
+                            let (a, b) = (s.paths[0][0], *s.paths[0].last().unwrap());
+                            self.paint_measure(p, view, a, b);
+                        }
                     }
                 }
             }
@@ -2019,6 +2057,8 @@ impl App {
             || looking
             || self.inline.is_some()
             || !self.pen.draft.nodes.is_empty()
+            || !self.pen.stakes.is_empty()
+            || self.reshape.is_some()
         {
             return;
         }
@@ -2304,7 +2344,7 @@ impl App {
             let r = Rect::from_min_size(page.left_top() - vec2(0., size.y + 6.), size);
             let id = ui.id().with(("nome da prancheta", self.doc.board_id(i)));
             let res = ui.interact(r.intersect(rect), id, Sense::click_and_drag());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::selected(
                     egui::WidgetType::Button,
                     true,
@@ -2967,9 +3007,16 @@ impl App {
                     Stroke::new(1_f32, SELECAO),
                 );
             };
+            if self.staking() && response.hovered() {
+                let straight = ui.input(|i| i.modifiers.shift);
+                self.paint_stakes(&p, &view, snap, straight);
+            }
             if matches!(self.tool, Tool::Bezier | Tool::Polyline)
-                && !self.pen.draft.nodes.is_empty()
+                && let Some(last) = self.pen.draft.nodes.last()
             {
+                if response.hovered() && released {
+                    self.paint_measure(&p, &view, last.point, snap);
+                }
                 let mut preview = self.pen.draft.clone();
                 if response.hovered() && released {
                     preview.nodes.push(Node::corner(snap));
@@ -2988,7 +3035,8 @@ impl App {
                     paint_node(node, false);
                 }
             }
-            if let Some(b) = self.bbox() {
+            self.paint_reshape(ui, &p, &view, rect);
+            if let Some(b) = self.bbox().filter(|_| self.reshape.is_none()) {
                 let r = view.rect(b);
                 // Um fio claro por baixo separa a seleção de peças da mesma cor.
                 p.rect_stroke(
@@ -3057,6 +3105,8 @@ impl App {
                             egui::StrokeKind::Inside,
                         );
                     }
+                    self.paint_arc_grips(&p, &view);
+                    self.paint_center(&p, &view, b);
                     let [w, h] = [b.size()[view.axis(0)], b.size()[view.axis(1)]];
                     for (loc, anchor, dimension) in [
                         (r.center_bottom() + vec2(0., 7.), Align2::CENTER_TOP, w),
@@ -3232,11 +3282,6 @@ fn drawing_modifiers_and_curves() {
     let circle = app.drawing([0., 0.], [10., 3.], &vec![], true, false);
     assert_eq!(circle.curves[0].nodes.len(), 4);
     assert!(circle.fill);
-    app.tool = Tool::Arc;
-    let quarter = app.drawing([0., 0.], [10., 10.], &vec![], false, false);
-    assert!(!quarter.fill);
-    assert!(distance(quarter.paths[0][0], [10., 5.]) < 1e-8);
-    assert!(distance(*quarter.paths[0].last().unwrap(), [5., 10.]) < 1e-8);
     let end = constrain_line([0.; 2], [8., 6.]);
     assert!((end[0] - end[1]).abs() < 1e-8);
     assert!((distance([0.; 2], end) - 10.).abs() < 1e-8);

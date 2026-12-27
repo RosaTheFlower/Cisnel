@@ -153,6 +153,8 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 | <kbd>Ctrl</kbd> + <kbd>W</kbd> | Fechar aba |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd> | Buscar função |
 | <kbd>Ctrl</kbd> + <kbd>K</kbd> | Preferências |
+| <kbd>F1</kbd> | Manual |
+| <kbd>Shift</kbd> + <kbd>F1</kbd> | Perguntar o que um botão faz |
 
 </td><td valign="top">
 
@@ -163,6 +165,7 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Desfazer |
 | <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Refazer |
 | <kbd>Ctrl</kbd> + <kbd>D</kbd> | Duplicar |
+| <kbd>Ctrl</kbd> + <kbd>T</kbd> | Transformar |
 | <kbd>Ctrl</kbd> + <kbd>F</kbd> | Colar no mesmo lugar |
 | <kbd>Ctrl</kbd> + <kbd>G</kbd> | Agrupar |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>G</kbd> | Separar grupo |
@@ -184,13 +187,14 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 | <kbd>C</kbd> | Curva |
 | <kbd>F</kbd> | Lápis |
 | <kbd>T</kbd> | Texto |
+| <kbd>I</kbd> | Conta-gotas |
 | <kbd>K</kbd> | Faca |
 | <kbd>Shift</kbd> + <kbd>E</kbd> | Borracha |
 
 </td></tr>
 </table>
 
-Segure <kbd>Espaço</kbd> e arraste para mover a vista. As setas movem 1 mm, 10 mm com <kbd>Shift</kbd> e 0,1 mm com <kbd>Alt</kbd>. <kbd>Ctrl</kbd> com uma seta copia para aquele lado. <kbd>.</kbd> aumenta e <kbd>,</kbd> diminui a peça, com as mesmas teclas de apoio.
+<kbd>Shift</kbd> ou <kbd>Ctrl</kbd> com o clique soma peças à seleção, e <kbd>Alt</kbd> e arrastar leva uma cópia. Segure <kbd>Espaço</kbd> e arraste para mover a vista. As setas movem 1 mm, 10 mm com <kbd>Shift</kbd> e 0,1 mm com <kbd>Alt</kbd>. <kbd>Ctrl</kbd> com uma seta copia para aquele lado. <kbd>.</kbd> aumenta e <kbd>,</kbd> diminui a peça, com as mesmas teclas de apoio.
 
 Todos podem ser trocados em **Preferências → Atalhos**, menos recortar, copiar e colar. A lista completa está em **Ajuda → Atalhos de teclado…**.
 

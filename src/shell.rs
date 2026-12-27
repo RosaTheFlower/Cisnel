@@ -109,12 +109,13 @@ pub fn chrome(ui: &mut Ui) {
 }
 /// Menu com a medida de linha comum a todos os níveis.
 pub(crate) fn submenu(ui: &mut Ui, name: &str, build: impl FnOnce(&mut Ui)) {
-    ui.menu_button(name, |ui| {
+    let menu = ui.menu_button(name, |ui| {
         ui.set_min_width(200.);
         ui.spacing_mut().item_spacing.y = 2.;
         ui.spacing_mut().interact_size.y = 24.;
         build(ui)
     });
+    crate::help::spot(ui, menu.response.rect, name);
 }
 /// Linha de menu com o atalho à direita. Fecha o menu ao ser escolhida.
 fn item(ui: &mut Ui, label: &str, keys: &str, enabled: bool) -> bool {
@@ -458,6 +459,9 @@ impl App {
                 self.command(cmd)
             }
         }
+        if item(ui, "Transformar…", "Ctrl+T", !self.sel.is_empty()) {
+            self.start_reshape();
+        }
         for (i, (label, items)) in OBJECT.iter().enumerate() {
             if matches!(i, 0 | 2) {
                 ui.separator();
@@ -554,6 +558,14 @@ impl App {
         self.pages.map = true;
     }
     fn help_menu(&mut self, ui: &mut Ui) {
+        if item(ui, "Manual", "F1", true) {
+            self.open_manual();
+        }
+        if item(ui, "O que é isto?", "Shift+F1", true) {
+            let ctx = ui.ctx().clone();
+            self.ask_for_help(&ctx, true);
+        }
+        ui.separator();
         if item(ui, "Primeiros passos", "", true) {
             self.desktop.help = true;
         }

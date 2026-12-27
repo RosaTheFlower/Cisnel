@@ -140,7 +140,9 @@ impl Studio {
         let wide = ui.available_width();
         let area = |ui: &mut Ui, height: f32, name: &str| {
             let (r, res) = ui.allocate_exact_size(vec2(wide, height), Sense::click_and_drag());
-            res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, name));
+            crate::help::info(&res, || {
+                egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, name)
+            });
             let at = res.interact_pointer_pos().map(|p| {
                 [
                     ((p.x - r.left()) / r.width()).clamp(0., 1.),
@@ -277,7 +279,7 @@ impl Studio {
                 for &color in list.iter().take(cols) {
                     let (r, res) = ui.allocate_exact_size(vec2(side, side), Sense::click());
                     let name = code(color);
-                    res.widget_info(|| {
+                    crate::help::info(&res, || {
                         egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, &name)
                     });
                     swatch(ui.painter(), r, color);

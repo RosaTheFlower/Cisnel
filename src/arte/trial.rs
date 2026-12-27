@@ -182,7 +182,9 @@ fn curve_editor(ui: &mut Ui, curves: &mut Vec<Vec<[f32; 2]>>) {
     ui.data_mut(|d| d.insert_temp(id, channel));
     let side = ui.available_width().min(260.);
     let (r, res) = ui.allocate_exact_size(vec2(side, side * 0.8), Sense::click_and_drag());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Curva"));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Curva")
+    });
     let c = t(ui);
     let p = ui.painter_at(r.expand(5.));
     p.rect(

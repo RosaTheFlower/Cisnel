@@ -202,7 +202,7 @@ impl App {
                     Stroke::new(width, edge),
                     StrokeKind::Inside,
                 );
-                res.widget_info(|| {
+                crate::help::info(&res, || {
                     egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
                 });
                 if res.on_hover_text(name).clicked() {

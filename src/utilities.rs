@@ -100,6 +100,9 @@ pub(crate) struct State {
     steps: Vec<(*const Doc, String)>,
     pub(crate) knife: usize,
     pub(crate) square: bool,
+    /// Altura e comprimento da onda, em mm.
+    pub(crate) wave: Pt,
+    pub(crate) arc_end: line_tools::Ending,
 }
 fn even_mesh(n: usize) -> Vec<Pt> {
     (0..n * n)
@@ -144,6 +147,8 @@ impl Default for State {
             emboss: (false, 0, 1., 45.),
             steps: vec![],
             knife: 0,
+            wave: [6., 12.],
+            arc_end: Default::default(),
             square: false,
         }
     }
@@ -408,13 +413,16 @@ impl App {
                         p.circle_filled(r.center(), 3.5, ink);
                     }) {
                         self.util.pivot = [x, y];
+                        // Fora do meio, o alvo aparece para o giro não surpreender.
+                        self.settings.show_pivot |= [x, y] != [0.5; 2];
                     }
                 }
             });
         }
+        self.pivot_check(ui);
         note(
             ui,
-            "A alça de giro da seleção gira a peça em volta deste centro.",
+            "A alça de giro da seleção gira a peça em volta deste centro. Com ele à vista, arraste para qualquer lugar.",
         );
     }
 

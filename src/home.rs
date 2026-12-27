@@ -208,7 +208,9 @@ fn thumb(ui: &Ui, area: Rect, made: Option<&thumbs::Thumb>, round: f32, kind: &s
 fn side_button(ui: &mut Ui, icon: Icon, name: &str, keys: &str, main: bool) -> bool {
     let size = vec2(ui.available_width(), if main { 42. } else { 38. });
     let (r, res) = ui.allocate_exact_size(size, Sense::click());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+    });
     let c = t(ui);
     let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
     let (fill, ink) = if main {
@@ -248,7 +250,9 @@ fn top_button(ui: &mut Ui, icon: Icon, name: &str, main: bool) -> bool {
         .layout_no_wrap(name.into(), theme::titulo(13.5), ink);
     let size = vec2(text.size().x + 52., 34.);
     let (r, res) = ui.allocate_exact_size(size, Sense::click());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+    });
     let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
     let (fill, edge) = if main {
         (
@@ -431,7 +435,7 @@ impl App {
         let (r, res) = ui.allocate_exact_size(size, Sense::click());
         let name = self.tab_title(index);
         let name = name.trim_end_matches(" *").to_owned();
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             let label = format!("Continuar {name}");
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label)
         });
@@ -564,7 +568,9 @@ impl App {
         );
         let total = high + 12. + 34. + measure.size().y + 2.;
         let (r, res) = ui.allocate_exact_size(vec2(width, total), Sense::click());
-        res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, m.name));
+        crate::help::info(&res, || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, m.name)
+        });
         let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
         let base = r.top() + high;
         let p = ui.painter();
@@ -684,7 +690,9 @@ impl App {
         let high = (width * 0.68).round();
         let (r, res) = ui.allocate_exact_size(vec2(width, high + 46.), Sense::click());
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &*name));
+        crate::help::info(&res, || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &*name)
+        });
         let c = t(ui);
         let area = Rect::from_min_size(r.min, vec2(width, high));
         let kind = path
@@ -735,7 +743,7 @@ impl App {
     fn drop_zone(&mut self, ui: &mut Ui) {
         let c = t(ui);
         let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 220.), Sense::click());
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Escolher arquivo")
         });
         let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());

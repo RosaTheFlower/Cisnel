@@ -104,6 +104,8 @@ pub struct Settings {
     /// Teclas do mouse sobre as peças.
     pub(crate) pick_with: PickWith,
     pub(crate) copy_with: CopyWith,
+    /// Alvo do ponto central à vista na seleção e no Transformar.
+    pub(crate) show_pivot: bool,
     /// Margem de impressão, grade isométrica, mira e largura da margem.
     view_extras: Option<([bool; 3], f64)>,
     /// Último modelo de máquina escolhido, usado em abas novas.
@@ -511,7 +513,7 @@ impl App {
             let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::click());
             #[cfg(test)]
             crate::ui::marca(ui, &format!("preferências {name}"), r);
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
             });
             let ink = theme::face(ui, r, on, res.hovered() || res.has_focus(), true);
@@ -897,11 +899,12 @@ impl Unit {
         format!("{:.3} {}", v / self.factor(), self.label())
     }
     pub fn field(self, ui: &mut egui::Ui, label: &str, v: &mut f64, min: f64, max: f64) -> bool {
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             ui.label(label);
             self.edit(ui, v, min, max)
-        })
-        .inner
+        });
+        crate::help::spot(ui, row.response.rect, label);
+        row.inner
     }
     pub fn edit(self, ui: &mut egui::Ui, v: &mut f64, min: f64, max: f64) -> bool {
         let f = self.factor();
@@ -1110,6 +1113,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "layers_pinned",
         "pick_with",
         "send_images",
+        "show_pivot",
         "studio",
         "updates",
     ];

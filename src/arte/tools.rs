@@ -1337,7 +1337,9 @@ impl App {
         }
         let on = self.arte.tool == tool && self.arte.turn.is_none();
         let mut res = ui.interact(r, ui.id().with(("casa", g)), Sense::click());
-        res.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name));
+        crate::help::info(&res, || {
+            egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
+        });
         let ink = rails::face(ui, r, true, on, res.hovered());
         let size = 23_f32.min(r.height() - 14.);
         crate::icons::paint(ui.painter(), r.center(), size, icon, ink);
@@ -1379,7 +1381,7 @@ impl App {
                     let on = tool == self.arte.tool;
                     let size = vec2(ui.available_width(), 32.);
                     let (r, res) = ui.allocate_exact_size(size, Sense::click());
-                    res.widget_info(|| {
+                    crate::help::info(&res, || {
                         egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
                     });
                     let ink = theme::face(ui, r, on, res.hovered(), true);
@@ -1818,7 +1820,9 @@ impl App {
         let chip = |ui: &mut Ui, center, color: [u8; 4], tip: &str| {
             let r = Rect::from_center_size(center, size);
             let res = ui.interact(r, ui.id().with(tip), Sense::click());
-            res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+            crate::help::info(&res, || {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip)
+            });
             super::color::swatch(ui.painter(), r, color);
             let edge = Stroke::new(1.5_f32, c.painel);
             ui.painter()
@@ -1841,7 +1845,7 @@ impl App {
     }
 }
 /// Nome e valor na mesma linha. Arrastar muda, clicar digita.
-pub(super) fn field(
+pub(crate) fn field(
     ui: &mut Ui,
     name: &str,
     v: &mut f32,

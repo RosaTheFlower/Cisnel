@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.13.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.14.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -17,6 +17,8 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. Arraste a borda dele para alargar. Se faltar espaço, as últimas seções ficam em **Mais**, e todas estão no menu **Painéis**.
 - **Toda mudança vale na hora.** Mexa no controle e veja a peça mudar. **Cancelar** volta ao que era, e Ctrl+Z desfaz o ajuste inteiro de uma vez.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
+- **O que é isto?** (a interrogação ou Shift+F1) destaca tudo o que se pode usar na tela. Clique em qualquer coisa e o manual abre na explicação dela, com passos e exemplo. **F1** abre o manual direto, ou na página do botão que está sob o ponteiro.
+- **Histórico** (o relógio, ao lado da lupa) lista os últimos 60 passos do projeto. Clique em um para voltar a ele.
 - O botão direito mostra os comandos da peça. **Ajuda → Atalhos de teclado…** traz a lista completa.
 - O programa abre no tema **Preto**. **Exibir → Tema** troca para o **Branco**, com uma passagem suave. **Editar → Preferências…** tem um menu ao lado com Geral, Folha nova, Aparência, Área de desenho, Mouse e ferramentas, Enviar, Atalhos e Avançado. O que você muda já fica guardado. Sem escolha sua, as animações seguem o ajuste do Windows.
 - Em **Preferências → Atalhos**, clique em uma tecla e aperte a nova. Se ela já era de outro comando, o programa avisa e aquele fica sem tecla. Dá para voltar um atalho ou todos ao padrão. Recortar, copiar e colar não mudam.
@@ -29,10 +31,12 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 **Imagens são peças como as outras.** Em um PNG, a parte transparente não conta: clique, seleção, alinhamento, borda, faca, borracha, combinação de formas, sombra e corte seguem só o que está desenhado. **Criar contorno da imagem** transforma essa borda em uma forma solta. Uma foto sem transparência continua valendo pelo retângulo dela. Use **Remover fundo** para soltar a figura.
 
 - **Formas prontas:** são 33, como estrela, polígono, triângulo, coração, flor, engrenagem, seta, nuvem, balão, etiqueta e moldura. O botão das formas mostra todas em um quadro. Pontas, lados, profundidade e cantos mudam em **Formas prontas**, antes ou depois de desenhar, enquanto você não editar os nós.
-- **Desenhar à mão livre ou por linhas:** arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
+- **Desenhar à mão livre ou por linhas:** linha, polilinha, curva, arco pelo centro, arco por três pontos, onda, ziguezague e lápis. A medida e o ângulo aparecem ao lado do ponteiro. No arco, arraste do centro até o começo, mova a mão para abrir e clique. Depois, as bolinhas mudam o raio e a abertura. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
 - **Lápis** segue o caminho do mouse, sem prender à grade, e vira uma curva editável com as quinas da mão. **Lápis suave** também tira o tremor. Os dois continuam selecionados depois de cada traço. Tecle V para voltar à Seleção.
 - **Selecionar:** arraste em volta. Uma peça entra quando pelo menos metade dela está dentro, e um grupo conta inteiro. Vale também para o laço.
 - **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** solta do ímã.
+- **Transformar** (Ctrl+T) usa as mesmas alças do Avançado: tamanho, giro, inclinação, distorção, perspectiva e malha. **Ponto central** mostra o alvo em volta do qual a peça gira, e dá para arrastá-lo para qualquer lugar. Ele também vale para a alça de giro comum.
+- **Conta-gotas** (I) pega a cor de uma peça ou do ponto clicado em uma imagem. As peças selecionadas recebem a cor.
 - **Selecionar várias e duplicar:** **Shift** ou **Ctrl** com o clique soma ou tira peças da seleção. **Alt** e arrastar leva uma cópia. As teclas mudam em **Preferências → Mouse e ferramentas**.
 - **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
 - **Réguas** (Ctrl+R) aparecem no Desenhar e no Avançado, na unidade das Preferências.
@@ -43,13 +47,13 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - **Padrões:** em **Preenchimento → Textura** há 17 padrões, com as cores que você quiser, e também dá para usar uma imagem sua. Um padrão não estica com a forma: ela cresce e aparece mais papel.
 - **Nós e caminhos** mostra cada linha da peça em uma lista. Clique em uma, na lista ou no desenho, e arraste para mover só ela. Dá para duplicar, apagar, abrir, fechar, emendar pelas pontas ou tirar da peça. **Separar linhas** transforma todas em peças próprias, e **Separar trechos** faz o mesmo com cada pedaço entre dois pontos.
 - **Simplificar pontos**, na mesma seção, tira os pontos que não mudam o desenho e diz quantos ficaram. Aumente o **Desvio aceito** para tirar mais.
-- **Configurações de ferramenta** reúne os ajustes da caneta, do arco, da faca (reta, livre, retângulo e elipse) e da borracha (redonda ou quadrada).
+- **Configurações de ferramenta** reúne os ajustes das ferramentas de linha, da faca (reta, livre, retângulo e elipse) e da borracha (redonda ou quadrada).
 - **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
 - **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade. O quadrado riscado tira a cor ou o contorno. Uma imagem pintada volta às cores dela.
 - **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
 - **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
 - **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
-- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, relevo, códigos de barras e QR Code, criação de fonte e histórico, entre outras.
+- **Mais ferramentas** reúne deformação, cartão com dobra, quebra-cabeça, relevo, códigos de barras e QR Code e criação de fonte, entre outras.
 - **Camadas** organiza, oculta, trava e renomeia peças e grupos. Arraste uma linha para mudar a ordem. **Sempre à vista** deixa o painel ao lado do desenho.
 - **Pranchetas:** um projeto pode ter várias páginas na mesma tela. Clique em uma para trabalhar nela, arraste o nome para mudá-la de lugar e solte uma peça em outra prancheta para passá-la adiante. Ao enviar ou imprimir com mais de uma, o programa pergunta qual.
 

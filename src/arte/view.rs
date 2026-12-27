@@ -3,8 +3,8 @@
 use super::brush::{Act, Stroke as Trace};
 use super::pixels::{Area, Pixels};
 use super::select::{Mode, Selection};
-use super::tools::{Tool, field};
-use super::turn::Turn;
+use super::tools::Tool;
+use super::turn::{PIVOT, Turn};
 use super::{compose, fill};
 use crate::App;
 use crate::canvas::wheel_navigation;
@@ -139,33 +139,7 @@ impl App {
         let Some(t) = &mut self.arte.turn else {
             return;
         };
-        let mut changed = false;
-        let mut mode = t.mode;
-        egui::ComboBox::from_id_salt("modo da transformação")
-            .selected_text(super::turn::MODES[mode].0)
-            .width(110.)
-            .show_ui(ui, |ui| {
-                for (i, (name, hint)) in super::turn::MODES.into_iter().enumerate() {
-                    ui.selectable_value(&mut mode, i, name).on_hover_text(hint);
-                }
-            });
-        if mode != t.mode {
-            t.set_mode(mode);
-            changed = true;
-        }
-        for (axis, name) in ["Largura", "Altura"].into_iter().enumerate() {
-            let mut v = t.scale[axis] as f32 * 100.;
-            if field(ui, name, &mut v, -2000. ..=2000., "%", 0.5) && v.abs() >= 1. {
-                t.scale[axis] = f64::from(v) / 100.;
-                changed = true;
-            }
-        }
-        let mut v = t.angle as f32;
-        if field(ui, "Giro", &mut v, -360. ..=360., "°", 0.5) {
-            t.angle = f64::from(v);
-            changed = true;
-        }
-        if changed {
+        if t.options(ui, &mut self.settings.show_pivot) {
             self.redraw_turn();
         }
         if ui.button("Cancelar").on_hover_text("Esc").clicked() {
@@ -389,7 +363,9 @@ impl App {
             }
             Gesture::Turn(handle, from, start) => {
                 let at = at.map(f64::from);
-                if self.pull(*handle, *from, start, at, m) {
+                let new = start.pull(*handle, *from, at, m);
+                let old = self.arte.turn.replace(new.clone());
+                if *handle != PIVOT && old.is_none_or(|o| !o.same(&new)) {
                     self.redraw_turn();
                 }
             }
@@ -443,7 +419,8 @@ impl App {
     }
     fn begin(&mut self, cam: Cam, at: [f32; 2], m: egui::Modifiers, force: f32, canvas: [i32; 2]) {
         if let Some(t) = &self.arte.turn {
-            let handle = grip(t, cam, at);
+            let seen = |q: [f64; 2]| cam.screen(q.map(|v| v as f32));
+            let handle = t.grip(&seen, cam.screen(at), self.settings.show_pivot);
             let t = t.clone();
             self.arte.gesture = Some(Gesture::Turn(handle, at.map(f64::from), Box::new(t)));
             return;
@@ -825,91 +802,6 @@ impl App {
         }
         self.arte.set_selection(Some(moved));
     }
-    /// Move uma alça da transformação. Devolve se algo mudou.
-    fn pull(
-        &mut self,
-        handle: usize,
-        from: [f64; 2],
-        start: &Turn,
-        at: [f64; 2],
-        m: egui::Modifiers,
-    ) -> bool {
-        let (shift, alt) = (m.shift, m.alt);
-        let mut new = start.clone();
-        // Ctrl entorta sem trocar o modo na barra: lados inclinam, cantos vão para onde quiser.
-        let ctrl = (m.ctrl || m.command) && start.mode == 0 && handle < 8;
-        if ctrl {
-            new.set_mode(if handle.is_multiple_of(2) { 2 } else { 1 });
-            if let Some(b) = new.bend_to(handle, from, at) {
-                new.bend = b;
-            }
-        }
-        match handle {
-            _ if ctrl => {}
-            9 => new.center = [0, 1].map(|k| start.center[k] + at[k] - from[k]),
-            8 => {
-                let c = start.center;
-                let turn = |p: [f64; 2]| (p[1] - c[1]).atan2(p[0] - c[0]).to_degrees();
-                new.angle = start.angle + turn(at) - turn(from);
-                if shift {
-                    new.angle = (new.angle / 15.).round() * 15.;
-                }
-                new.angle = (new.angle + 180.).rem_euclid(360.) - 180.;
-            }
-            h if start.mode != 0 => {
-                if let Some(b) = start.bend_to(h - if h >= 10 { 10 } else { 0 }, from, at) {
-                    new.bend = b;
-                }
-            }
-            h => {
-                let e = EDGES[h];
-                let a = start.area;
-                let size = [f64::from(a.w()), f64::from(a.h())];
-                let to = |e: [f64; 2]| {
-                    [
-                        f64::from(a.x0) + e[0] * size[0],
-                        f64::from(a.y0) + e[1] * size[1],
-                    ]
-                };
-                // O lado oposto fica parado; com Alt, fica o centro.
-                let fixed = if alt {
-                    [0.5; 2]
-                } else {
-                    [1. - e[0], 1. - e[1]]
-                };
-                let anchor = start.carry(to(fixed));
-                let (s, c) = start.angle.to_radians().sin_cos();
-                let (dx, dy) = (at[0] - anchor[0], at[1] - anchor[1]);
-                let own = [c * dx + s * dy, c * dy - s * dx];
-                for k in 0..2 {
-                    let span = (e[k] - fixed[k]) * size[k];
-                    if e[k] != 0.5 && span != 0. {
-                        let v = own[k] / span;
-                        new.scale[k] = if v.abs() < 0.01 {
-                            0.01_f64.copysign(v)
-                        } else {
-                            v
-                        };
-                    }
-                }
-                let corner = e[0] != 0.5 && e[1] != 0.5;
-                if corner && !shift {
-                    // Os cantos guardam a proporção; Shift solta.
-                    let k = [0, 1].map(|k| new.scale[k] / start.scale[k]);
-                    let k = if k[0].abs() > k[1].abs() { k[0] } else { k[1] };
-                    new.scale = start.scale.map(|v| v * k);
-                }
-                let moved = new.carry(to(fixed));
-                for k in 0..2 {
-                    new.center[k] += anchor[k] - moved[k];
-                }
-            }
-        }
-        let old = self.arte.turn.replace(new.clone());
-        old.is_none_or(|o| {
-            (o.center, o.scale, o.angle, o.bend) != (new.center, new.scale, new.angle, new.bend)
-        })
-    }
     fn studio_overlay(&mut self, ui: &Ui, p: &egui::Painter, cam: Cam, response: &egui::Response) {
         let time = if crate::motion::on(ui.ctx()) {
             ui.input(|i| i.time)
@@ -1004,38 +896,8 @@ impl App {
             }
         }
         if let Some(t) = &self.arte.turn {
-            let at = |q: [f64; 2]| cam.screen(q.map(|v| v as f32));
-            let mut ring: Vec<_> = t.outline(t.area).iter().map(|&q| at(q)).collect();
-            ring.push(ring[0]);
-            two(ring);
-            let (knob, top) = knob(t, cam);
-            two(vec![top, knob]);
-            p.circle(
-                knob,
-                6.,
-                theme::CLARO.primaria,
-                Stroke::new(2_f32, Color32::WHITE),
-            );
-            let spots = t.handles();
-            if spots.len() == 16 {
-                let thin = Stroke::new(1_f32, SELECAO);
-                for k in 0..4 {
-                    let row: Vec<_> = (0..4).map(|i| at(spots[k * 4 + i])).collect();
-                    let column: Vec<_> = (0..4).map(|i| at(spots[i * 4 + k])).collect();
-                    p.add(Shape::line(row, thin));
-                    p.add(Shape::line(column, thin));
-                }
-            }
-            for q in spots {
-                let r = Rect::from_center_size(at(q), Vec2::splat(9.));
-                p.rect(
-                    r,
-                    1.,
-                    Color32::WHITE,
-                    Stroke::new(1.5_f32, SELECAO),
-                    StrokeKind::Middle,
-                );
-            }
+            let seen = |q: [f64; 2]| cam.screen(q.map(|v| v as f32));
+            t.paint(p, &seen, self.settings.show_pivot);
         } else if self.arte.tool == Tool::Move {
             let art = self.art_now();
             let ids = self.chosen_layers();
@@ -1064,13 +926,11 @@ impl App {
             return;
         }
         if let Some(t) = &self.arte.turn {
-            ui.ctx()
-                .set_cursor_icon(match grip(t, cam, cam.at(pointer)) {
-                    8 if t.mode == 0 => CursorIcon::Grab,
-                    8 => CursorIcon::Default,
-                    9 => CursorIcon::Move,
-                    _ => CursorIcon::Crosshair,
-                });
+            ui.ctx().set_cursor_icon(t.cursor(
+                &|q| cam.screen(q.map(|v| v as f32)),
+                pointer,
+                self.settings.show_pivot,
+            ));
             return;
         }
         let tool = self.arte.tool;
@@ -1112,56 +972,6 @@ impl App {
             _ => CursorIcon::Crosshair,
         });
     }
-}
-/// Alça de girar e o ponto da borda de onde ela sai.
-fn knob(t: &Turn, cam: Cam) -> (Pos2, Pos2) {
-    let a = t.area;
-    let q = t.place([f64::from(a.x0 + a.x1) / 2., f64::from(a.y0)]);
-    let top = cam.screen(q.map(|v| v as f32));
-    let c = cam.screen(t.center.map(|v| v as f32));
-    let d = top - c;
-    let d = if d.length() < 1. {
-        vec2(0., -1.)
-    } else {
-        d.normalized()
-    };
-    (top + d * 26., top)
-}
-/// Alça sob o ponteiro: 0 a 7 na borda, 8 gira, 9 move, de 10 em diante a malha.
-fn grip(t: &Turn, cam: Cam, at: [f32; 2]) -> usize {
-    let p = cam.screen(at);
-    if knob(t, cam).0.distance(p) < 12. {
-        return 8;
-    }
-    let spots: Vec<Pos2> = (t.handles().iter())
-        .map(|q| cam.screen(q.map(|v| v as f32)))
-        .collect();
-    if spots.len() == 16 {
-        let near = |i: &usize| spots[*i].distance(p);
-        if let Some(i) = (0..16).min_by(|a, b| near(a).total_cmp(&near(b)))
-            && near(&i) < 12.
-        {
-            return 10 + i;
-        }
-    } else {
-        // Os cantos ganham dos lados quando a peça é pequena.
-        for h in [0, 2, 4, 6, 1, 3, 5, 7] {
-            if spots[h].distance(p) < 10. {
-                return h;
-            }
-        }
-    }
-    // Dentro do contorno move; fora dele, gira.
-    let ring = t.outline(t.area);
-    let [x, y] = at.map(f64::from);
-    let mut inside = false;
-    for (i, a) in ring.iter().enumerate() {
-        let b = ring[(i + 1) % ring.len()];
-        if (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] {
-            inside = !inside;
-        }
-    }
-    if inside { 9 } else { 8 }
 }
 /// Alça do recorte sob o ponteiro; 9 é o meio.
 fn crop_grip(c: [f32; 4], cam: Cam, at: [f32; 2]) -> Option<usize> {

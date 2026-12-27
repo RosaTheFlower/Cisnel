@@ -132,7 +132,9 @@ impl App {
         };
         let size = vec2(ui.available_width(), 30.);
         let (r, res) = ui.allocate_exact_size(size, Sense::click());
-        res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text));
+        crate::help::info(&res, || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text)
+        });
         let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
         let p = ui.painter();
         let edge = Stroke::new(1_f32, ink.gamma_multiply(0.7));
@@ -277,7 +279,9 @@ impl App {
         let body = Rect::from_min_max(r.min, pos2(r.right() - side, r.bottom()));
         let res = ui.interact(body, ui.id().with(("achado", n)), Sense::click());
         let kind = issue.kind;
-        res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, kind.name()));
+        crate::help::info(&res, || {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, kind.name())
+        });
         let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
         let p = ui.painter_at(r);
         p.rect_filled(r, theme::RAIO, c.elevado.lerp_to_gamma(c.tinta_ativa, hot));

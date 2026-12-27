@@ -124,7 +124,7 @@ impl App {
         ui.add_enabled_ui(!busy, |ui| {
             let size = vec2(ui.available_width(), 58.);
             let (r, res) = ui.allocate_exact_size(size, Sense::click());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, "Escolher arquivos")
             });
             let hot = motion::fade(ui.ctx(), res.id, res.hovered() || res.has_focus());
@@ -262,7 +262,7 @@ impl App {
                 for &(ext, name, _) in row {
                     let on = plan.ext == ext;
                     let (r, res) = ui.allocate_exact_size(cell, Sense::click());
-                    res.widget_info(|| {
+                    crate::help::info(&res, || {
                         egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
                     });
                     let c = t(ui);

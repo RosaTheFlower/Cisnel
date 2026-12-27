@@ -28,12 +28,14 @@ mod font_maker;
 mod freehand;
 mod gems;
 mod glass;
+mod help;
 mod home;
 mod icons;
 mod image_effects;
 mod images;
 mod import;
 mod keys;
+mod line_tools;
 mod lines;
 mod live;
 mod logo;
@@ -52,6 +54,7 @@ mod portable_check;
 mod printing;
 mod production;
 mod rails;
+mod reshape;
 mod sections;
 mod send_actions;
 mod send_stage;
@@ -93,6 +96,10 @@ enum Tool {
     Rect,
     Rounded,
     Arc,
+    /// Arco por três pontos.
+    ArcBend,
+    Wave,
+    Zigzag,
     Polyline,
     Text,
     Ellipse,
@@ -147,6 +154,14 @@ enum Gesture {
     Select(Pt),
     Pen,
     Node(usize, usize, usize, curves::Handle),
+    /// Alça do Transformar, o ponto do começo e como ele estava.
+    Turn(usize, Pt, Box<arte::turn::Turn>),
+    /// O ponto central, dentro destas medidas.
+    Center(Bounds),
+    /// Marcar os pontos de um arco.
+    Stake,
+    /// Alça de um arco pronto e o arco de agora.
+    Bow(usize, line_tools::Arc),
     /// Linhas soltas: onde a mão começou e como cada uma era.
     Lines(Pt, Vec<(lines::LineId, curves::Contour)>),
     Resize(Bounds, usize, Vec<Shape>),
@@ -264,6 +279,9 @@ struct App {
     recovery: Option<workspace::recovery::Recovery>,
     doc: Doc,
     pages: board_map::Pages,
+    help: help::Help,
+    /// Transformar em curso no Desenhar.
+    reshape: Option<Box<reshape::Reshape>>,
     arte: arte::Studio,
     converter: convert_window::Converter,
     start: home::Start,
@@ -316,8 +334,6 @@ struct App {
     /// Forma pronta da ferramenta e os valores de cada uma.
     figure: u8,
     figures: Vec<[f64; 3]>,
-    arc_start: f64,
-    arc_sweep: f64,
     cols: usize,
     rows: usize,
     media: media::Media,
@@ -396,6 +412,8 @@ impl Default for App {
             start: Default::default(),
             nesting: Default::default(),
             checker: Default::default(),
+            help: Default::default(),
+            reshape: None,
             saved: Doc::default(),
             file: None,
             import_name: None,
@@ -434,8 +452,6 @@ impl Default for App {
             figures: (0..figures::KINDS.len() as u8)
                 .map(figures::usual)
                 .collect(),
-            arc_start: 0.,
-            arc_sweep: 90.,
             cols: 3,
             rows: 2,
             media: Default::default(),

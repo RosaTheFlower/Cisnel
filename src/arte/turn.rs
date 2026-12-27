@@ -3,13 +3,22 @@
 //! A pintura é sempre refeita a partir da original, então ajustar de novo não gasta a imagem.
 use super::pixels::{Area, Pixels};
 use super::{Art, fill};
+use crate::theme::{CLARO, SELECAO};
+use eframe::egui::{
+    self, Color32, CursorIcon, Modifiers, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, vec2,
+};
 use std::sync::Arc;
 
 type P = [f64; 2];
 
+/// Número da alça do ponto central.
+pub(crate) const PIVOT: usize = 99;
+/// Leva um ponto da transformação até a tela.
+pub(crate) type Seen<'a> = &'a dyn Fn(P) -> Pos2;
+
 /// Deformação feita antes do tamanho e do giro, nas medidas da pintura original.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) enum Bend {
+pub(crate) enum Bend {
     #[default]
     None,
     /// Os quatro cantos em qualquer lugar, na ordem do relógio.
@@ -29,8 +38,10 @@ pub(crate) struct Turn {
     pub bend: Bend,
     /// O que os cantos fazem: 0 tamanho, 1 inclinar, 2 distorcer, 3 perspectiva, 4 malha.
     pub mode: usize,
+    /// Ponto em volta do qual tudo gira, de 0 a 1 dentro da área.
+    pub pivot: P,
 }
-pub(super) const MODES: [(&str, &str); 5] = [
+pub(crate) const MODES: [(&str, &str); 5] = [
     ("Livre", "Tamanho e giro"),
     ("Inclinar", "Os lados deslizam"),
     ("Distorcer", "Cada canto vai para onde quiser"),
@@ -83,7 +94,7 @@ fn invert(m: &[f64; 8]) -> [f64; 8] {
     ]
 }
 /// Os pontos de controle em repouso.
-pub(super) fn flat_mesh(a: Area) -> [P; 16] {
+pub(crate) fn flat_mesh(a: Area) -> [P; 16] {
     let (w, h) = (f64::from(a.w()), f64::from(a.h()));
     std::array::from_fn(|i| {
         [
@@ -124,6 +135,7 @@ impl Turn {
             angle: 0.,
             bend: Bend::None,
             mode: 0,
+            pivot: [0.5; 2],
         };
         t.center = t.middle();
         t
@@ -148,6 +160,26 @@ impl Turn {
             self.center[0] + c * x - s * y,
             self.center[1] + s * x + c * y,
         ]
+    }
+    /// Onde o ponto central está agora.
+    pub fn pivot_at(&self) -> P {
+        let a = self.area;
+        self.carry([
+            f64::from(a.x0) + self.pivot[0] * f64::from(a.w()),
+            f64::from(a.y0) + self.pivot[1] * f64::from(a.h()),
+        ])
+    }
+    /// Gira até `angle` sem tirar do lugar o ponto central, que está em `at`.
+    pub fn spin(&mut self, angle: f64, at: P) {
+        self.angle = angle;
+        let now = self.pivot_at();
+        for k in 0..2 {
+            self.center[k] += at[k] - now[k];
+        }
+    }
+    /// O desenho é o mesmo. O ponto central não conta.
+    pub fn same(&self, o: &Self) -> bool {
+        (self.center, self.scale, self.angle, self.bend) == (o.center, o.scale, o.angle, o.bend)
     }
     pub fn uncarry(&self, [x, y]: P) -> P {
         let (s, c) = self.angle.to_radians().sin_cos();
@@ -435,6 +467,231 @@ fn lookup(grid: &[(P, P)], n: usize, to: Area) -> Vec<P> {
         }
     }
     out
+}
+
+/// Alças, desenho e opções, iguais no Avançado e no Desenhar.
+impl Turn {
+    /// Puxa a alça `handle` de `from` até `at`. Parte sempre do começo do arraste.
+    pub fn pull(&self, handle: usize, from: P, at: P, m: Modifiers) -> Self {
+        let (shift, alt) = (m.shift, m.alt);
+        let mut new = self.clone();
+        // Ctrl entorta sem trocar o modo na barra: lados inclinam, cantos vão para onde quiser.
+        let ctrl = (m.ctrl || m.command) && self.mode == 0 && handle < 8;
+        if ctrl {
+            new.set_mode(if handle.is_multiple_of(2) { 2 } else { 1 });
+            if let Some(b) = new.bend_to(handle, from, at) {
+                new.bend = b;
+            }
+        }
+        match handle {
+            _ if ctrl => {}
+            PIVOT => {
+                let p = self.unit(self.uncarry(at));
+                // Perto de um canto, de um lado ou do meio, o ponto encaixa.
+                new.pivot = p.map(|v| {
+                    let near = [0., 0.5, 1.].into_iter().find(|s| (v - s).abs() < 0.03);
+                    near.filter(|_| !alt).unwrap_or(v)
+                });
+            }
+            9 => new.center = [0, 1].map(|k| self.center[k] + at[k] - from[k]),
+            8 => {
+                let c = self.pivot_at();
+                let turn = |p: [f64; 2]| (p[1] - c[1]).atan2(p[0] - c[0]).to_degrees();
+                new.angle = self.angle + turn(at) - turn(from);
+                if shift {
+                    new.angle = (new.angle / 15.).round() * 15.;
+                }
+                new.spin((new.angle + 180.).rem_euclid(360.) - 180., c);
+            }
+            h if self.mode != 0 => {
+                if let Some(b) = self.bend_to(h - if h >= 10 { 10 } else { 0 }, from, at) {
+                    new.bend = b;
+                }
+            }
+            h => {
+                let e = super::view::EDGES[h];
+                let a = self.area;
+                let size = [f64::from(a.w()), f64::from(a.h())];
+                let to = |e: [f64; 2]| {
+                    [
+                        f64::from(a.x0) + e[0] * size[0],
+                        f64::from(a.y0) + e[1] * size[1],
+                    ]
+                };
+                // O lado oposto fica parado; com Alt, fica o centro.
+                let fixed = if alt {
+                    [0.5; 2]
+                } else {
+                    [1. - e[0], 1. - e[1]]
+                };
+                let anchor = self.carry(to(fixed));
+                let (s, c) = self.angle.to_radians().sin_cos();
+                let (dx, dy) = (at[0] - anchor[0], at[1] - anchor[1]);
+                let own = [c * dx + s * dy, c * dy - s * dx];
+                for k in 0..2 {
+                    let span = (e[k] - fixed[k]) * size[k];
+                    if e[k] != 0.5 && span != 0. {
+                        let v = own[k] / span;
+                        new.scale[k] = if v.abs() < 0.01 {
+                            0.01_f64.copysign(v)
+                        } else {
+                            v
+                        };
+                    }
+                }
+                let corner = e[0] != 0.5 && e[1] != 0.5;
+                if corner && !shift {
+                    // Os cantos guardam a proporção; Shift solta.
+                    let k = [0, 1].map(|k| new.scale[k] / self.scale[k]);
+                    let k = if k[0].abs() > k[1].abs() { k[0] } else { k[1] };
+                    new.scale = self.scale.map(|v| v * k);
+                }
+                let moved = new.carry(to(fixed));
+                for k in 0..2 {
+                    new.center[k] += anchor[k] - moved[k];
+                }
+            }
+        }
+        new
+    }
+    /// Alça de girar e o ponto da borda de onde ela sai.
+    fn knob(&self, seen: Seen) -> (Pos2, Pos2) {
+        let a = self.area;
+        let top = seen(self.place([f64::from(a.x0 + a.x1) / 2., f64::from(a.y0)]));
+        let d = top - seen(self.center);
+        let d = if d.length() < 1. {
+            vec2(0., -1.)
+        } else {
+            d.normalized()
+        };
+        (top + d * 26., top)
+    }
+    /// Alça sob o ponteiro: 0 a 7 na borda, 8 gira, 9 move, de 10 em diante a malha.
+    pub fn grip(&self, seen: Seen, p: Pos2, pivot: bool) -> usize {
+        if pivot && seen(self.pivot_at()).distance(p) < 10. {
+            return PIVOT;
+        }
+        if self.knob(seen).0.distance(p) < 12. {
+            return 8;
+        }
+        let spots: Vec<Pos2> = self.handles().into_iter().map(seen).collect();
+        if spots.len() == 16 {
+            let near = |i: &usize| spots[*i].distance(p);
+            if let Some(i) = (0..16).min_by(|a, b| near(a).total_cmp(&near(b)))
+                && near(&i) < 12.
+            {
+                return 10 + i;
+            }
+        } else {
+            // Os cantos ganham dos lados quando a peça é pequena.
+            for h in [0, 2, 4, 6, 1, 3, 5, 7] {
+                if spots[h].distance(p) < 10. {
+                    return h;
+                }
+            }
+        }
+        // Dentro do contorno move; fora dele, gira.
+        let ring: Vec<Pos2> = self.outline(self.area).into_iter().map(seen).collect();
+        let mut inside = false;
+        for (i, a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                inside = !inside;
+            }
+        }
+        if inside { 9 } else { 8 }
+    }
+    pub fn cursor(&self, seen: Seen, p: Pos2, pivot: bool) -> CursorIcon {
+        match self.grip(seen, p, pivot) {
+            8 if self.mode == 0 => CursorIcon::Grab,
+            8 => CursorIcon::Default,
+            9 | PIVOT => CursorIcon::Move,
+            _ => CursorIcon::Crosshair,
+        }
+    }
+    pub fn paint(&self, p: &egui::Painter, seen: Seen, pivot: bool) {
+        let two = |points: Vec<Pos2>| {
+            let wide = Stroke::new(3_f32, Color32::WHITE);
+            p.add(Shape::line(points.clone(), wide));
+            p.add(Shape::line(points, Stroke::new(1.25_f32, SELECAO)));
+        };
+        let mut ring: Vec<_> = self.outline(self.area).into_iter().map(seen).collect();
+        ring.push(ring[0]);
+        two(ring);
+        let (knob, top) = self.knob(seen);
+        two(vec![top, knob]);
+        let white = Stroke::new(2_f32, Color32::WHITE);
+        p.circle(knob, 6., CLARO.primaria, white);
+        let spots = self.handles();
+        if spots.len() == 16 {
+            let thin = Stroke::new(1_f32, SELECAO);
+            for k in 0..4 {
+                let row: Vec<_> = (0..4).map(|i| seen(spots[k * 4 + i])).collect();
+                let column: Vec<_> = (0..4).map(|i| seen(spots[i * 4 + k])).collect();
+                p.add(Shape::line(row, thin));
+                p.add(Shape::line(column, thin));
+            }
+        }
+        for q in spots {
+            let r = Rect::from_center_size(seen(q), Vec2::splat(9.));
+            let edge = Stroke::new(1.5_f32, SELECAO);
+            p.rect(r, 1., Color32::WHITE, edge, StrokeKind::Middle);
+        }
+        if pivot {
+            paint_pivot(p, seen(self.pivot_at()));
+        }
+    }
+    /// Modo, tamanho, giro e ponto central. Devolve se o desenho muda.
+    pub fn options(&mut self, ui: &mut Ui, pivot: &mut bool) -> bool {
+        use crate::ui::Check;
+        let mut changed = false;
+        let mut mode = self.mode;
+        let list = egui::ComboBox::from_id_salt("modo da transformação")
+            .selected_text(MODES[mode].0)
+            .width(110.)
+            .show_ui(ui, |ui| {
+                for (i, (name, hint)) in MODES.into_iter().enumerate() {
+                    ui.selectable_value(&mut mode, i, name).on_hover_text(hint);
+                }
+            });
+        crate::help::spot(ui, list.response.rect, "Modo da transformação");
+        if mode != self.mode {
+            self.set_mode(mode);
+            changed = true;
+        }
+        for (axis, name) in ["Largura", "Altura"].into_iter().enumerate() {
+            let mut v = self.scale[axis] as f32 * 100.;
+            if super::tools::field(ui, name, &mut v, -2000. ..=2000., "%", 0.5) && v.abs() >= 1. {
+                self.scale[axis] = f64::from(v) / 100.;
+                changed = true;
+            }
+        }
+        let mut v = self.angle as f32;
+        if super::tools::field(ui, "Giro", &mut v, -360. ..=360., "°", 0.5) {
+            let at = self.pivot_at();
+            self.spin(f64::from(v), at);
+            changed = true;
+        }
+        let shown = ui
+            .check(pivot, "Ponto central")
+            .on_hover_text("Mostra o ponto em volta do qual tudo gira. Arraste para mudar.");
+        if shown.changed() && !*pivot {
+            // Escondido, o giro volta a ser em volta do meio.
+            self.pivot = [0.5; 2];
+        }
+        changed
+    }
+}
+/// Alvo do ponto central.
+pub(crate) fn paint_pivot(p: &egui::Painter, at: Pos2) {
+    for (ink, wide) in [(Color32::WHITE, 3.5_f32), (CLARO.primaria, 1.5)] {
+        let line = Stroke::new(wide, ink);
+        p.circle_stroke(at, 6., line);
+        for d in [vec2(10., 0.), vec2(0., 10.)] {
+            p.line_segment([at - d, at - d * 0.2], line);
+            p.line_segment([at + d * 0.2, at + d], line);
+        }
+    }
 }
 
 #[cfg(test)]

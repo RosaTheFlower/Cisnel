@@ -147,7 +147,7 @@ impl App {
             };
             let sense = if on { Sense::click() } else { Sense::hover() };
             let res = ui.interact(r, ui.id().with(("padrão", k)), sense);
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 egui::WidgetInfo::selected(egui::WidgetType::Button, on, picked, name)
             });
             let p = ui.painter();

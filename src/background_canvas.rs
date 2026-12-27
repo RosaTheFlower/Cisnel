@@ -552,7 +552,7 @@ impl Session {
                 egui::Stroke::new(1_f32, t(ui).borda_forte)
             };
             p.rect_stroke(r.shrink(3.), 3., line, egui::StrokeKind::Middle);
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 let on = self.backdrop == kind;
                 egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip)
             });

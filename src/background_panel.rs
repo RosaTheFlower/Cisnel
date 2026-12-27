@@ -429,7 +429,7 @@ impl Session {
                         );
                     }
                 }
-                res.widget_info(|| {
+                crate::help::info(&res, || {
                     egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Remover cor")
                 });
                 if res

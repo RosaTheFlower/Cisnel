@@ -573,6 +573,7 @@ impl App {
     }
     pub fn render(&mut self, ctx: &egui::Context) {
         keys::sync(&self.settings.keys, self.arte.open);
+        self.help_keys(ctx);
         theme::apply(
             ctx,
             self.desktop.tema,
@@ -585,7 +586,7 @@ impl App {
         }
         self.clip_requests(ctx);
         self.sync_studio();
-        if !self.background_open() && !self.finder.open {
+        if !self.background_open() && !self.finder.open && !self.help.asking && !self.help.book {
             self.shortcuts(ctx);
         }
         let dropped = self.background_drop(ctx);
@@ -624,6 +625,7 @@ impl App {
         self.data_progress(ctx);
         self.display_error(ctx);
         self.finder_window(ctx);
+        self.help_layer(ctx);
         drop_hint(ctx);
         theme::focus_ring(ctx);
         self.publish_copy(ctx);

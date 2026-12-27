@@ -147,7 +147,7 @@ impl App {
         let (r, res) = ui.allocate_exact_size(size, sense);
         #[cfg(test)]
         crate::ui::marca(ui, &format!("linha {index}"), r);
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::Button, some, active, &tip)
         });
         let ink = theme::face(ui, r, active, res.hovered(), some);

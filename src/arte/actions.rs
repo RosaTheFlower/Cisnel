@@ -76,7 +76,7 @@ impl Studio {
                 }
             });
         let (r, res) = ui.allocate_exact_size(vec2(120., 22.), Sense::click());
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Cores do degradê")
         });
         self.paint_ramp(ui, r);

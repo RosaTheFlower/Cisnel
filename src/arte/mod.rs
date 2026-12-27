@@ -25,7 +25,7 @@ pub mod stage;
 mod styles;
 mod tools;
 mod trial;
-mod turn;
+pub(crate) mod turn;
 mod view;
 pub mod whole;
 

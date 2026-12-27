@@ -81,7 +81,9 @@ fn mixer(ui: &mut Ui, color: &mut [u8; 4], alpha: bool) -> bool {
 /// O quadrado da cor, que serve de botão.
 pub(crate) fn sample(ui: &mut Ui, color: [u8; 4]) -> Response {
     let (r, res) = ui.allocate_exact_size(vec2(36., 24.), Sense::click());
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, "Cor"));
+    crate::help::info(&res, || {
+        egui::WidgetInfo::labeled(egui::WidgetType::ColorButton, true, "Cor")
+    });
     let inside = r.shrink(3.);
     let p = ui.painter();
     let c = t(ui);

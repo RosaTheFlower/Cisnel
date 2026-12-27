@@ -126,7 +126,7 @@ impl App {
         let (r, res) = ui.allocate_exact_size(size, Sense::click());
         let label = self.doc.board_name(i);
         let on = i == self.doc.board();
-        res.widget_info(|| {
+        crate::help::info(&res, || {
             egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label.as_str())
         });
         if !ui.is_rect_visible(r) {
@@ -433,7 +433,7 @@ impl App {
             let r = Rect::from_min_max(to(a.min), to(a.max));
             let id = ui.id().with(("no mapa", self.doc.board_id(i)));
             let res = ui.interact(r.intersect(area), id, Sense::click_and_drag());
-            res.widget_info(|| {
+            crate::help::info(&res, || {
                 let on = i == self.doc.board();
                 let name = self.doc.board_name(i);
                 egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)

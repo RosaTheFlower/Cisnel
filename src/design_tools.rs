@@ -27,6 +27,9 @@ const GROUPS: &[&[(Tool, &str)]] = &[
         (Tool::Polyline, "Polilinha • P"),
         (Tool::Bezier, "Curva • C"),
         (Tool::Arc, "Arco • Shift+A"),
+        (Tool::ArcBend, "Arco por três pontos"),
+        (Tool::Wave, "Onda"),
+        (Tool::Zigzag, "Ziguezague"),
     ],
     &[
         (Tool::Pencil, "Lápis • F"),
@@ -99,6 +102,9 @@ fn icon(tool: Tool) -> Icon {
         Tool::Polyline => Icon::Polyline,
         Tool::Bezier => Icon::Curve,
         Tool::Arc => Icon::Arc,
+        Tool::ArcBend => Icon::ArcBend,
+        Tool::Wave => Icon::Wave,
+        Tool::Zigzag => Icon::Zigzag,
         Tool::Pencil => Icon::Pencil,
         Tool::Smooth => Icon::Smooth,
         Tool::Text => Icon::Text,
@@ -156,7 +162,7 @@ fn tool(app: &mut App, ui: &mut Ui, rect: Rect, group: &[(Tool, &'static str)]) 
                 let on = candidate == app.tool;
                 let (r, res) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 32.), Sense::click());
-                res.widget_info(|| {
+                crate::help::info(&res, || {
                     egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
                 });
                 let ink = crate::theme::face(ui, r, on, res.hovered(), true);
@@ -272,8 +278,9 @@ fn button(
             .with(("ferramenta", cell.min.x as i32, cell.min.y as i32)),
         Sense::click(),
     );
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
+    crate::help::info(&response, || {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label)
+    });
     let ink = rails::face(ui, cell, true, active, response.hovered());
     let size = 24_f32.min(cell.height() - 14.);
     match face {

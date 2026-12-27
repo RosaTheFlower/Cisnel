@@ -137,7 +137,7 @@ impl App {
                             let mark = egui::Rect::from_min_size(r.min, vec2(26., 26.));
                             let body = egui::Rect::from_min_max(mark.right_top(), r.max);
                             let res = ui.interact(body, id, Sense::click());
-                            res.widget_info(|| {
+                            crate::help::info(&res, || {
                                 egui::WidgetInfo::selected(
                                     egui::WidgetType::SelectableLabel,
                                     true,
@@ -160,7 +160,7 @@ impl App {
                             }
                             let pick = ui.interact(mark, id.with("fonte"), Sense::click());
                             let tip = "Copiar deste momento com o Pincel do histórico";
-                            pick.widget_info(|| {
+                            crate::help::info(&pick, || {
                                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip)
                             });
                             let on = match (&self.arte.past, &list[i]) {
