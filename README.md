@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="https://github.com/RosaTheFlower/Cisnel/releases"><b>Baixar</b></a> &nbsp;•&nbsp;
+  <a href="#veja-funcionando"><b>Vídeos</b></a> &nbsp;•&nbsp;
   <a href="docs/MANUAL.md"><b>Manual</b></a> &nbsp;•&nbsp;
   <a href="#atalhos"><b>Atalhos</b></a> &nbsp;•&nbsp;
   <a href="docs/COMPILAR.md"><b>Compilar</b></a> &nbsp;•&nbsp;
@@ -13,10 +14,11 @@
 
 O Cisnel desenha, prepara a impressão com marcas de registro e envia o corte para plotters de mesa. Serve para adesivos, etiquetas, convites, caixas, topos de bolo, cartões, strass e o que mais couber na folha.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/inicio-claro.png">
-  <img src="docs/imagens/inicio-escuro.png" alt="Tela de Início do Cisnel, com projetos abertos, folhas prontas e arquivos recentes" width="100%">
-</picture>
+**De uma imagem ao caminho da lâmina, em menos de meio minuto:**
+
+<a href="docs/videos/adesivo.mp4"><img src="docs/videos/adesivo.webp" alt="Vídeo: um cisne em PNG ganha uma borda paralela sem bicos, e a tela Enviar mostra a lâmina percorrendo a linha" width="100%"></a>
+
+<p align="center"><sub>Os vídeos deste README são gravações do programa. Clique em um para ver em qualidade maior, ou veja <a href="docs/videos/cisnel.mp4">todos em seguida</a>, em dois minutos e sem som.</sub></p>
 
 ## Por que ele existe
 
@@ -63,6 +65,23 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
   </tr>
   <tr>
     <td width="33%" valign="top">
+      <img src="docs/imagens/c-linhas.svg" width="40" alt=""><br>
+      <b>Linha por linha</b><br>
+      Separe os lados de uma forma, mude a cor, a espessura e o tracejado de cada um e junte de novo sem perder nada.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-enviar.svg" width="40" alt=""><br>
+      <b>Prévia do corte</b><br>
+      Toque o caminho da lâmina, mude força e velocidade ali mesmo e mande um teste antes do trabalho.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/imagens/c-ajuda.svg" width="40" alt=""><br>
+      <b>Manual em cada botão</b><br>
+      Clique na interrogação e depois em qualquer coisa da tela. A página dela abre com passos e exemplos.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
       <img src="docs/imagens/c-conversor.svg" width="40" alt=""><br>
       <b>Conversor de arquivos</b><br>
       Troca o formato de um ou de muitos arquivos, sem gravar por cima.
@@ -82,21 +101,30 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 
 ## Veja funcionando
 
-**A borda segue o desenho do PNG, não o quadrado dele.**
+**Cada lado da forma com o próprio estilo.** São 12 tipos de linha, com as medidas do traço em milímetros. Juntar as linhas não apaga o que você mudou.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/borda-claro.png">
-  <img src="docs/imagens/borda-escuro.png" alt="Borda paralela em volta de um cisne em PNG, seguindo o contorno do desenho" width="100%">
-</picture>
+<a href="docs/videos/linhas.mp4"><img src="docs/videos/linhas.webp" alt="Vídeo: um quadrado é separado em quatro lados, dois ganham tracejados diferentes e tudo volta a ser uma forma só" width="100%"></a>
+
+**Encaixe de Peças.** Neste exemplo, 12 peças que ocupavam 297 mm de altura passam a usar 75 mm.
+
+<a href="docs/videos/encaixe.mp4"><img src="docs/videos/encaixe.webp" alt="Vídeo: doze peças espalhadas na folha são arrumadas no alto dela" width="100%"></a>
+
+**A aba Avançado pinta em camadas, e as camadas são peças do desenho.**
+
+<a href="docs/videos/avancado.mp4"><img src="docs/videos/avancado.webp" alt="Vídeo: traços coloridos são pintados em volta de um cisne e depois movidos como uma peça no Desenhar" width="100%"></a>
+
+**Pergunte ao programa.** A interrogação destaca tudo o que dá para usar, e <kbd>F1</kbd> abre o manual com busca.
+
+<a href="docs/videos/ajuda.mp4"><img src="docs/videos/ajuda.webp" alt="Vídeo: a tela destaca os botões, um clique abre a página Borda paralela do manual, e a busca encontra strass" width="100%"></a>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <b>Encaixe de Peças</b><br>
-      Neste exemplo, 12 peças que ocupavam 297 mm de altura passam a usar 75 mm.<br><br>
+      <b>Início</b><br>
+      Folhas prontas para cada tipo de trabalho e os arquivos recentes em miniatura.<br><br>
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/imagens/encaixe-claro.png">
-        <img src="docs/imagens/encaixe-escuro.png" alt="Janela Encaixe de Peças com doze peças arrumadas no alto da folha" width="100%">
+        <source media="(prefers-color-scheme: light)" srcset="docs/imagens/inicio-claro.png">
+        <img src="docs/imagens/inicio-escuro.png" alt="Tela de Início do Cisnel, com folhas prontas e arquivos recentes" width="100%">
       </picture>
     </td>
     <td width="50%" valign="top">
@@ -109,13 +137,6 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
     </td>
   </tr>
 </table>
-
-**A aba Avançado pinta em camadas, e as camadas são peças do desenho.**
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/imagens/av-claro.png">
-  <img src="docs/imagens/av-escuro.png" alt="Aba Avançado com pincel, camadas e um cisne" width="100%">
-</picture>
 
 ## Do arquivo ao corte
 
