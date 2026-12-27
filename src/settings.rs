@@ -121,6 +121,8 @@ pub struct Settings {
     pub(super) recent_fonts: Vec<String>,
     /// Procurar versão nova ao abrir o programa.
     pub(crate) updates: Option<bool>,
+    /// Projetos com o ícone do Cisnel e abertos por ele com dois cliques. Sem escolha, sim.
+    pub(crate) open_projects: Option<bool>,
     pub(super) panels: std::collections::BTreeMap<String, [f32; 4]>,
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
@@ -218,6 +220,9 @@ impl Settings {
     /// Sem escolha feita, o programa procura versões novas.
     pub(crate) fn seeks(&self) -> bool {
         self.updates.unwrap_or(true)
+    }
+    pub(crate) fn opens_projects(&self) -> bool {
+        self.open_projects.unwrap_or(true)
     }
     pub fn outline_defaults() -> Self {
         Self {
@@ -560,6 +565,7 @@ impl App {
                     "dpi",
                     0,
                 );
+                self.project_settings(ui);
                 self.update_settings(ui);
                 title(ui, "Arquivos recentes");
                 let some = !self.settings.recent.is_empty();
@@ -1121,6 +1127,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "inspector_width",
         "layers_loose",
         "layers_pinned",
+        "open_projects",
         "panel_magnet",
         "pick_with",
         "send_images",

@@ -24,6 +24,9 @@ mod dialog;
 mod editing;
 mod embroidery;
 mod figures;
+// Só o Windows usa o registro. Nos outros sistemas ficam os testes.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod file_type;
 mod finder;
 mod font_maker;
 mod freehand;
@@ -1086,6 +1089,9 @@ impl App {
     }
 }
 fn main() -> eframe::Result {
+    if let Some(code) = file_type::asked(std::env::args_os().nth(1).as_deref()) {
+        std::process::exit(code);
+    }
     let runtime = components::Session;
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verificar-portatil")) {
         let result = portable_check::verify();
@@ -1142,6 +1148,7 @@ fn main() -> eframe::Result {
                 app.run(|a| a.open(file.into()));
             }
             app.run(App::start_recovery);
+            app.greet_projects();
             app.greet_updates(&cc.egui_ctx);
             Ok(Box::new(app))
         }),

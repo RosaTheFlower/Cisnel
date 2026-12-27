@@ -1,6 +1,6 @@
 # Termos de uso e privacidade
 
-Valem para o Cisnel a partir da versão 0.13.0. Última mudança: 26 de dezembro de 2026.
+Valem para o Cisnel a partir da versão 0.16.0. Última mudança: 27 de dezembro de 2026.
 
 ## Em poucas linhas
 
@@ -25,6 +25,7 @@ Quem distribuir o Cisnel, igual ou mudado, precisa manter os avisos, entregar o 
 ## Seus arquivos
 
 - Os projetos ficam onde você salvar. O programa também guarda preferências, histórico e cópias de recuperação na pasta Cisnel dos dados locais do seu usuário no Windows.
+- Para os projetos .cisnel terem ícone próprio e abrirem com dois cliques, o programa registra esse tipo de arquivo no Windows, só para o seu usuário. Você pode desfazer em Preferências, na página Geral.
 - Faça cópias do que é importante. A recuperação ajuda depois de uma queda, mas não é uma cópia de segurança.
 - A gravação em STUDIO3 é experimental. Guarde sempre o projeto em .cisnel.
 
@@ -35,7 +36,7 @@ Quem distribuir o Cisnel, igual ou mudado, precisa manter os avisos, entregar o 
 - Você pode desligar essa consulta no próprio aviso ou em Preferências, na página Geral, e procurar só quando quiser. Nada é baixado sem você pedir.
 - O Remover fundo e a Figura principal rodam no seu computador. Suas fotos não saem dele.
 - O programa procura máquinas por USB ou Bluetooth só quando você pede.
-- Para apagar tudo o que o programa guardou, feche-o e apague a pasta Cisnel dos dados locais.
+- Para apagar tudo o que o programa guardou, desligue a abertura dos arquivos .cisnel em Preferências, feche o programa e apague a pasta Cisnel dos dados locais.
 
 ## Arte de outras pessoas
 

@@ -21,4 +21,4 @@ Itens do programa com licença que pede o código-fonte. Os textos das licenças
 
 - **Inkscape.** O endereço é o da página da versão. Falta o do arquivo de código. Só afeta o pacote completo.
 - **Bibliotecas da Microsoft.** O pacote leva `vcruntime140*.dll` e `msvcp140.dll`, sem mudança no conteúdo, vindas do Python e do NumPy. O NumPy muda o nome do arquivo, e o pacote leva também uma cópia com o nome original. O fórum da Microsoft não confirma nem proíbe a troca de nome e manda perguntar ao setor de licenças deles: <https://learn.microsoft.com/answers/a/12927432>. A saída sem dúvida é pedir o Visual C++ Redistributable a quem instala.
-- **Scripts de montagem do EXE.** Não ficam no repositório. Devem ir junto de cada versão publicada, em um ZIP ao lado do executável, porque as licenças GPL e AGPL dos componentes pedem o que é preciso para refazer o pacote.
+- **Scripts de montagem do EXE.** Não ficam no repositório. Vão junto de cada versão publicada, no `Cisnel-montagem.zip`, porque as licenças GPL dos componentes pedem o que é preciso para refazer o pacote. Conferir se o arquivo está na página antes de publicar.

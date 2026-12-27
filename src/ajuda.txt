@@ -82,9 +82,10 @@ Alterna entre o tema Preto e o Branco. Só muda a cor do programa: a folha e as 
 == Preferências
 ! Settings
 Tudo o que vale para o programa inteiro, e não só para um projeto. O menu da esquerda separa por assunto, e o que você muda já fica valendo.
-* Geral: Unidade das medidas, resolução das imagens, atualizações e arquivos recentes.
+* Geral: Unidade das medidas, resolução das imagens, abertura dos projetos, atualizações e arquivos recentes.
 * mm; cm; pol.: A unidade usada em todas as medidas do programa.
 * Resolução das imagens: Quantos pontos por polegada têm as imagens que o Cisnel grava. 300 serve para imprimir.
+* Abrir arquivos .cisnel com este programa: Põe nos projetos o ícone de papel com o cisne e abre com dois cliques. Desligado, o Windows volta ao ícone comum.
 * Procurar versão nova ao abrir o programa: Avisa quando sai uma versão nova. Nada é instalado sem você pedir.
 * Procurar agora: Confere se há versão nova neste momento.
 * Limpar arquivos recentes: Esvazia a lista do Início. Os arquivos continuam no computador.

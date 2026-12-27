@@ -151,8 +151,8 @@ Ele também é livre. Se um dia o projeto parar, o código continua aqui, e os s
 > [!IMPORTANT]
 > **O corte físico ainda não foi validado.** A simulação cobre as CAMEO 1 a 5, com as variantes Plus, Pro e Alpha, e as Portrait 1 a 4. Faça sempre um corte de teste. O que falta conferir está em [ROADMAP.md](ROADMAP.md).
 
-- Precisa de Windows 10 ou 11, de 64 bits. É um arquivo só, sem instalação.
-- O EXE não tem assinatura digital paga, e o Windows pode avisar que não conhece o programa. Baixe só da página de [Releases](https://github.com/RosaTheFlower/Cisnel/releases).
+- Precisa de Windows 10 ou 11, de 64 bits. O `Cisnel.exe` é um arquivo só e roda sem instalar. O `Cisnel-Instalador.exe` põe o mesmo programa no menu Iniciar.
+- O EXE não tem assinatura digital paga, e o Windows pode avisar que não conhece o programa. Para abrir, clique em **Mais informações** e em **Executar assim mesmo**. Baixe só da página de [Releases](https://github.com/RosaTheFlower/Cisnel/releases).
 - PDF e AI abrem direto, já como peças. EPS pede o Ghostscript instalado, e CDR pede o Inkscape.
 - Projetos são salvos em `.cisnel`. Gravar em STUDIO3 é experimental.
 

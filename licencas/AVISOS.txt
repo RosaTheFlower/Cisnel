@@ -813,6 +813,7 @@ Roda em um processo Python separado do editor. O módulo próprio, `src/plotter.
 | [Inkscape](https://inkscape.org/), só no pacote completo | Projeto Inkscape | 1.4.4 | GPL-3.0 no conjunto. [Aviso](licencas/Inkscape-COPYING.txt) e [texto](LICENSE) | Converte PDF, AI, EPS e CDR |
 | [Ghostscript](https://ghostscript.com/), só no pacote completo | Artifex Software | 10.08.1 | [AGPL-3.0](licencas/AGPL-3.0-Ghostscript.txt) | Lê EPS e AI em PostScript |
 | Bibliotecas de execução do Visual C++ | Microsoft | as do Python e do NumPy | Termos da Microsoft, ainda por conferir | DLLs que o Python, o NumPy e o Ghostscript usam |
+| [Inno Setup](https://jrsoftware.org/isinfo.php), só no instalador | Jordan Russell e Martijn Laan | 7.1.1 | [Licença do Inno Setup](https://jrsoftware.org/files/is/license.txt) | Monta o instalador e a desinstalação |
 
 Os componentes que o Inkscape traz dentro da pasta dele mantêm os próprios arquivos de licença lá.
 
@@ -851,7 +852,7 @@ Itens do programa com licença que pede o código-fonte. Os textos das licenças
 
 - **Inkscape.** O endereço é o da página da versão. Falta o do arquivo de código. Só afeta o pacote completo.
 - **Bibliotecas da Microsoft.** O pacote leva `vcruntime140*.dll` e `msvcp140.dll`, sem mudança no conteúdo, vindas do Python e do NumPy. O NumPy muda o nome do arquivo, e o pacote leva também uma cópia com o nome original. O fórum da Microsoft não confirma nem proíbe a troca de nome e manda perguntar ao setor de licenças deles: <https://learn.microsoft.com/answers/a/12927432>. A saída sem dúvida é pedir o Visual C++ Redistributable a quem instala.
-- **Scripts de montagem do EXE.** Não ficam no repositório. Devem ir junto de cada versão publicada, em um ZIP ao lado do executável, porque as licenças GPL e AGPL dos componentes pedem o que é preciso para refazer o pacote.
+- **Scripts de montagem do EXE.** Não ficam no repositório. Vão junto de cada versão publicada, no `Cisnel-montagem.zip`, porque as licenças GPL dos componentes pedem o que é preciso para refazer o pacote. Conferir se o arquivo está na página antes de publicar.
 
 ==============================================================================
 licencas/AGPL-3.0-Ghostscript.txt

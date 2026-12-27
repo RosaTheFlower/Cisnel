@@ -100,6 +100,7 @@ Roda em um processo Python separado do editor. O módulo próprio, `src/plotter.
 | [Inkscape](https://inkscape.org/), só no pacote completo | Projeto Inkscape | 1.4.4 | GPL-3.0 no conjunto. [Aviso](licencas/Inkscape-COPYING.txt) e [texto](LICENSE) | Converte PDF, AI, EPS e CDR |
 | [Ghostscript](https://ghostscript.com/), só no pacote completo | Artifex Software | 10.08.1 | [AGPL-3.0](licencas/AGPL-3.0-Ghostscript.txt) | Lê EPS e AI em PostScript |
 | Bibliotecas de execução do Visual C++ | Microsoft | as do Python e do NumPy | Termos da Microsoft, ainda por conferir | DLLs que o Python, o NumPy e o Ghostscript usam |
+| [Inno Setup](https://jrsoftware.org/isinfo.php), só no instalador | Jordan Russell e Martijn Laan | 7.1.1 | [Licença do Inno Setup](https://jrsoftware.org/files/is/license.txt) | Monta o instalador e a desinstalação |
 
 Os componentes que o Inkscape traz dentro da pasta dele mantêm os próprios arquivos de licença lá.
 

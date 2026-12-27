@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.15.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.16.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -13,6 +13,7 @@ Versão 0.15.0. A lista completa de atalhos está em **Ajuda → Atalhos de tecl
 O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, clique em um arquivo recente ou use **Abrir arquivo…**. Os recentes têm filtro por tipo e busca pelo nome. Também dá para arrastar um arquivo para a janela ou colar com Ctrl+V uma imagem, um arquivo de arte ou um SVG copiado em outro programa.
 
 - Projetos são salvos em `.cisnel`. Os antigos, `.rustcut` e `.srust`, abrem e salvam igual. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
+- No Windows, os projetos aparecem com um ícone próprio, um papel com o cisne branco e vermelho, e abrem com dois cliques. Isso vale para a cópia portátil e para a instalada, e se ajusta sozinho quando você abre o Cisnel de outra pasta. Se há uma cópia instalada, ela continua dona dos projetos. Para desligar, use **Preferências → Geral → Abrir arquivos .cisnel com este programa**.
 - Cada projeto abre em uma aba, com histórico e zoom próprios. As abas continuam à vista no Início e na Biblioteca, e um clique leva de volta ao desenho. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
 - As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. Arraste a borda dele para alargar. Solto em uma janela, ele gruda de leve nos lados e nos cantos, e isso pode ser desligado em **Preferências → Aparência**. Se faltar espaço, as últimas seções ficam em **Mais**, e todas estão no menu **Painéis**.
 - **Toda mudança vale na hora.** Mexa no controle e veja a peça mudar. **Cancelar** volta ao que era, e Ctrl+Z desfaz o ajuste inteiro de uma vez.
@@ -24,6 +25,7 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - Em **Preferências → Atalhos**, clique em uma tecla e aperte a nova. Se ela já era de outro comando, o programa avisa e aquele fica sem tecla. Dá para voltar um atalho ou todos ao padrão. Recortar, copiar e colar não mudam.
 - **Atualizações:** ao abrir, o programa vê se há uma versão nova e pergunta se quer instalar. Ele baixa, confere o arquivo, fecha e abre na versão nova, sem mexer em projetos e preferências. **Não procurar mais** desliga o aviso. Em **Preferências → Geral** dá para ligar de novo ou usar **Procurar agora…**, que também está no menu **Ajuda**.
 - O programa guarda cópias das abas alteradas a cada 20 segundos. Depois de uma interrupção, ele oferece a recuperação ao abrir. **Arquivo → Recuperar projetos…** procura de novo.
+- **Instalado ou portátil.** O `Cisnel.exe` roda direto, de qualquer pasta sua. O `Cisnel-Instalador.exe` põe o mesmo programa no menu Iniciar, só para o seu usuário e sem pedir administrador. Para tirar, use **Configurações → Aplicativos** do Windows. Projetos e preferências não são apagados. Os dois se atualizam do mesmo jeito.
 - Preferências, biblioteca, histórico e recuperação ficam em `%LOCALAPPDATA%\Cisnel`. Na primeira vez, os dados de uma versão anterior são copiados para lá e a pasta antiga fica como estava.
 
 ## Desenhar

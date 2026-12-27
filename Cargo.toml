@@ -1,6 +1,6 @@
 [package]
 name = "cisnel"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 description = "Editor vetorial e de corte para Windows"
 license = "GPL-3.0-or-later"
@@ -40,7 +40,7 @@ rten-tensor = { version = "0.24", optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = {version = "0.61.2", features = ["Win32_System_LibraryLoader"]}
+windows-sys = {version = "0.61.2", features = ["Win32_Foundation","Win32_System_LibraryLoader","Win32_System_Registry","Win32_UI_Shell"]}
 
 [profile.dev]
 debug = 0
