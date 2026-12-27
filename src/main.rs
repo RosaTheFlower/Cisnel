@@ -34,6 +34,7 @@ mod image_effects;
 mod images;
 mod import;
 mod keys;
+mod lines;
 mod live;
 mod logo;
 mod media;
@@ -145,6 +146,8 @@ enum Gesture {
     Select(Pt),
     Pen,
     Node(usize, usize, usize, curves::Handle),
+    /// Linhas soltas: onde a mão começou e como cada uma era.
+    Lines(Pt, Vec<(lines::LineId, curves::Contour)>),
     Resize(Bounds, usize, Vec<Shape>),
     Rotate(Pt, f64, Vec<Shape>),
     /// Ponto anterior ao arrastar a sombra viva.

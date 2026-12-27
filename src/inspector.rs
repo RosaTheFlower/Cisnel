@@ -413,12 +413,10 @@ impl App {
                 Some(sections::PARALELA) => self.offset_panel(ui),
                 _ => self.transform_panel(ui),
             },
-            Panel::Paths => {
-                self.advanced_edit(ui);
-                if self.sel.is_empty() {
-                    note(ui, "Selecione um caminho para editar os pontos.")
-                }
+            Panel::Paths if self.desktop.section == Some(sections::FERRAMENTA) => {
+                self.tool_panel(ui)
             }
+            Panel::Paths => self.nodes_panel(ui),
             Panel::Media => self.media_panel(ui),
             Panel::Layers => self.layers(ui),
             Panel::Effects => self.effects(ui),

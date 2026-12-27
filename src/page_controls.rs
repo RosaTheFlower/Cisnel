@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::edit_sections::{amount, choice, dropdown, entry, pair, push, share};
+use super::edit_sections::{amount, choice, dropdown, pair, push, share};
 use super::*;
 use egui::{Sense, StrokeKind};
 
@@ -40,16 +40,6 @@ fn constrained_size(size: Pt, mat: &str, constrain: bool, edited: bool) -> Pt {
 
 impl App {
     /// Medidas da ferramenta em uso, quando ela tem alguma.
-    fn tool_settings(&mut self, ui: &mut Ui) {
-        if self.tool != Tool::Arc {
-            return;
-        }
-        heading(ui, "Ferramenta");
-        entry(ui, "Início", &mut self.arc_start, -360. ..=360., "°", 2);
-        entry(ui, "Abertura", &mut self.arc_sweep, 1. ..=359.99, "°", 2);
-        ui.separator();
-    }
-
     fn update_media_size(&mut self, ui: &Ui, size: Pt, drag: Option<usize>) {
         // Keep the initial checkpoint through clamped frames and the release event.
         let key = ui.make_persistent_id(("media-drag", Arc::as_ptr(&self.tab_token)));
@@ -73,7 +63,6 @@ impl App {
 
     pub(super) fn media_settings(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        self.tool_settings(ui);
         heading(ui, "Folha");
         let (mut size, mut edited, mut fit) = (self.doc.size, false, false);
         let selected = SIZES

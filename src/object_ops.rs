@@ -110,7 +110,7 @@ pub(crate) const PATHS: &[Item] = &[
     ("Converter em caminho", ToPath),
     ("Juntar forma vazada", Compound),
     ("Soltar forma vazada", Release),
-    ("Simplificar", Simplify),
+    ("Simplificar pontos", Simplify),
 ];
 
 /// Submenus de Objeto, na ordem da tela. O botão direito mostra os mesmos.
@@ -688,11 +688,10 @@ impl App {
             }
             Link => self.link_selection(),
             Unlink => self.unlink_selection(),
-            Simplify => self.change(|s| {
-                if s.raster.is_none() {
-                    s.simplify(0.25)
-                }
-            }),
+            Simplify => {
+                self.pen.lines.clear();
+                self.trim_points();
+            }
         }
         Ok(())
     }

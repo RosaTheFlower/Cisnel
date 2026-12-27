@@ -39,7 +39,7 @@ static MODELS: [Model; 10] = [
     model("adesivos", "Adesivos impressos", Some([210., 297.]), Panel::Marks, None),
     model("cartao", "Cartão dobrado", SQUARE, Panel::Page, None),
     model("etiquetas", "Etiquetas com furo", SQUARE, Panel::Page, None),
-    model("caneta", "Escrita com caneta", SQUARE, Panel::Paths, None),
+    model("caneta", "Escrita com caneta", SQUARE, Panel::Paths, Some(crate::sections::FERRAMENTA)),
     model("carimbo", "Carimbo", Some([150., 100.]), Panel::Pro, None),
     model("relevo", "Relevo em papel", CARD, Panel::Utility, Some("Relevo")),
     model("foto", "Foto de uma folha", SQUARE, Panel::Image, Some(sections::FOTO)),

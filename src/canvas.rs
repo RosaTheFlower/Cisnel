@@ -1381,35 +1381,27 @@ impl App {
         }
         if self.tool == Tool::Edit {
             self.pen.selected = None;
-            for &i in &self.sel {
-                let shape = &self.doc.shapes[i];
-                if shape.raster.is_some() || shape.hidden || shape.locked {
-                    continue;
+            self.pen.press = None;
+            if let Some((i, j, k, h)) = self.node_at(at, tol, view.k) {
+                if !shift && !self.pen.lines.contains(&(i, j)) {
+                    self.pen.lines = vec![(i, j)];
                 }
-                for (j, path) in shape.paths.iter().enumerate() {
-                    let line;
-                    let contour = if let Some(c) = shape.curves.get(j) {
-                        c
-                    } else {
-                        line = Contour::from_path(path);
-                        &line
-                    };
-                    for (k, n) in contour.nodes.iter().enumerate() {
-                        for (pt, h) in [
-                            (Some(n.point), Handle::Anchor),
-                            (n.incoming, Handle::Incoming),
-                            (n.outgoing, Handle::Outgoing),
-                        ] {
-                            if pt.is_some_and(|v| distance(v, at) < tol) {
-                                self.pen.selected = Some((i, j, k));
-                                self.pen.press = None;
-                                self.gesture = Some(Gesture::Node(i, j, k, h));
-                                return;
-                            }
-                        }
-                    }
-                }
+                self.pen.selected = Some((i, j, k));
+                self.gesture = Some(Gesture::Node(i, j, k, h));
+                return;
             }
+            if let Some(line) = self.line_at(at, tol * 0.7) {
+                if shift || !self.pen.lines.contains(&line) {
+                    self.pick_line(line, shift);
+                }
+                let lines = self.picked_lines();
+                if !lines.is_empty() {
+                    let was = |l: &crate::lines::LineId| (*l, self.contour(*l).into_owned());
+                    self.gesture = Some(Gesture::Lines(snap, lines.iter().map(was).collect()));
+                }
+                return;
+            }
+            self.pen.lines.clear();
         }
         if matches!(self.tool, Tool::Select | Tool::Edit) {
             if let Some(knob) = self.shadow_knob()
@@ -1633,6 +1625,34 @@ impl App {
                     self.pen.press = None;
                 }
             }
+            Gesture::Lines(from, was) => {
+                if self.pen.press.is_none() {
+                    if delta.length() < 2. {
+                        if !release {
+                            self.gesture = Some(gesture);
+                        }
+                        return;
+                    }
+                    self.checkpoint();
+                    self.pen.press = Some(at);
+                }
+                let mut by = [snap[0] - from[0], snap[1] - from[1]];
+                if p.ctx().input(|i| i.modifiers.shift) {
+                    by[usize::from(by[0].abs() > by[1].abs())] = 0.;
+                }
+                for ((i, j), old) in was.iter() {
+                    let shape = &mut self.doc.shapes[*i];
+                    shape.make_editable();
+                    let mut c = old.clone();
+                    c.shift(by);
+                    shape.paths[*j] = c.flatten();
+                    shape.curves[*j] = c;
+                    shape.text = None;
+                }
+                if release {
+                    self.pen.press = None;
+                }
+            }
             Gesture::Shadow(last) => {
                 let step = [at[0] - last[0], at[1] - last[1]];
                 *last = at;
@@ -1794,6 +1814,33 @@ impl App {
         if !release {
             self.gesture = Some(gesture)
         }
+    }
+    /// Os pontos da linha estão juntos demais nesta vista para pegar um só. Eles aparecem
+    /// como marcas, e o arraste move a linha. Aproximar a vista resolve.
+    fn crowded(&self, (i, j): crate::lines::LineId, k: f32) -> bool {
+        let path = &self.doc.shapes[i].paths[j];
+        let long: f64 = path.windows(2).map(|e| distance(e[0], e[1])).sum();
+        long * f64::from(k) < 9. * self.line_points((i, j)) as f64
+    }
+    /// O ponto ou a alça sob o ponteiro, entre os que aparecem.
+    fn node_at(&self, at: Pt, tol: f64, k: f32) -> Option<(usize, usize, usize, Handle)> {
+        for (i, j) in self.lines_in_use() {
+            if self.crowded((i, j), k) {
+                continue;
+            }
+            for (k, n) in self.contour((i, j)).nodes.iter().enumerate() {
+                for (pt, h) in [
+                    (Some(n.point), Handle::Anchor),
+                    (n.incoming, Handle::Incoming),
+                    (n.outgoing, Handle::Outgoing),
+                ] {
+                    if pt.is_some_and(|v| distance(v, at) < tol) {
+                        return Some((i, j, k, h));
+                    }
+                }
+            }
+        }
+        None
     }
     /// Deixa uma cópia no lugar e passa a mexer nela.
     fn copy_in_place(&mut self) {
@@ -2913,21 +2960,35 @@ impl App {
                     egui::StrokeKind::Outside,
                 );
                 if self.tool == Tool::Edit {
-                    for &i in &self.sel {
-                        let s = &self.doc.shapes[i];
-                        if s.raster.is_some() || s.locked || s.hidden {
-                            continue;
-                        }
-                        for (j, path) in s.paths.iter().enumerate() {
-                            let line;
-                            let c = if let Some(c) = s.curves.get(j) {
-                                c
+                    for (i, j) in self.picked_lines() {
+                        let path = &self.doc.shapes[i].paths[j];
+                        let line: Vec<_> = path.iter().map(|&q| view.screen(q)).collect();
+                        // Um fio claro por baixo mostra a linha sobre qualquer cor.
+                        p.add(egui::Shape::line(
+                            line.clone(),
+                            Stroke::new(5_f32, CLARO.painel),
+                        ));
+                        p.add(egui::Shape::line(
+                            line,
+                            Stroke::new(2.5_f32, CLARO.primaria),
+                        ));
+                    }
+                    let room = rect.expand(8.);
+                    for line in self.lines_in_use() {
+                        let c = self.contour(line);
+                        let tight = self.crowded(line, k);
+                        for (at, n) in c.nodes.iter().enumerate() {
+                            let pos = view.screen(n.point);
+                            if !room.contains(pos) {
+                                continue;
+                            }
+                            let on = self.pen.selected == Some((line.0, line.1, at));
+                            if tight && !on {
+                                let r = Rect::from_center_size(pos, Vec2::splat(3.));
+                                p.rect_filled(r.expand(0.75), 0., CLARO.painel);
+                                p.rect_filled(r, 0., SELECAO);
                             } else {
-                                line = Contour::from_path(path);
-                                &line
-                            };
-                            for (k, n) in c.nodes.iter().enumerate() {
-                                paint_node(n, self.pen.selected == Some((i, j, k)));
+                                paint_node(n, on);
                             }
                         }
                     }

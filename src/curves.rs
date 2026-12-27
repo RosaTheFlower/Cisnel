@@ -15,6 +15,8 @@ pub struct Pen {
     pub draft: Contour,
     pub selected: Option<(usize, usize, usize)>,
     pub press: Option<Pt>,
+    /// Linhas escolhidas: a peça e o contorno dela.
+    pub lines: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -130,6 +132,11 @@ impl Contour {
                     .nodes
                     .iter()
                     .any(|n| n.incoming.is_some() || n.outgoing.is_some()))
+    }
+    pub fn shift(&mut self, by: Pt) {
+        for n in &mut self.nodes {
+            n.transform(|p| [p[0] + by[0], p[1] + by[1]]);
+        }
     }
     pub fn trim_ends(&mut self) {
         if !self.closed && !self.nodes.is_empty() {

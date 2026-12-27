@@ -16,6 +16,8 @@ pub(crate) mod figures_panel;
 mod fill_panel;
 #[path = "inspector.rs"]
 pub(crate) mod inspector;
+#[path = "nodes_panel.rs"]
+pub(crate) mod nodes_panel;
 #[path = "page_controls.rs"]
 mod page_controls;
 #[path = "paper_panel.rs"]

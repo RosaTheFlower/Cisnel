@@ -261,7 +261,7 @@ fn closer(b: &[Pt; 4], p: Pt, t: f64) -> f64 {
     }
 }
 /// Uma curva para o trecho todo ou, se ela se afastar demais, duas menores.
-fn fit(line: &[Pt], start: Pt, end: Pt, slack: f64, out: &mut Vec<Node>) {
+pub(crate) fn fit(line: &[Pt], start: Pt, end: Pt, slack: f64, out: &mut Vec<Node>) {
     let n = line.len();
     let put = |b: [Pt; 4], out: &mut Vec<Node>| {
         if let Some(last) = out.last_mut() {

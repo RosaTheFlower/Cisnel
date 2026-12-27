@@ -42,7 +42,14 @@ const OTHER_WORDS: &[(&str, &str)] = &[
         "Repetir",
         "copias duplicar grade espelhar carimbar replicar",
     ),
-    ("Nós e caminhos", "pontos editar curva vetor"),
+    (
+        "Nós e caminhos",
+        "pontos editar curva vetor linha separar simplificar juntar fechar abrir",
+    ),
+    (
+        "Configurações de ferramenta",
+        "ajustes faca borracha caneta arco tamanho lâmina",
+    ),
     ("Vetorizar imagem", "tracar png jpg foto contorno converter"),
     ("Foto da folha", "camera scanner digitalizar"),
     ("Traço à mão e pontos", "caneta desenho hachura rascunho"),

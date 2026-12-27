@@ -247,7 +247,7 @@ impl App {
         if !matches!(self.panel, Panel::Pro | Panel::Warp) {
             return;
         }
-        heading(ui, "Curvar e simplificar");
+        heading(ui, "Curvar");
         if !self.live_on("curvar") {
             self.warp = 0.;
         }
@@ -288,9 +288,6 @@ impl App {
             Ok(())
         });
         self.live_foot(ui, "curvar");
-        if bar(ui, "Simplificar nós", true).clicked() {
-            self.change(|s| s.simplify(0.25))
-        }
     }
     pub fn panel_exports(&mut self, ui: &mut Ui) {
         ui.separator();

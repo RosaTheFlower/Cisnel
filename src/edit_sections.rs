@@ -53,6 +53,9 @@ pub(crate) struct State {
     pick_groups: bool,
     pick_media: bool,
     ghost: Ghost,
+    /// Desvio aceito ao simplificar, em mm, e quantos pontos havia e ficaram.
+    pub slack: f64,
+    pub trimmed: [usize; 2],
     /// Raio, peças de origem e sangria já calculada.
     bleed: (Option<f64>, Vec<Shape>, Vec<Shape>),
 }
@@ -87,6 +90,8 @@ impl Default for State {
             pick_groups: true,
             pick_media: true,
             ghost: Default::default(),
+            slack: lines::UNSEEN,
+            trimmed: [0; 2],
             bleed: Default::default(),
         }
     }
@@ -533,7 +538,7 @@ pub(crate) fn act_on(ui: &mut Ui, on: bool, label: &str) -> egui::Response {
     push(ui, label, on, vec2(text.size().x + 24., 30.))
 }
 /// Botão na largura toda com ícone antes do nome.
-fn pictured(ui: &mut Ui, icon: Icon, label: &str, tip: &str, on: bool) -> bool {
+pub(crate) fn pictured(ui: &mut Ui, icon: Icon, label: &str, tip: &str, on: bool) -> bool {
     let size = vec2(ui.available_width(), 34.);
     tile(ui, tip, on, false, size, |p, r, ink| {
         let text = p.layout_no_wrap(label.into(), FontId::proportional(12.5), ink);
@@ -1336,6 +1341,26 @@ impl App {
                 }
             });
         }
+        ui.collapsing("Texto ao longo de uma linha", |ui| {
+            let pick = self.sel.clone();
+            let some =
+                |text: bool| (pick.iter()).find(|&&i| self.doc.shapes[i].text.is_some() == text);
+            let both = (some(true).copied().zip(some(false).copied())).filter(|_| pick.len() == 2);
+            note(ui, "Selecione o texto e a linha que ele deve seguir.");
+            if bar(ui, "Seguir a linha", both.is_some()).clicked()
+                && let Some((text, line)) = both
+            {
+                self.run(|a| {
+                    let guide = a.doc.shapes[line]
+                        .paths
+                        .first()
+                        .context("A linha está vazia")?;
+                    let bent = crate::editing::deform_text(&a.doc.shapes[text], guide)?;
+                    a.add(vec![bent], false);
+                    Ok(())
+                });
+            }
+        });
         let after = (&self.font, self.pt, &self.text_style);
         let changed = after != (&before.0, before.1, &before.2) || content;
         if changed

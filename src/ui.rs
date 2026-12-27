@@ -189,17 +189,12 @@ impl App {
         if tool != Tool::Magnet {
             self.util.magnet = None;
         }
-        if matches!(
-            tool,
-            Tool::Edit | Tool::Bezier | Tool::Polyline | Tool::Knife | Tool::Erase
-        ) {
-            self.panel = Panel::Paths;
-            self.desktop.inspector = true;
+        if tool == Tool::Edit {
+            self.show_panel(Panel::Paths, None);
+        } else if shell::nodes_panel::adjustable(tool) {
+            self.show_panel(Panel::Paths, Some(sections::FERRAMENTA));
         } else if self.figure_tool().is_some() {
             self.show_panel(Panel::Design, Some(sections::FORMAS));
-        } else if tool == Tool::Arc {
-            self.panel = Panel::Page;
-            self.desktop.inspector = true;
         } else if self.panel == Panel::Cut
             && !matches!(tool, Tool::Pan | Tool::ZoomDrag | Tool::ZoomBox)
         {
@@ -348,6 +343,8 @@ impl App {
             } else if key(Key::Delete) || key(Key::Backspace) {
                 if self.tool == Tool::Edit && self.selected_node().is_some() {
                     self.change_node(curves::NodeEdit::Delete);
+                } else if self.tool == Tool::Edit && !self.picked_lines().is_empty() {
+                    self.delete_lines();
                 } else {
                     self.delete()
                 }
@@ -392,6 +389,9 @@ impl App {
                             point[0] + dir[0],
                             point[1] + dir[1],
                         ]));
+                    } else if self.tool == Tool::Edit && !self.picked_lines().is_empty() {
+                        let lines = self.picked_lines();
+                        self.edit_lines(&lines, |c| c.shift(dir));
                     } else {
                         self.change(|s| s.translate(dir))
                     }

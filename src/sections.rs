@@ -24,6 +24,7 @@ pub(crate) const FOTO: &str = "foto";
 pub(crate) const TRACO: &str = "traco";
 pub(crate) const PAPEL: &str = "papel";
 pub(crate) const FORMAS: &str = "formas";
+pub(crate) const FERRAMENTA: &str = "ferramenta";
 /// As utilidades usam o próprio nome como chave.
 pub(crate) const CARTAO: &str = "Cartão com dobra";
 
@@ -72,7 +73,7 @@ use Panel::{
     Rhinestones, Text, Tiles, Utility, Warp,
 };
 #[rustfmt::skip]
-pub(crate) static SECTIONS: [Section; 27] = [
+pub(crate) static SECTIONS: [Section; 28] = [
     on("folha", Page, None, "Folha e base", "Folha", PAGINA, Icon::Sheet),
     on("grade", Grid, None, "Grade e guias", "Grade", PAGINA, Icon::Guides),
     on("marcas", Marks, None, "Marcas e impressão", "Marcas", PAGINA, Icon::Marks),
@@ -88,6 +89,7 @@ pub(crate) static SECTIONS: [Section; 27] = [
     on("paralela", Design, Some(PARALELA), "Borda paralela", "Borda", FORMA, Icon::Parallel),
     on("repetir", Replicate, None, "Repetir", "Repetir", FORMA, Icon::Repeat),
     on("nos", Paths, None, "Nós e caminhos", "Nós", FORMA, Icon::Nodes),
+    on("ferramenta", Paths, Some(FERRAMENTA), "Configurações de ferramenta", "Ferramenta", FORMA, Icon::Tool),
     on("vetorizar", Image, None, "Vetorizar imagem", "Vetorizar", IMAGEM, Icon::Trace),
     on("foto", Image, Some(FOTO), "Foto da folha", "Foto", IMAGEM, Icon::Photo),
     on("traco", Image, Some(TRACO), "Traço à mão e pontos", "Traço", IMAGEM, Icon::Sketch),
@@ -99,7 +101,7 @@ pub(crate) static SECTIONS: [Section; 27] = [
     extra("dividir", Tiles, None, ["Dividir em folhas", "Dividir"], PRODUCAO, Icon::Split),
     extra("dados", Data, None, ["Dados variáveis", "Dados"], PRODUCAO, Icon::Table),
     extra("strass", Rhinestones, None, ["Padrões de strass", "Strass"], PRODUCAO, Icon::Gems),
-    extra("curvar", Warp, None, ["Curvar e simplificar", "Curvar"], PRODUCAO, Icon::Bend),
+    extra("curvar", Warp, None, ["Curvar", "Curvar"], PRODUCAO, Icon::Bend),
 ];
 
 /// Seção do painel e da chave. Uma utilidade sem seção própria pertence a "Mais ferramentas".
@@ -126,13 +128,13 @@ impl App {
 fn sections_are_unique_and_reachable() {
     let ids: std::collections::BTreeSet<_> = SECTIONS.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), SECTIONS.len());
-    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 21);
+    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 22);
     for panel in tests::PANELS {
         assert_eq!(find(panel, None).is_some(), panel != Panel::Cut);
     }
     for g in GROUPS {
         // As seções de um grupo ficam juntas, na ordem da tela.
-        let at: Vec<_> = (0..27).filter(|&i| SECTIONS[i].group == g).collect();
+        let at: Vec<_> = (0..28).filter(|&i| SECTIONS[i].group == g).collect();
         assert_eq!(at.last().unwrap() - at[0] + 1, at.len(), "{g}");
     }
     assert!(find(Panel::Page, Some("inexistente")).is_none());
