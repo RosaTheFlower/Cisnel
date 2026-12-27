@@ -40,3 +40,13 @@
 | Conversor com arquivos reais | Cinco PDFs reais viraram imagem sem erro e foram comparados por conta com outro leitor. Um deles também foi visto lado a lado. EPS e CDR dependem do Ghostscript e do Inkscape e não foram convertidos aqui | Converter PDFs, EPS e CDR do dia a dia e comparar |
 | Acessibilidade por teclado | Tab dá a volta em 37 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |
+
+## A fazer
+
+Mudanças pedidas ou combinadas que ainda não foram começadas.
+
+| Assunto | Como está hoje | O que muda |
+|---|---|---|
+| Estilo da linha na barra de cima | Com uma peça selecionada, a barra mostra Contorno, espessura e Cor. O estilo só muda na seção Contorno | A barra ganha o estilo da linha: contínua, tracejada, pontilhada, traço e ponto e traço e dois pontos. Vale para a peça selecionada e para as próximas |
+| Ícones na barra de cima | Contorno, Contínuo, Fina e Cor aparecem escritos | Cada um vira um ícone, com o nome na dica do mouse e no manual |
+| Máquina seguir o tracejado | O tracejado aparece na tela, na impressão e nos arquivos. Na máquina a linha sai contínua | A confirmar: opção “Seguir o tracejado da linha” em Enviar, desligada de fábrica, para cortar, desenhar e vincar |
