@@ -494,7 +494,7 @@ fn canvas_fit(area: Vec2, page: Vec2, turns: u8, mat: bool) -> f32 {
         .max(0.001)
 }
 
-fn turn(v: Vec2, turns: u8) -> Vec2 {
+pub(crate) fn turn(v: Vec2, turns: u8) -> Vec2 {
     match turns % 4 {
         1 => vec2(-v.y, v.x),
         2 => -v,
@@ -2006,7 +2006,7 @@ impl App {
             .collect()
     }
     /// Área que a vista enquadra e quantos pontos de tela vale um milímetro nela.
-    fn page_fit(&self, area: Vec2) -> (Pt, f32) {
+    pub(crate) fn page_fit(&self, area: Vec2) -> (Pt, f32) {
         let base = mat_size(&self.fleet.setup.mat, self.doc.size);
         let [w, h] = [base[0].max(self.doc.size[0]), base[1].max(self.doc.size[1])];
         let fit = canvas_fit(
@@ -2290,6 +2290,7 @@ impl App {
         crate::ui::marca(ui, "área", rect);
         let p = ui.painter_at(rect);
         self.pages.area = rect.size();
+        self.steady_view(rect.size());
         if self.pages.show_all && self.panel != Panel::Cut {
             self.fit_boards();
         }

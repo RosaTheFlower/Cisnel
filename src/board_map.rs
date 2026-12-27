@@ -3,7 +3,7 @@
 use super::*;
 use crate::boards::{GAP, Sheet};
 use crate::icons::Icon;
-use crate::shell::edit_sections::{amount, icon_tile, pair, push, share, title};
+use crate::shell::edit_sections::{amount, bar, choice, icon_tile, pair, push, share, title};
 use crate::theme::{self, t};
 use crate::ui::note;
 use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, vec2};
@@ -28,6 +28,10 @@ pub(crate) struct Pages {
     /// Peças arrastadas na lista de camadas do Desenhar.
     pub held: Option<Vec<usize>>,
     gap: f64,
+    /// Onde entra a próxima: ao lado ou embaixo.
+    below: bool,
+    /// A vista do último quadro, para ela não pular quando a folha muda de tamanho.
+    seen: Option<Seen>,
     cols: usize,
     format: usize,
 }
@@ -41,10 +45,20 @@ impl Default for Pages {
             show_all: false,
             held: None,
             gap: GAP,
+            below: false,
+            seen: None,
             cols: 3,
             format: 0,
         }
     }
+}
+/// O que decide a escala da folha na tela.
+struct Seen {
+    tab: Arc<()>,
+    board: u32,
+    area: Vec2,
+    size: Pt,
+    fit: f32,
 }
 const FORMATS: [&str; 6] = ["png", "pdf", "svg", "jpg", "webp", "studio3"];
 
@@ -183,6 +197,12 @@ impl App {
         self.map_view(ui);
         let count = self.doc.board_count();
         let active = self.doc.board();
+        title(ui, "Onde entra a nova");
+        choice(
+            ui,
+            &mut self.pages.below,
+            &[(false, "Ao lado"), (true, "Embaixo")],
+        );
         ui.horizontal(|ui| {
             let size = share(ui, 2, 32.);
             if push(ui, "+ Nova prancheta", true, size)
@@ -194,8 +214,9 @@ impl App {
             if push(ui, "Duplicar", true, size).clicked() {
                 self.run(|a| {
                     a.checkpoint();
-                    let i = a.doc.copy_board(active)?;
+                    let i = a.doc.copy_board(active, a.pages.below, a.pages.gap)?;
                     a.go_board(i);
+                    a.fit_boards();
                     Ok(())
                 });
             }
@@ -233,6 +254,7 @@ impl App {
             self.checkpoint();
             self.doc.resize_board(active, size);
         }
+        self.same_size_button(ui);
         if count < 2 {
             note(ui, "Crie outra prancheta para arrumar todas aqui.");
             return;
@@ -287,10 +309,61 @@ impl App {
             }
         });
     }
+    /// Leva a medida da prancheta em uso para as outras.
+    pub(crate) fn same_size_button(&mut self, ui: &mut Ui) {
+        let size = self.doc.size;
+        let count = self.doc.board_count();
+        if count < 2 {
+            return;
+        }
+        let differ = (0..count).any(|i| self.doc.board_size(i) != size);
+        if bar(ui, "Usar esta medida em todas", differ)
+            .on_hover_text("As outras pranchetas ficam do tamanho desta. As peças não mudam.")
+            .clicked()
+        {
+            self.checkpoint();
+            self.doc.resize_all_boards(size);
+        }
+    }
+    /// Com várias pranchetas, a escala da tela vem da folha em uso. Quando a medida dela
+    /// muda, esta conta segura a escala e o canto, para só ela mudar na tela.
+    pub(crate) fn steady_view(&mut self, area: Vec2) {
+        if self.panel == Panel::Cut {
+            self.pages.seen = None;
+            return;
+        }
+        let (size, fit) = self.page_fit(area);
+        let now = Seen {
+            tab: self.tab_token.clone(),
+            board: self.doc.board_id(self.doc.board()),
+            area,
+            size,
+            fit,
+        };
+        let Some(old) = self.pages.seen.replace(now) else {
+            return;
+        };
+        if self.doc.board_count() < 2
+            || !Arc::ptr_eq(&old.tab, &self.tab_token)
+            || old.board != self.doc.board_id(self.doc.board())
+            || old.area != area
+            || (old.size == size && old.fit == fit)
+        {
+            return;
+        }
+        let k = old.fit * self.zoom;
+        self.zoom = (k / fit).clamp(0.15, 24.);
+        let grown = vec2(
+            (size[0] - old.size[0]) as f32,
+            (size[1] - old.size[1]) as f32,
+        );
+        self.pan += canvas::turn(grown, self.desktop.view_turns) * k / 2.;
+        self.glide.jump(self.pan, self.zoom);
+    }
     fn new_board(&mut self) -> Result<()> {
         self.checkpoint();
         let sheet = Sheet::blank(self.doc.size);
-        let i = self.doc.add_board(sheet, String::new())?;
+        let i = (self.doc).add_board_to(sheet, String::new(), self.pages.below, self.pages.gap)?;
         self.go_board(i);
         self.fit_boards();
         Ok(())
@@ -524,6 +597,35 @@ mod tests {
         assert_eq!(a.doc.board(), 1);
         assert!(a.doc.shapes.is_empty());
         assert!(distance(before, where_is(&a, [80., 50.])) < 0.05);
+    }
+    #[test]
+    fn a_new_size_keeps_the_scale_and_the_corner() {
+        let mut a = app();
+        let area = a.pages.area;
+        a.zoom = 1.3;
+        let look = |a: &App| {
+            let ([w, h], fit) = a.page_fit_for_tests();
+            let k = fit * a.zoom;
+            [k, a.pan.x - w as f32 * k / 2., a.pan.y - h as f32 * k / 2.]
+        };
+        a.steady_view(area);
+        let before = look(&a);
+        a.checkpoint();
+        a.doc.resize_board(0, [420., 300.]);
+        a.steady_view(area);
+        let same = |a: &App| {
+            let now = look(a);
+            assert!(
+                before.iter().zip(now).all(|(p, q)| (p - q).abs() < 0.05),
+                "{before:?} {now:?}"
+            );
+        };
+        same(&a);
+        assert_eq!(a.doc.board_at(1)[0], 480.);
+        a.history(true);
+        a.steady_view(area);
+        same(&a);
+        assert_eq!(a.doc.board_at(1)[0], 160.);
     }
     #[test]
     fn every_board_gets_its_own_file() -> Result<()> {

@@ -61,7 +61,7 @@ impl App {
             if !ongoing {
                 self.checkpoint();
             }
-            self.doc.size = size;
+            self.doc.resize_board(self.doc.board(), size);
         }
         if let Some(axis) = drag
             && down
@@ -104,6 +104,7 @@ impl App {
                     .clicked();
             }
         });
+        self.same_size_button(ui);
         edited |= fit;
         heading(ui, "Máquina e base");
         let cfg = &mut self.fleet.setup;

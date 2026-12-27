@@ -261,23 +261,35 @@ impl Doc {
     }
     /// Acrescenta uma prancheta à direita da última. Devolve o número dela.
     pub fn add_board(&mut self, sheet: Sheet, name: String) -> Result<usize> {
+        self.add_board_to(sheet, name, false, GAP)
+    }
+    /// Acrescenta uma prancheta ao lado ou embaixo da ativa, depois das que já estão lá.
+    pub fn add_board_to(
+        &mut self,
+        sheet: Sheet,
+        name: String,
+        below: bool,
+        gap: f64,
+    ) -> Result<usize> {
         ensure!(
             self.board_count() < MOST,
             "Limite de {MOST} pranchetas por projeto"
         );
         self.listed();
         let id = self.boards.list.iter().map(|b| b.id).max().unwrap_or(0) + 1;
-        let y = self.board_at(self.board())[1];
-        // Só a fileira da ativa empurra a nova para a direita.
-        let x = (0..self.board_count())
+        let mut at = self.board_at(self.board());
+        // Só a fileira ou a coluna da ativa empurra a nova.
+        let (go, side) = if below { (1, 0) } else { (0, 1) };
+        at[go] = (0..self.board_count())
             .map(|i| self.board_area(i))
-            .filter(|a| a.min[1] < y + sheet.size[1] && a.max[1] > y)
-            .map(|a| a.max[0])
-            .fold(f64::NEG_INFINITY, f64::max);
+            .filter(|a| a.min[side] < at[side] + sheet.size[side] && a.max[side] > at[side])
+            .map(|a| a.max[go])
+            .fold(f64::NEG_INFINITY, f64::max)
+            + gap;
         self.boards.list.push(Board {
             id,
             name,
-            at: [x + GAP, y],
+            at,
             sheet: Some(Arc::new(sheet)),
         });
         Ok(self.boards.list.len() - 1)
@@ -298,9 +310,9 @@ impl Doc {
             group_names: d.group_names,
         }
     }
-    pub fn copy_board(&mut self, i: usize) -> Result<usize> {
+    pub fn copy_board(&mut self, i: usize, below: bool, gap: f64) -> Result<usize> {
         let name = format!("{} (cópia)", self.board_name(i));
-        self.add_board(self.board_sheet(i), name)
+        self.add_board_to(self.board_sheet(i), name, below, gap)
     }
     /// Tira só a folha. As peças ficam no mesmo ponto do mapa e passam para a prancheta em
     /// uso. Devolve quantas ficaram.
@@ -386,11 +398,45 @@ impl Doc {
             b.at = at.map(|v| v.clamp(-100_000., 100_000.));
         }
     }
+    /// Muda a medida e afasta ou aproxima as vizinhas: as da direita, na mesma fileira, e as
+    /// fileiras de baixo. Os espaços entre elas continuam os mesmos.
     pub fn resize_board(&mut self, i: usize, size: Pt) {
         let size = size.map(|v| v.clamp(1., 10_000.));
+        let old = self.board_area(i);
+        let areas: Vec<_> = (0..self.board_count())
+            .map(|k| self.board_area(k))
+            .collect();
         match self.boards.list.get_mut(i).and_then(|b| b.sheet.as_mut()) {
             Some(s) => Arc::make_mut(s).size = size,
             None => self.size = size,
+        }
+        let in_row = |a: &Bounds| a.min[1] < old.max[1] && a.max[1] > old.min[1];
+        let wider = size[0] - old.size()[0];
+        // A fileira desce até onde a mais alta dela termina.
+        let floor = |own: f64| {
+            (areas.iter().enumerate())
+                .filter(|&(k, a)| k != i && in_row(a))
+                .map(|(_, a)| a.max[1])
+                .fold(own, f64::max)
+        };
+        let taller = floor(old.min[1] + size[1]) - floor(old.max[1]);
+        let under = floor(old.max[1]);
+        for (k, a) in areas.iter().enumerate().filter(|&(k, _)| k != i) {
+            let mut at = a.min;
+            if a.min[1] >= under - 1e-6 {
+                at[1] += taller;
+            } else if in_row(a) && a.min[0] >= old.max[0] - 1e-6 {
+                at[0] += wider;
+            }
+            if at != a.min {
+                self.place_board(k, at);
+            }
+        }
+    }
+    /// Todas com a mesma medida, sem mudar os espaços.
+    pub fn resize_all_boards(&mut self, size: Pt) {
+        for i in 0..self.board_count() {
+            self.resize_board(i, size);
         }
     }
     /// Alinha as pranchetas em fileiras de `cols`, na ordem da lista.
@@ -639,6 +685,47 @@ mod tests {
         assert_eq!((d.board_count(), d.shapes.len()), (1, 4));
         assert_eq!(map(&d), before);
         d.check_boards().unwrap();
+    }
+    #[test]
+    fn a_new_board_goes_beside_or_below() {
+        let mut d = three();
+        let blank = || Sheet::blank([50., 50.]);
+        let i = d.add_board_to(blank(), String::new(), true, 20.).unwrap();
+        assert_eq!(d.board_at(i), [0., 120.]);
+        // Outra embaixo passa da que já está lá.
+        let i = d.add_board_to(blank(), String::new(), true, 20.).unwrap();
+        assert_eq!(d.board_at(i), [0., 190.]);
+        d.use_board(3);
+        let i = d.copy_board(3, false, 20.).unwrap();
+        assert_eq!(d.board_at(i), [70., 120.]);
+    }
+    #[test]
+    fn the_neighbours_follow_a_new_size() {
+        let mut d = three();
+        d.add_board_to(Sheet::blank([100.; 2]), String::new(), true, 60.)
+            .unwrap();
+        d.grid_boards(3, 30.);
+        let at = |d: &Doc| (0..4).map(|i| d.board_at(i)).collect::<Vec<_>>();
+        let before = at(&d);
+        assert_eq!(before, [[0., 0.], [130., 0.], [210., 0.], [0., 130.]]);
+        // Maior: a fileira anda para a direita e a de baixo desce.
+        d.resize_board(0, [300., 250.]);
+        assert_eq!(at(&d), [[0., 0.], [330., 0.], [410., 0.], [0., 280.]]);
+        // Voltar à medida volta tudo.
+        d.resize_board(0, [100., 100.]);
+        assert_eq!(at(&d), before);
+        // A do meio não mexe na primeira nem na fileira de baixo, que segue a mais alta.
+        d.resize_board(1, [80., 90.]);
+        assert_eq!(at(&d), [[0., 0.], [130., 0.], [240., 0.], [0., 130.]]);
+        d.resize_all_boards([210., 297.]);
+        for i in 0..4 {
+            assert_eq!(d.board_size(i), [210., 297.]);
+            for j in 0..i {
+                let (a, b) = (d.board_area(i), d.board_area(j));
+                let apart = |k: usize| a.min[k] >= b.max[k] + 29.9 || b.min[k] >= a.max[k] + 29.9;
+                assert!(apart(0) || apart(1), "{i} {j}");
+            }
+        }
     }
     #[test]
     fn spacing_keeps_the_layout() {
