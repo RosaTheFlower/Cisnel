@@ -20,6 +20,8 @@ pub(crate) struct Reshape {
     made: Vec<Shape>,
     /// Falta refazer com as imagens inteiras.
     pending: bool,
+    /// A faixa fica embaixo quando em cima ela taparia as alças. Decide só ao abrir.
+    low: Option<bool>,
 }
 fn fine(p: Pt) -> Pt {
     p.map(|v| v * FINE)
@@ -75,6 +77,7 @@ impl App {
             sel: self.sel.clone(),
             tab: self.tab_token.clone(),
             pending: false,
+            low: None,
         }));
     }
     /// O Transformar acaba quando o desenho muda por outro caminho.
@@ -180,21 +183,45 @@ impl App {
             let icon = r.turn.cursor(&seen, at, self.settings.show_pivot);
             ui.ctx().set_cursor_icon(icon);
         }
+        let narrow = area.width() < 700.;
+        let low = r.low.unwrap_or_else(|| {
+            let room = if narrow { 130. } else { 96. };
+            let ys = r.turn.handles().into_iter().map(|q| seen(q).y);
+            let (top, end) = ys.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
+            let covered = top < area.top() + room;
+            let low = covered && end < area.bottom() - room;
+            if covered && !low {
+                // Não cabe em nenhum dos lados: a vista recua para as alças ficarem livres.
+                let free = (area.height() - room - 24.).max(60.);
+                let k = (free / (end - top).max(1.)).min(1.);
+                let zoom = (self.zoom * k).clamp(0.15, 24.);
+                let k = zoom / self.zoom;
+                let middle = area.center().y + ((top + end) / 2. - area.center().y) * k;
+                self.zoom = zoom;
+                self.pan *= k;
+                self.pan.y += area.top() + room + free / 2. - middle;
+                self.glide.jump(self.pan, self.zoom);
+                ui.ctx().request_repaint();
+            }
+            low
+        });
+        if let Some(r) = &mut self.reshape {
+            r.low = Some(low);
+        }
+        let (side, at) = if low {
+            (Align2::CENTER_BOTTOM, area.center_bottom() - vec2(0., 24.))
+        } else {
+            (Align2::CENTER_TOP, area.center_top() + vec2(0., 10.))
+        };
         let (mut changed, mut end) = (false, None);
         egui::Area::new(egui::Id::new("transformar"))
             .order(egui::Order::Middle)
-            .pivot(Align2::CENTER_TOP)
-            .fixed_pos(area.center_top() + vec2(0., 10.))
+            .pivot(side)
+            .fixed_pos(at)
             .constrain_to(area)
             .show(ui.ctx(), |ui| {
                 Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_max_width(area.width() - 40.);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(8., 6.);
-                        if let Some(r) = &mut self.reshape {
-                            changed = r.turn.options(ui, &mut self.settings.show_pivot);
-                            self.util.pivot = r.turn.pivot;
-                        }
+                    let buttons = |ui: &mut egui::Ui, end: &mut Option<bool>| {
                         for (name, keep, tip) in [
                             ("Cancelar", false, "Volta ao que era (Esc)"),
                             ("Pronto", true, "Guarda e fecha (Enter)"),
@@ -203,10 +230,23 @@ impl App {
                                 .on_hover_text(tip)
                                 .clicked()
                             {
-                                end = Some(keep);
+                                *end = Some(keep);
                             }
                         }
+                    };
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(8., 6.);
+                        if let Some(r) = &mut self.reshape {
+                            changed = r.turn.options(ui, &mut self.settings.show_pivot);
+                            self.util.pivot = r.turn.pivot;
+                        }
+                        if !narrow {
+                            buttons(ui, &mut end);
+                        }
                     });
+                    if narrow {
+                        ui.horizontal(|ui| buttons(ui, &mut end));
+                    }
                 });
             });
         if changed {

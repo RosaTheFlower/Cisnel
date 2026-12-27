@@ -900,7 +900,7 @@ Procura o que costuma estragar material: linhas abertas, cortes repetidos, parte
 - Em Enviar, Ignorar verificador de corte tira os avisos do projeto, para peças que se cortam de propósito.
 * Avisar partes mais finas que; Avisar cortes menores que: A partir de que medida algo é pequeno demais.
 * Corrigir: Conserta este aviso.
-* Ignorar verificador de corte; Voltar a verificar o corte: Desliga e liga os avisos neste projeto.
+* Ignorar verificador de corte; Ignorar; Voltar a verificar o corte: Desliga e liga os avisos neste projeto.
 + Enviar; Nós e caminhos
 == Biblioteca
 ! Folder

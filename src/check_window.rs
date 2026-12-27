@@ -126,12 +126,31 @@ impl App {
         let c = t(ui);
         let bad = (self.checker.issues.iter()).any(|i| i.kind.weight() == Weight::Bad);
         let ink = if bad { c.erro } else { c.aviso };
+        // Em janela baixa os dois dividem a linha, para não tomar o lugar dos ajustes.
+        let low = ui.ctx().screen_rect().height() < 600.;
         let text = match count {
+            1 if low => "Verificador: 1 ponto".to_owned(),
+            n if low => format!("Verificador: {n} pontos"),
             1 => "Verificador: 1 ponto para olhar".to_owned(),
             n => format!("Verificador: {n} pontos para olhar"),
         };
-        let size = vec2(ui.available_width(), 30.);
-        let (r, res) = ui.allocate_exact_size(size, Sense::click());
+        const TIP: &str = "Tira os avisos e os círculos deste projeto. Serve para peças que se cortam de propósito.";
+        let mut skip = false;
+        let res = if low {
+            ui.horizontal(|ui| {
+                let size = vec2(ui.available_width() - 84., 30.);
+                let made = ui.allocate_exact_size(size, Sense::click());
+                skip = push(ui, "Ignorar", true, vec2(78., 30.))
+                    .on_hover_text(TIP)
+                    .clicked();
+                made.1
+            })
+            .inner
+        } else {
+            let size = vec2(ui.available_width(), 30.);
+            ui.allocate_exact_size(size, Sense::click()).1
+        };
+        let r = res.rect;
         crate::help::info(&res, || {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text)
         });
@@ -157,10 +176,12 @@ impl App {
         {
             self.checker.open = true;
         }
-        if bar(ui, "Ignorar verificador de corte", true)
-            .on_hover_text("Tira os avisos e os círculos deste projeto. Serve para peças que se cortam de propósito.")
-            .clicked()
-        {
+        if !low {
+            skip = bar(ui, "Ignorar verificador de corte", true)
+                .on_hover_text(TIP)
+                .clicked();
+        }
+        if skip {
             self.ignore_checker(true);
         }
     }
