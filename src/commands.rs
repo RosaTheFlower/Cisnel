@@ -483,7 +483,9 @@ pub(crate) const COMMON: &[(&str, &str)] = &[
         "Ctrl e arraste",
     ),
     ("Mover em linha reta", "Arraste e segure Shift"),
-    ("Arrastar uma cópia", "Ctrl e arraste a peça"),
+    ("Somar à seleção", "Shift ou Ctrl e clique"),
+    ("Arrastar uma cópia", "Alt e arraste a peça"),
+    ("Mover sem o ímã", "Arraste e segure Ctrl"),
 ];
 
 fn chord(m: Modifiers, key: Key) -> String {

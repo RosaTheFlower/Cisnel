@@ -138,7 +138,7 @@ impl App {
                 });
         });
         if let Some(line) = hit {
-            let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+            let add = self.settings.picks(ui.input(|i| i.modifiers));
             if self.tool != Tool::Edit {
                 self.select_tool(Tool::Edit);
             }

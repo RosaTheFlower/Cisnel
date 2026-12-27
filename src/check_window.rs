@@ -3,7 +3,7 @@
 use super::*;
 use crate::cut_check::{self, Issue, Limits, Weight};
 use crate::icons::Icon;
-use crate::shell::edit_sections::{amount, push};
+use crate::shell::edit_sections::{amount, bar, push};
 use crate::theme::{self, t};
 use crate::ui::note;
 use egui::{Color32, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -51,7 +51,10 @@ impl App {
     /// Confere de novo quando o desenho muda. A conta roda fora da janela.
     pub(crate) fn sync_checker(&mut self) {
         let wanted = self.checker.open
-            || (self.panel == Panel::Cut && !self.desktop.home && !self.workspace.library);
+            || (self.panel == Panel::Cut
+                && !self.doc.unchecked
+                && !self.desktop.home
+                && !self.workspace.library);
         if !wanted || self.gesture.is_some() || self.work.doing(LABEL) {
             return;
         }
@@ -107,6 +110,15 @@ impl App {
     }
     /// Linha no rodapé do Enviar. Só aparece quando há o que olhar.
     pub(crate) fn check_notice(&mut self, ui: &mut Ui) {
+        if self.doc.unchecked {
+            if bar(ui, "Voltar a verificar o corte", true)
+                .on_hover_text("Neste projeto, o Verificador de Corte está sendo ignorado")
+                .clicked()
+            {
+                self.ignore_checker(false);
+            }
+            return;
+        }
         let count = self.check_count();
         if count == 0 {
             return;
@@ -143,6 +155,19 @@ impl App {
         {
             self.checker.open = true;
         }
+        if bar(ui, "Ignorar verificador de corte", true)
+            .on_hover_text("Tira os avisos e os círculos deste projeto. Serve para peças que se cortam de propósito.")
+            .clicked()
+        {
+            self.ignore_checker(true);
+        }
+    }
+    /// Vale para o projeto e fica salvo com ele.
+    fn ignore_checker(&mut self, on: bool) {
+        self.checkpoint();
+        self.doc.unchecked = on;
+        self.checker.seen = None;
+        self.checker.issues.clear();
     }
     pub(crate) fn checker_window(&mut self, ctx: &egui::Context) {
         self.sync_checker();
@@ -317,4 +342,15 @@ fn the_checker_follows_the_drawing_and_fixes_in_one_step() {
     assert!(closed(&app.doc.shapes[0].paths[0]));
     app.command(0);
     assert_eq!(app.doc, old);
+    // Ignorar vale para o projeto, entra no arquivo e dá para voltar atrás.
+    app.sync_checker();
+    assert_eq!(app.check_count(), 1);
+    app.ignore_checker(true);
+    app.sync_checker();
+    assert_eq!(app.check_count(), 0);
+    let text = serde_json::to_string(&app.doc).unwrap();
+    assert!(serde_json::from_str::<Doc>(&text).unwrap().unchecked);
+    app.ignore_checker(false);
+    app.sync_checker();
+    assert_eq!(app.check_count(), 1);
 }

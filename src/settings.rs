@@ -5,6 +5,47 @@ use crate::shell::edit_sections::{amount, bar, choice, pair, push, share, title}
 use crate::theme::{Tema, t};
 use egui::{Rect, Sense, Ui, vec2};
 use serde::{Deserialize, Serialize};
+/// Tecla que soma peças à seleção.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) enum PickWith {
+    #[default]
+    Both,
+    Shift,
+    Ctrl,
+}
+/// Tecla que deixa uma cópia no lugar ao arrastar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) enum CopyWith {
+    #[default]
+    Alt,
+    Ctrl,
+    Nothing,
+}
+impl Settings {
+    /// Com estas teclas, clicar soma à seleção em vez de trocar.
+    pub(crate) fn picks(&self, m: egui::Modifiers) -> bool {
+        let ctrl = m.ctrl || m.command;
+        match self.pick_with {
+            PickWith::Both => m.shift || ctrl,
+            PickWith::Shift => m.shift,
+            PickWith::Ctrl => ctrl,
+        }
+    }
+    pub(crate) fn copies(&self, m: egui::Modifiers) -> bool {
+        match self.copy_with {
+            CopyWith::Alt => m.alt,
+            CopyWith::Ctrl => m.ctrl || m.command,
+            CopyWith::Nothing => false,
+        }
+    }
+    /// A tecla que sobra solta a peça do ímã durante o arraste.
+    pub(crate) fn loose(&self, m: egui::Modifiers) -> bool {
+        match self.copy_with {
+            CopyWith::Alt => m.ctrl || m.command,
+            _ => m.alt,
+        }
+    }
+}
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -60,6 +101,9 @@ pub struct Settings {
     grid_look: Option<(u8, Color)>,
     /// Continua na mesma ferramenta depois de desenhar.
     pub(super) keep_tool: Option<bool>,
+    /// Teclas do mouse sobre as peças.
+    pub(crate) pick_with: PickWith,
+    pub(crate) copy_with: CopyWith,
     /// Margem de impressão, grade isométrica, mira e largura da margem.
     view_extras: Option<([bool; 3], f64)>,
     /// Último modelo de máquina escolhido, usado em abas novas.
@@ -587,6 +631,37 @@ impl App {
                 if choice(ui, &mut keep, &options) {
                     self.settings.keep_tool = Some(keep);
                 }
+                title(ui, "Somar peças à seleção com");
+                choice(
+                    ui,
+                    &mut self.settings.pick_with,
+                    &[
+                        (PickWith::Both, "Shift ou Ctrl"),
+                        (PickWith::Shift, "Só Shift"),
+                        (PickWith::Ctrl, "Só Ctrl"),
+                    ],
+                );
+                title(ui, "Duplicar ao arrastar com");
+                choice(
+                    ui,
+                    &mut self.settings.copy_with,
+                    &[
+                        (CopyWith::Alt, "Alt"),
+                        (CopyWith::Ctrl, "Ctrl"),
+                        (CopyWith::Nothing, "Nenhuma"),
+                    ],
+                );
+                let free = if self.settings.copy_with == CopyWith::Alt {
+                    "Ctrl"
+                } else {
+                    "Alt"
+                };
+                crate::ui::note(
+                    ui,
+                    &format!(
+                        "Durante o arraste, {free} solta a peça do ímã e Shift prende em uma direção."
+                    ),
+                );
                 title(ui, "Roda do mouse");
                 ui.check(&mut self.settings.wheel_zoom, "Usar a roda para zoom")
                     .on_hover_text("Ctrl inverte o modo da roda. Shift desloca na horizontal. Arraste com o botão do meio para mover livremente.");
@@ -1026,12 +1101,14 @@ fn old_settings_keep_every_field() -> Result<()> {
     let ours = [
         "animations",
         "aparencia",
+        "copy_with",
         "cut_limits",
         "glass",
         "inspector_loose",
         "inspector_width",
         "layers_loose",
         "layers_pinned",
+        "pick_with",
         "send_images",
         "studio",
         "updates",

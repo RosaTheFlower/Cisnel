@@ -138,8 +138,9 @@ enum Panel {
 enum Gesture {
     Guide(usize, Option<usize>),
     Draw(Pt, Path),
-    /// Origem, peças e contornos que servem de referência ao encaixe.
-    Move(Pt, Vec<Shape>, Vec<Bounds>),
+    /// Origem, peças, contornos que servem de referência ao encaixe e se falta deixar uma
+    /// cópia no lugar.
+    Move(Pt, Vec<Shape>, Vec<Bounds>, bool),
     Pan(egui::Pos2, egui::PointerButton),
     Zoom(egui::Pos2, egui::Rect, f32, Vec2),
     Lasso(Path),

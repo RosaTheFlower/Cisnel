@@ -112,6 +112,7 @@ impl PartialEq for Face<'_> {
 impl PartialEq for Doc {
     fn eq(&self, o: &Self) -> bool {
         self.material == o.material
+            && self.unchecked == o.unchecked
             && (self.pressure, self.speed, self.passes, self.blade)
                 == (o.pressure, o.speed, o.passes, o.blade)
             && self.boards.list.len() == o.boards.list.len()
@@ -213,6 +214,7 @@ impl Doc {
             art_dpi: f.art_dpi,
             group_names: f.group_names.clone(),
             boards: Boards::default(),
+            unchecked: self.unchecked,
             material: self.material.clone(),
             pressure: self.pressure,
             speed: self.speed,

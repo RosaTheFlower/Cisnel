@@ -1477,6 +1477,7 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
         .cloned()
         .collect();
     std::borrow::Cow::Owned(Doc {
+        unchecked: doc.unchecked,
         art: None,
         art_dpi: None,
         group_names: Default::default(),

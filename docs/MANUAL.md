@@ -32,7 +32,8 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - **Desenhar à mão livre ou por linhas:** arco, linha, polilinha, curva e lápis. Shift iguala os lados ou prende o ângulo. Alt desenha a partir do centro. Depois de desenhar, o programa volta para a Seleção. **Preferências → Mouse e ferramentas → Continuar desenhando** mantém a ferramenta.
 - **Lápis** segue o caminho do mouse, sem prender à grade, e vira uma curva editável com as quinas da mão. **Lápis suave** também tira o tremor. Os dois continuam selecionados depois de cada traço. Tecle V para voltar à Seleção.
 - **Selecionar:** arraste em volta. Uma peça entra quando pelo menos metade dela está dentro, e um grupo conta inteiro. Vale também para o laço.
-- **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** deixa uma cópia no lugar.
+- **Mudar o tamanho pelas alças:** o canto mantém a proporção. **Shift** solta a proporção, **Alt** cresce a partir do centro e **Ctrl** inclina pelo lado ou distorce pelo canto. Ao mover, **Shift** prende em um eixo e **Ctrl** solta do ímã.
+- **Selecionar várias e duplicar:** **Shift** ou **Ctrl** com o clique soma ou tira peças da seleção. **Alt** e arrastar leva uma cópia. As teclas mudam em **Preferências → Mouse e ferramentas**.
 - **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
 - **Réguas** (Ctrl+R) aparecem no Desenhar e no Avançado, na unidade das Preferências.
 - **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
@@ -98,7 +99,7 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 
 **Extensões → Encaixe de Peças…** arruma os desenhos para gastar menos folha. Ele usa o formato real de cada peça, gira, faz cópias e abre pranchetas novas quando falta espaço. O resultado entra na folha na hora, e **Cancelar** traz tudo de volta.
 
-**Extensões → Verificador de Corte…** procura contornos abertos, linhas repetidas, partes finas ou pequenas demais, peças que se cruzam e cortes fora da folha. Clique em um aviso para ir até ele. **Corrigir** resolve os casos que têm conserto seguro. O mesmo aviso aparece em **Enviar**. Ele não substitui o corte de teste.
+**Extensões → Verificador de Corte…** procura contornos abertos, linhas repetidas, partes finas ou pequenas demais, peças que se cruzam e cortes fora da folha. Clique em um aviso para ir até ele. **Corrigir** resolve os casos que têm conserto seguro. O mesmo aviso aparece em **Enviar**. Se as peças se cortam de propósito, **Ignorar verificador de corte** tira os avisos daquele projeto. Ele não substitui o corte de teste.
 
 ## Biblioteca
 

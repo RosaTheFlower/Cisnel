@@ -529,7 +529,10 @@ impl App {
                             false,
                             KEY,
                         ) {
-                            self.select_layer(layer, ui.input(|i| i.modifiers.shift));
+                            self.select_layer(
+                                layer,
+                                self.settings.picks(ui.input(|i| i.modifiers)),
+                            );
                         }
                     });
                 });
@@ -577,7 +580,10 @@ impl App {
                                 self.pages.held = Some(members.clone());
                             }
                             if row.clicked() {
-                                self.choose_members(&members, ui.input(|i| i.modifiers.shift));
+                                self.choose_members(
+                                    &members,
+                                    self.settings.picks(ui.input(|i| i.modifiers)),
+                                );
                             }
                             let hidden = members.iter().all(|&n| self.doc.shapes[n].hidden);
                             let locked = members.iter().all(|&n| self.doc.shapes[n].locked);
@@ -649,7 +655,10 @@ impl App {
                             }
                         });
                         if response.clicked() {
-                            self.choose_members(&[i], ui.input(|i| i.modifiers.shift))
+                            self.choose_members(
+                                &[i],
+                                self.settings.picks(ui.input(|i| i.modifiers)),
+                            )
                         }
                         if eye(ui, hidden, "Mostrar peça", "Ocultar peça") {
                             hidden = !hidden;

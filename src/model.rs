@@ -224,6 +224,9 @@ pub struct Doc {
     pub art_dpi: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub group_names: crate::arte::objects::Names,
+    /// A pessoa pediu para o Verificador de Corte não avisar neste projeto.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
     /// As outras pranchetas do projeto. Veja `boards.rs`.
     #[serde(default, skip_serializing_if = "crate::boards::Boards::single")]
     pub boards: crate::boards::Boards,
@@ -265,6 +268,7 @@ pub(crate) fn load_project_shapes<'de, D: serde::Deserializer<'de>>(
 impl Default for Doc {
     fn default() -> Self {
         Self {
+            unchecked: false,
             art: None,
             art_dpi: None,
             group_names: Default::default(),

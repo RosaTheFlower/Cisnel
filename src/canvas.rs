@@ -1343,7 +1343,7 @@ impl App {
             || self.tool == Tool::Knife && self.util.knife == 1
     }
     fn start_gesture(&mut self, at: Pt, snap: Pt, view: &View, m: egui::Modifiers) {
-        let (shift, copy) = (m.shift, m.ctrl || m.command);
+        let (shift, copy) = (self.settings.picks(m), self.settings.copies(m));
         let tol = 7. / view.k as f64;
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) {
             let draft = &mut self.pen.draft;
@@ -1440,11 +1440,9 @@ impl App {
                 if !self.sel.contains(&i) {
                     self.choose(i, shift)
                 }
-                if copy && self.sel.contains(&i) {
-                    self.copy_in_place();
-                }
                 if !self.sel.is_empty() {
-                    self.gesture = Some(Gesture::Move(snap, self.chosen(), self.snap_targets()))
+                    let targets = self.snap_targets();
+                    self.gesture = Some(Gesture::Move(snap, self.chosen(), targets, copy))
                 }
             } else {
                 if !shift {
@@ -1528,7 +1526,13 @@ impl App {
                 }
                 p.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             }
-            Gesture::Move(start, items, targets) => {
+            Gesture::Move(start, items, targets, copy) => {
+                if *copy && delta.length() >= 3. {
+                    // Só quando a mão anda: um clique com a tecla não duplica nada.
+                    *copy = false;
+                    self.tapped = None;
+                    self.copy_in_place();
+                }
                 let mut shift = [snap[0] - start[0], snap[1] - start[1]];
                 if release && shift == [0.; 2] && self.chosen() == *items {
                     // Clique com Shift em uma peça escolhida: ela sai da seleção.
@@ -1543,7 +1547,7 @@ impl App {
                     shift[less] = 0.;
                 }
                 let mut smart = Vec::new();
-                if !p.ctx().input(|i| i.modifiers.alt)
+                if !self.settings.loose(p.ctx().input(|i| i.modifiers))
                     && shift != [0.; 2]
                     && let Some(b) = bounds(items.iter())
                 {
@@ -1635,6 +1639,11 @@ impl App {
                     }
                     self.checkpoint();
                     self.pen.press = Some(at);
+                    if self.settings.copies(p.ctx().input(|i| i.modifiers)) {
+                        self.copy_lines([0.; 2]);
+                        let copies = self.picked_lines();
+                        was.iter_mut().zip(copies).for_each(|(w, c)| w.0 = c);
+                    }
                 }
                 let mut by = [snap[0] - from[0], snap[1] - from[1]];
                 if p.ctx().input(|i| i.modifiers.shift) {
@@ -2400,7 +2409,12 @@ impl App {
             k,
         };
         let at = view.world(pointer);
-        let alt = ui.input(|i| i.modifiers.alt);
+        let keys = ui.input(|i| i.modifiers);
+        let alt = match &self.gesture {
+            Some(Gesture::Move(..) | Gesture::Lines(..)) => self.settings.loose(keys),
+            None if matches!(self.tool, Tool::Select | Tool::Edit) => self.settings.loose(keys),
+            _ => keys.alt,
+        };
         let mut snap = if self.snap && !alt {
             at.map(|x| (x / self.step).round() * self.step)
         } else {
@@ -2470,6 +2484,7 @@ impl App {
             "papel",
             view.rect(Bounds::between([0.; 2], self.doc.size)),
         );
+        let adding = self.settings.picks(keys);
         let (pressed, shift, pan, released, delta) = ui.input(|i| {
             let m = &i.pointer;
             (
@@ -2595,12 +2610,17 @@ impl App {
                     self.gesture = Some(Gesture::Sample(from));
                 } else if let Some(i) = piece.filter(|_| self.stage.sample.is_none()) {
                     if !self.sel.contains(&i) {
-                        self.choose(i, shift);
+                        self.choose(i, adding);
                     }
                     let start = self.stage_point(from);
-                    self.gesture = Some(Gesture::Move(start, self.chosen(), self.snap_targets()));
+                    self.gesture = Some(Gesture::Move(
+                        start,
+                        self.chosen(),
+                        self.snap_targets(),
+                        false,
+                    ));
                 } else {
-                    if !shift {
+                    if !adding {
                         self.sel.clear();
                     }
                     self.gesture = Some(Gesture::Select(from));
@@ -2620,8 +2640,8 @@ impl App {
             if response.clicked() && self.tool == Tool::Select && !pan {
                 let point = self.stage_point(at);
                 if let Some(i) = self.stage_hit(point, 5. / k as f64) {
-                    self.choose(i, shift);
-                } else if !shift {
+                    self.choose(i, adding);
+                } else if !adding {
                     self.sel.clear();
                 }
             }
@@ -3741,7 +3761,7 @@ fn smart_snap_aligns_to_neighbours_and_page_with_one_undo() {
             INK,
         )
     };
-    let run = |smart: bool, alt: bool| {
+    let run = |smart: bool, ctrl: bool| {
         let ctx = egui::Context::default();
         let mut app = App::default();
         app.fleet.setup.mat = "no_mat".into();
@@ -3750,7 +3770,7 @@ fn smart_snap_aligns_to_neighbours_and_page_with_one_undo() {
         app.doc.shapes = vec![square(50., 50.), square(150., 170.)];
         app.select_tool(Tool::Select);
         let modifiers = egui::Modifiers {
-            alt,
+            ctrl,
             ..Default::default()
         };
         let frame = |a: &mut App, event| {
@@ -3920,7 +3940,7 @@ fn handles_follow_the_same_keys_as_the_advanced_tab() {
     let all = app.doc.shapes[0].bbox();
     assert!(distance(all.max, [38., 26.]) < 1e-6 && distance(all.min, [10.; 2]) < 1e-6);
     assert!(app.bent.is_empty());
-    // Ctrl ao arrastar deixa uma cópia no lugar.
+    // A cópia fica no lugar e a mão leva a nova.
     app.copy_in_place();
     assert_eq!((app.doc.shapes.len(), app.sel.clone()), (2, vec![1]));
 }
@@ -4021,4 +4041,90 @@ mod pencil_tests {
             assert!(app.tool == after);
         }
     }
+}
+
+#[test]
+fn shift_and_ctrl_pick_and_alt_drags_a_copy() {
+    use crate::settings::{CopyWith, PickWith};
+    use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.select_tool(Tool::Select);
+    app.fleet.setup.mat = "no_mat".into();
+    app.doc.size = [300.; 2];
+    for x in [60., 160.] {
+        let b = Bounds::between([x, 100.], [x + 50., 150.]);
+        let mut s = Shape::new("Q", vec![b.rect()], INK);
+        s.fill = true;
+        app.doc.shapes.push(s);
+    }
+    let frame = |a: &mut App, m: Modifiers, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+            events,
+            modifiers: m,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            a.pressing = ctx.input(|i| i.pointer.primary_down());
+            a.held &= a.pressing;
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| a.canvas(ui));
+        });
+    };
+    frame(&mut app, Modifiers::NONE, vec![]);
+    let on_screen = |a: &App, p: Pt| {
+        let ([w, h], fit) = a.page_fit(a.pages.area);
+        let mid = pos2(0., 0.) + a.pages.area / 2.;
+        let off = vec2((p[0] - w / 2.) as f32, (p[1] - h / 2.) as f32);
+        mid + a.pan + off * fit * a.zoom
+    };
+    let drag = |a: &mut App, m: Modifiers, from: Pt, by: egui::Vec2| {
+        let start = on_screen(a, from);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: m,
+        };
+        frame(a, m, vec![Event::PointerMoved(start)]);
+        frame(a, m, vec![button(start, true)]);
+        if by != Vec2::ZERO {
+            frame(a, m, vec![Event::PointerMoved(start + by / 2.)]);
+            frame(a, m, vec![Event::PointerMoved(start + by)]);
+        }
+        frame(a, m, vec![button(start + by, false)]);
+        frame(a, Modifiers::NONE, vec![]);
+    };
+    let still = Vec2::ZERO;
+    let (one, two) = ([80., 120.], [180., 120.]);
+    drag(&mut app, Modifiers::NONE, one, still);
+    assert_eq!(app.sel, [0]);
+    for key in [Modifiers::CTRL, Modifiers::SHIFT] {
+        drag(&mut app, key, two, still);
+        assert_eq!(app.sel, [0, 1], "{key:?}");
+        drag(&mut app, key, two, still);
+        assert_eq!(app.sel, [0], "{key:?}");
+    }
+    app.settings.pick_with = PickWith::Shift;
+    drag(&mut app, Modifiers::CTRL, two, still);
+    assert_eq!(app.sel, [1]);
+    app.settings.pick_with = PickWith::Both;
+    // Alt sem arrastar não duplica. Arrastando, a cópia vai com a mão e é um passo só.
+    drag(&mut app, Modifiers::ALT, two, still);
+    assert_eq!(app.doc.shapes.len(), 2);
+    let steps = app.undo.len();
+    drag(&mut app, Modifiers::ALT, two, vec2(0., 80.));
+    assert_eq!((app.doc.shapes.len(), app.sel.clone()), (3, vec![2]));
+    assert_eq!(app.doc.shapes[1].bbox().min, [160., 100.]);
+    assert!(app.doc.shapes[2].bbox().min[1] > 120.);
+    assert_eq!(app.undo.len(), steps + 1);
+    app.history(true);
+    app.settings.copy_with = CopyWith::Ctrl;
+    drag(&mut app, Modifiers::ALT, one, vec2(0., 80.));
+    assert_eq!(app.doc.shapes.len(), 2);
+    app.history(true);
+    drag(&mut app, Modifiers::CTRL, one, vec2(0., 80.));
+    assert_eq!(app.doc.shapes.len(), 3);
 }
