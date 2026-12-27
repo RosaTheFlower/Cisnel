@@ -190,7 +190,7 @@ fn locate(rect: &Path, [u, v]: Pt) -> Pt {
         rect[0][i] + (rect[1][i] - rect[0][i]) * u + (rect[3][i] - rect[0][i]) * v
     })
 }
-fn uv(frame: &Path, p: Pt) -> Result<Pt> {
+pub(crate) fn uv(frame: &Path, p: Pt) -> Result<Pt> {
     let [x, y] = frame[0];
     let [a, b] = [frame[1][0] - x, frame[1][1] - y];
     let [c, d] = [frame[3][0] - x, frame[3][1] - y];

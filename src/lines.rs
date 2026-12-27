@@ -546,53 +546,81 @@ impl App {
         );
         Ok(())
     }
-    /// Emenda as linhas abertas pelas pontas mais próximas.
-    pub(crate) fn join_lines(&mut self) -> Result<()> {
-        let mut lines = self.picked_lines();
+    /// As linhas abertas que Juntar linhas usa: as escolhidas ou todas as da seleção.
+    pub(crate) fn open_lines(&self) -> Vec<LineId> {
+        let mut lines = self.lines_in_use();
         lines.retain(|&l| !self.line_closed(l));
+        lines
+    }
+    /// Emenda as linhas abertas cujas pontas se encostam, mesmo de peças diferentes. Se
+    /// nenhuma encosta, liga todas pelas pontas mais próximas, com retas.
+    pub(crate) fn join_lines(&mut self) -> Result<()> {
+        let mut lines = self.open_lines();
         lines.sort_unstable();
-        ensure!(lines.len() > 1, "Escolha duas linhas abertas ou mais");
-        let home = lines[0];
+        ensure!(lines.len() > 1, "Selecione duas linhas abertas ou mais");
         self.checkpoint();
-        let mut rest: Vec<Contour> = (self.take_lines(&lines).into_iter()).map(|t| t.1).collect();
-        let mut chain = rest.remove(0);
-        while !rest.is_empty() {
-            let ends = |c: &Contour| [c.nodes[0].point, c.nodes[c.nodes.len() - 1].point];
-            let mine = ends(&chain);
-            let (_, at, own, other) = (rest.iter().enumerate())
-                .flat_map(|(k, c)| {
+        let mut rest = self.take_lines(&lines);
+        let ends = |c: &Contour| [c.nodes[0].point, c.nodes[c.nodes.len() - 1].point];
+        // A emenda de uma linha com outra, se houver uma a até `most` de distância.
+        let nearest = |own: &Contour, rest: &[(usize, Contour)], most: f64| {
+            let mine = ends(own);
+            (rest.iter().enumerate())
+                .flat_map(|(k, (_, c))| {
                     let theirs = ends(c);
-                    (0..4).map(move |m| (distance(mine[m / 2], theirs[m % 2]), k, m / 2, m % 2))
+                    (0..4).map(move |m| (distance(mine[m / 2], theirs[m % 2]), k, m))
                 })
+                .filter(|t| t.0 <= most)
                 .min_by(|a, b| a.0.total_cmp(&b.0))
-                .unwrap();
-            let mut next = rest.remove(at);
-            if own == 0 {
-                chain.reverse();
+        };
+        let touching =
+            (0..rest.len()).any(|k| nearest(&rest[k].1, &rest[k + 1..], TOUCH).is_some());
+        let most = if touching { TOUCH } else { f64::INFINITY };
+        let mut made = vec![];
+        while !rest.is_empty() {
+            let (home, mut chain) = rest.remove(0);
+            while let Some((_, at, m)) = nearest(&chain, &rest, most) {
+                // Uma linha que já deu a volta está pronta.
+                let [a, b] = ends(&chain);
+                if chain.nodes.len() > 2 && distance(a, b) < TOUCH {
+                    break;
+                }
+                let mut next = rest.remove(at).1;
+                if m / 2 == 0 {
+                    chain.reverse();
+                }
+                if m % 2 == 1 {
+                    next.reverse();
+                }
+                let last = chain.nodes.last_mut().unwrap();
+                let mut more = next.nodes.into_iter();
+                if distance(last.point, more.as_slice()[0].point) < TOUCH {
+                    last.outgoing = more.next().unwrap().outgoing;
+                }
+                chain.nodes.extend(more);
             }
-            if other == 1 {
-                next.reverse();
-            }
-            let last = chain.nodes.last_mut().unwrap();
-            let mut more = next.nodes.into_iter();
-            if distance(last.point, more.as_slice()[0].point) < TOUCH {
-                last.outgoing = more.next().unwrap().outgoing;
-            }
-            chain.nodes.extend(more);
+            close(&mut chain, true);
+            made.push((home, chain));
         }
-        close(&mut chain, true);
-        let s = &mut self.doc.shapes[home.0];
-        let at = home.1.min(s.curves.len());
-        s.curves.insert(at, chain);
-        s.paths.insert(at, vec![]);
-        settle(s);
-        self.pen.lines = vec![(home.0, at)];
-        // Só depois de escolher a linha nova, porque os números mudam quando uma peça sai.
-        let before: Vec<_> = (0..home.0)
+        let count = made.len();
+        for (home, c) in made {
+            let s = &mut self.doc.shapes[home];
+            s.curves.push(c);
+            settle(s);
+            self.pen.lines.push((home, s.curves.len() - 1));
+        }
+        // Os números mudam quando uma peça que ficou sem linha nenhuma sai.
+        let gone: Vec<_> = (0..self.doc.shapes.len())
             .filter(|&i| self.doc.shapes[i].paths.is_empty())
             .collect();
-        self.pen.lines[0].0 -= before.len();
+        for l in &mut self.pen.lines {
+            l.0 -= gone.iter().filter(|&&g| g < l.0).count();
+        }
         self.drop_empty();
+        self.message = format!(
+            "{} em {}",
+            crate::ui::count(lines.len(), "linha", "linhas"),
+            crate::ui::count(count, "linha só", "linhas")
+        );
         Ok(())
     }
     /// Fecha as linhas abertas ou abre as fechadas no primeiro ponto.
@@ -834,6 +862,17 @@ mod tests {
         a.close_lines(true);
         assert!(a.line_closed((0, 0)) && a.line_points((0, 0)) == 4);
         assert!(a.join_lines().is_err());
+        // Separar em trechos e juntar de novo devolve cada contorno, sem ligar um ao outro.
+        let mut a = super::tests::app();
+        a.split_lines(true)?;
+        a.all();
+        a.join_lines()?;
+        assert_eq!(a.doc.shapes.len(), 3);
+        assert!(
+            a.all_lines()
+                .iter()
+                .all(|&l| a.line_closed(l) && a.line_points(l) == 4)
+        );
         Ok(())
     }
     #[test]

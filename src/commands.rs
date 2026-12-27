@@ -108,6 +108,7 @@ const GENERAL: &[General] = &[
         Run(App::open_checker),
     ),
     ("Avançado", "", Icon::Brush, Run(App::open_studio)),
+    ("Histórico", "", Icon::History, Run(App::open_history)),
     (
         "Trocar tema",
         "",
@@ -156,7 +157,7 @@ pub(crate) const SHORTCUTS: &[(&str, &[Row])] = &[
             ("Lápis suave", SHIFT, Key::F, Tool(crate::Tool::Smooth)),
             ("Borracha", SHIFT, Key::E, Tool(crate::Tool::Erase)),
             ("Faca", NONE, Key::K, Tool(crate::Tool::Knife)),
-            ("Copiar aparência", NONE, Key::I, Tool(crate::Tool::Dropper)),
+            ("Conta-gotas", NONE, Key::I, Tool(crate::Tool::Dropper)),
             (
                 "Zoom por arrasto",
                 NONE,

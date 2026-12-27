@@ -48,7 +48,7 @@ const OTHER_WORDS: &[(&str, &str)] = &[
     ),
     (
         "Configurações de ferramenta",
-        "ajustes faca borracha caneta arco tamanho lâmina",
+        "ajustes faca borracha caneta arco tamanho lamina",
     ),
     ("Vetorizar imagem", "tracar png jpg foto contorno converter"),
     ("Foto da folha", "camera scanner digitalizar"),

@@ -1955,6 +1955,29 @@ impl App {
             self.message = "Clique em uma peça para copiar a aparência".into();
             return;
         };
+        // Em uma imagem vale a cor do ponto clicado, e a seleção recebe só a cor.
+        if let Some(data) = &self.doc.shapes[i].raster
+            && let Ok([u, v]) = crate::images::uv(&self.doc.shapes[i].paths[0], at)
+            && let Ok(img) = data.image()
+        {
+            let [w, h] = [img.width(), img.height()];
+            let spot = |t: f64, side: u32| ((t * f64::from(side)) as u32).min(side - 1);
+            let [r, g, b, a] = img.get_pixel(spot(u, w), spot(v, h)).0;
+            if a > 0 {
+                self.color = [r, g, b];
+                let color = self.color;
+                let mut kept = self.sel.clone();
+                kept.retain(|&k| k != i && self.doc.shapes[k].raster.is_none());
+                self.message = format!("Cor #{r:02X}{g:02X}{b:02X} copiada");
+                if !kept.is_empty() {
+                    self.checkpoint();
+                    for k in kept {
+                        self.doc.shapes[k].color = color;
+                    }
+                }
+                return;
+            }
+        }
         let source = self.doc.shapes[i].drawn().into_owned();
         self.color = source.color;
         if self.sel.iter().any(|&k| k != i) {
@@ -1968,7 +1991,8 @@ impl App {
             });
             self.message = "Aparência copiada".into();
         } else {
-            self.message = "Cor copiada. Selecione peças antes de usar o conta-gotas.".into();
+            let [r, g, b] = self.color;
+            self.message = format!("Cor #{r:02X}{g:02X}{b:02X} copiada para as próximas formas");
         }
     }
     /// Apertar em outra prancheta passa a trabalhar nela, no mesmo gesto.

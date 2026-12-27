@@ -12,7 +12,6 @@ const GROUPS: &[&[(Tool, &str)]] = &[
     &[
         (Tool::Select, "Seleção • V"),
         (Tool::Lasso, "Seleção com laço"),
-        (Tool::Dropper, "Copiar aparência • I"),
     ],
     &[(Tool::Edit, "Editar pontos • A")],
     &[
@@ -34,12 +33,13 @@ const GROUPS: &[&[(Tool, &str)]] = &[
         (Tool::Smooth, "Lápis suave • Shift+F"),
     ],
     &[(Tool::Text, "Texto • T")],
+    &[(Tool::Dropper, "Conta-gotas • I")],
     &[(Tool::Knife, "Faca • K")],
     &[(Tool::Erase, "Borracha • Shift+E")],
     &[],
 ];
 /// Células que começam um bloco: desenhar, cortar e anotar.
-const BLOCKS: [usize; 3] = [2, 6, 8];
+const BLOCKS: [usize; 3] = [2, 7, 9];
 const GAP: f32 = 11.;
 
 pub(super) fn grid(app: &App, ctx: &egui::Context, height: f32) -> Grid {

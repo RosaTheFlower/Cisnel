@@ -54,6 +54,8 @@ pub struct Desktop {
     pub about: bool,
     /// Janela com a lista de atalhos.
     pub keys: bool,
+    /// Lista de passos aberta embaixo do botão dela.
+    pub history: bool,
     /// Encaixe em bordas e centros das outras peças e da página.
     pub smart: bool,
     /// Distância em mm em que o encaixe inteligente age.
@@ -87,6 +89,7 @@ impl Default for Desktop {
             help: false,
             about: false,
             keys: false,
+            history: false,
             smart: true,
             tolerance: 1.5,
             print_border: false,
@@ -329,7 +332,7 @@ impl App {
             (5, "Selecionar tudo", "Ctrl+A", any),
             (16, "Limpar seleção", "Ctrl+Shift+A", some),
             (17, "Selecionar com laço", "", any),
-            (18, "Copiar aparência de outra peça", "I", any),
+            (18, "Conta-gotas", "I", any),
         ] {
             if matches!(cmd, 2 | 5) {
                 ui.separator();
@@ -337,6 +340,9 @@ impl App {
             if item(ui, label, keys, enabled) {
                 self.command(cmd)
             }
+        }
+        if item(ui, "Histórico…", "", true) {
+            self.open_history();
         }
         if item(ui, "Selecionar pela cor…", "", any) {
             self.open_by_color();

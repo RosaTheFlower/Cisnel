@@ -62,11 +62,6 @@ pub(crate) const SECTIONS: &[(&str, &str, Icon)] = &[
         "Confere textos em português e inglês",
         Icon::Spelling,
     ),
-    (
-        "Histórico",
-        "Volta para qualquer passo anterior",
-        Icon::Undo,
-    ),
 ];
 
 /// Peça, trecho da palavra e sugestões.
@@ -342,7 +337,6 @@ impl App {
             "Glifos" => self.glyphs_ui(ui),
             "Criar fonte" => self.maker_ui(ui),
             "Ortografia" => self.spelling_ui(ui),
-            "Histórico" => self.history_ui(ui),
             _ => self.desktop.section = None,
         }
     }
@@ -1331,7 +1325,7 @@ impl App {
             }
         });
     }
-    fn history_ui(&mut self, ui: &mut Ui) {
+    pub(crate) fn history_ui(&mut self, ui: &mut Ui) {
         let states: Vec<*const Doc> = self
             .undo
             .iter()
@@ -1384,7 +1378,6 @@ impl App {
                 guard += 1;
             }
         }
-        note(ui, "Guarda os últimos 60 passos de cada aba.");
     }
 }
 
@@ -1635,7 +1628,7 @@ mod tests {
         }
         b.app.sel = vec![0];
         b.app.change(|s| s.translate([3., 0.]));
-        b.app.open_utility("Histórico");
+        b.app.desktop.history = true;
         b.click("3. Adicionar 1 peça • R");
         assert_eq!(b.app.doc.shapes.len(), 2);
         assert_eq!((b.app.undo.len(), b.app.redo.len()), (2, 3));

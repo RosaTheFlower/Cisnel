@@ -140,6 +140,7 @@ impl App {
                     if find.clicked() {
                         self.open_finder();
                     }
+                    self.history_button(ui);
                     ui.add_space(6.);
                     if self.tab_count() > 1 || !self.desktop.home || !self.pristine() {
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.tabs(ui));
@@ -147,6 +148,65 @@ impl App {
                 });
             });
         });
+    }
+    pub(crate) fn open_history(&mut self) {
+        self.desktop.home = false;
+        self.workspace.library = false;
+        if self.arte.open {
+            self.arte.history = true;
+        } else {
+            self.desktop.history = true;
+        }
+    }
+    /// Os passos do projeto, em uma lista embaixo do botão. O Avançado tem a janela dele.
+    fn history_button(&mut self, ui: &mut Ui) {
+        let studio = self.arte.open;
+        let open = if studio {
+            self.arte.history
+        } else {
+            self.desktop.history
+        };
+        let button = command_icon(ui, Icon::History, "Histórico", open, true);
+        let used = button.clicked();
+        if studio || self.desktop.home || self.workspace.library {
+            self.desktop.history = false;
+            if used && open {
+                self.arte.history = false;
+            } else if used {
+                self.open_history();
+            }
+            return;
+        }
+        if used {
+            self.desktop.history = !open;
+        }
+        if !self.desktop.history {
+            return;
+        }
+        let corner = button.rect.right_bottom() + vec2(0., 8.);
+        let tall = (ui.ctx().screen_rect().bottom() - corner.y - 90.).clamp(80., 460.);
+        let shown = egui::Area::new(egui::Id::new("lista do histórico"))
+            .order(egui::Order::Foreground)
+            .pivot(Align2::RIGHT_TOP)
+            .fixed_pos(corner)
+            .show(ui.ctx(), |ui| {
+                Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(270.);
+                    heading(ui, "Histórico");
+                    egui::ScrollArea::vertical()
+                        .max_height(tall)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| self.history_ui(ui));
+                    note(
+                        ui,
+                        "Clique em um passo para voltar a ele. Ficam os últimos 60.",
+                    );
+                });
+            });
+        let escape = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if !used && (escape || shown.response.clicked_elsewhere()) {
+            self.desktop.history = false;
+        }
     }
     fn places(&mut self, ui: &mut Ui, width: f32) {
         let c = t(ui);
@@ -216,6 +276,8 @@ impl App {
         let height = ui.max_rect().height();
         let active = self.workspace.current;
         let (mut chosen, mut close) = (None, false);
+        // No Início e na Biblioteca nenhuma aba está à vista.
+        let elsewhere = self.desktop.home || self.workspace.library;
         ui.style_mut().always_scroll_the_only_direction = true;
         let shown = ui.id().with("aba à vista");
         let moved = ui.data(|d| d.get_temp(shown)) != Some(active);
@@ -226,48 +288,70 @@ impl App {
             .show(ui, |ui| {
                 ui.set_height(height);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 3.;
-                    for index in 0..self.tab_count() {
-                        // No Início e na Biblioteca nenhuma aba está à vista.
-                        let on = active == index && !self.desktop.home && !self.workspace.library;
-                        let title = self.tab_title(index);
-                        let ink = if on { c.tinta } else { c.apoio };
-                        let mut job = egui::text::LayoutJob::simple_singleline(
-                            title.clone(),
-                            if on {
-                                theme::titulo(12.5)
+                    // A mesma caixa dos lugares: uma pílula só, com uma célula por projeto.
+                    let texts: Vec<_> = (0..self.tab_count())
+                        .map(|index| {
+                            let on = active == index && !elsewhere;
+                            let ink = if on { c.tinta } else { c.apoio };
+                            let font = if on {
+                                theme::titulo(13.)
                             } else {
-                                FontId::proportional(12.5)
-                            },
-                            ink,
+                                FontId::proportional(13.)
+                            };
+                            let title = self.tab_title(index);
+                            let mut job =
+                                egui::text::LayoutJob::simple_singleline(title.clone(), font, ink);
+                            job.wrap = egui::text::TextWrapping::truncate_at_width(180.);
+                            (title, on, ink, ui.painter().layout_job(job))
+                        })
+                        .collect();
+                    let widths: Vec<_> = (texts.iter())
+                        .map(|(_, on, _, text)| {
+                            (text.size().x + if *on { 42. } else { 24. }).max(82.)
+                        })
+                        .collect();
+                    let size = vec2(widths.iter().sum::<f32>() + 4., 28.);
+                    let (all, _) = ui.allocate_exact_size(size, Sense::hover());
+                    let inside = egui::StrokeKind::Inside;
+                    let edge = Stroke::new(1_f32, c.borda);
+                    ui.painter().rect(all, theme::RAIO, c.elevado, edge, inside);
+                    let mut left = all.left() + 2.;
+                    for (index, (title, on, ink, text)) in texts.into_iter().enumerate() {
+                        let r = Rect::from_min_size(
+                            pos2(left, all.top() + 2.),
+                            vec2(widths[index], all.height() - 4.),
                         );
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(180.);
-                        let text = ui.painter().layout_job(job);
-                        let size = vec2(text.size().x + if on { 42. } else { 24. }, height - 8.);
-                        let (r, res) = ui.allocate_exact_size(size, Sense::click());
+                        left = r.right();
                         let id = ui.id().with(("aba", index));
+                        let res = ui.interact(r, id, Sense::click());
+                        res.widget_info(|| {
+                            let kind = egui::WidgetType::RadioButton;
+                            egui::WidgetInfo::selected(kind, true, on, title.as_str())
+                        });
                         marca(ui, &format!("aba {index}"), r);
-                        let lit = motion::fade(ui.ctx(), id, on);
+                        let lit = motion::fade(ui.ctx(), id.with("acesa"), on);
                         let hot = motion::fade(ui.ctx(), id.with("ponteiro"), res.hovered() && !on);
                         if hot > 0. {
-                            let fill = c.elevado.gamma_multiply(hot * 0.6);
-                            ui.painter().rect_filled(r, theme::RAIO, fill);
+                            let fill = c.tinta_ativa.gamma_multiply(hot);
+                            ui.painter().rect_filled(r, theme::RAIO - 2, fill);
                         }
                         if lit > 0. {
-                            let fill = c.elevado.gamma_multiply(lit);
-                            ui.painter().rect_filled(r, theme::RAIO, fill);
                             let edge = Stroke::new(1_f32, c.contorno.gamma_multiply(lit));
-                            let inside = egui::StrokeKind::Inside;
-                            ui.painter().rect_stroke(r, theme::RAIO, edge, inside);
+                            let fill = c.painel.gamma_multiply(lit);
+                            ui.painter().rect(r, theme::RAIO - 2, fill, edge, inside);
                         }
                         if on && moved {
                             ui.scroll_to_rect(r, None);
                         }
-                        let at = pos2(r.left() + 12., r.center().y - text.size().y / 2.);
+                        let room = if on { r.width() - 18. } else { r.width() };
+                        let at = pos2(
+                            r.left() + (room - text.size().x) / 2.,
+                            r.center().y - text.size().y / 2.,
+                        );
                         ui.painter().galley(at, text, ink);
                         if on {
                             let x = Rect::from_center_size(
-                                pos2(r.right() - 16., r.center().y),
+                                pos2(r.right() - 14., r.center().y),
                                 Vec2::splat(18.),
                             );
                             let shut = ui.interact(x, ui.id().with("fechar aba"), Sense::click());

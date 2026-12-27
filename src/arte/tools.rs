@@ -217,7 +217,7 @@ pub(crate) struct Studio {
     /// Seleções guardadas com nome.
     pub(super) saved: Vec<(String, Arc<Selection>)>,
     pub(super) range: Option<super::trial::Range>,
-    pub(super) history: bool,
+    pub(crate) history: bool,
     /// Momento de onde o Pincel do histórico copia.
     pub(super) past: Option<Arc<Doc>>,
     pub(super) steps: super::history::Steps,

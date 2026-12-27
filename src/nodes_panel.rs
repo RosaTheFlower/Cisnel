@@ -25,7 +25,6 @@ enum Do {
     Copy,
     Close,
     Open,
-    Join,
     Round,
     Reverse,
     Delete,
@@ -106,6 +105,13 @@ impl App {
                 }
             }
         });
+        let open = self.open_lines().len();
+        if bar(ui, "Juntar linhas", open > 1)
+            .on_hover_text("Emenda as linhas abertas em uma só, pelas pontas que se encostam. Vale para várias peças.")
+            .clicked()
+        {
+            self.run(App::join_lines);
+        }
         self.line_actions(ui);
         if editing {
             self.point_actions(ui);
@@ -216,9 +222,9 @@ impl App {
             } else {
                 (Do::Open, "Abrir", "Solta a linha no primeiro ponto", true)
             },
-            (Do::Join, "Juntar pontas", "Emenda as linhas abertas escolhidas pelas pontas mais próximas", open > 1),
             (Do::Round, "Arredondar", "Todos os pontos da linha ficam suaves", true),
             (Do::Reverse, "Inverter sentido", "A lâmina percorre a linha ao contrário", true),
+            (Do::Delete, "Apagar", "Apaga só o que está escolhido na lista (Delete)", true),
         ];
         let mut act = None;
         for row in actions.chunks(2) {
@@ -231,18 +237,11 @@ impl App {
                 }
             });
         }
-        if bar(ui, "Apagar", true)
-            .on_hover_text("Apaga só o que está escolhido na lista (Delete)")
-            .clicked()
-        {
-            act = Some(Do::Delete);
-        }
         match act {
             Some(Do::Detach) => self.detach_lines(),
             Some(Do::Copy) => self.copy_lines([5., 5.]),
             Some(Do::Close) => self.close_lines(true),
             Some(Do::Open) => self.close_lines(false),
-            Some(Do::Join) => self.run(App::join_lines),
             Some(Do::Round) => self.edit_lines(&picked, |c| {
                 for i in 0..c.nodes.len() {
                     c.smooth(i);
