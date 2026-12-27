@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.14.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.15.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -14,7 +14,7 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 
 - Projetos são salvos em `.cisnel`. Os antigos, `.rustcut` e `.srust`, abrem e salvam igual. **Arquivo → Salvar** guarda a cópia editável e **Arquivo → Exportar** gera os arquivos finais.
 - Cada projeto abre em uma aba, com histórico e zoom próprios. As abas continuam à vista no Início e na Biblioteca, e um clique leva de volta ao desenho. **Arquivo → Inserir arquivo na página…** junta um desenho ao projeto atual.
-- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. Arraste a borda dele para alargar. Se faltar espaço, as últimas seções ficam em **Mais**, e todas estão no menu **Painéis**.
+- As ferramentas ficam à esquerda. À direita, o índice abre as seções no inspetor. Arraste a borda dele para alargar. Solto em uma janela, ele gruda de leve nos lados e nos cantos, e isso pode ser desligado em **Preferências → Aparência**. Se faltar espaço, as últimas seções ficam em **Mais**, e todas estão no menu **Painéis**.
 - **Toda mudança vale na hora.** Mexa no controle e veja a peça mudar. **Cancelar** volta ao que era, e Ctrl+Z desfaz o ajuste inteiro de uma vez.
 - **Buscar função** (a lupa ou Ctrl+Shift+K) acha painéis, ferramentas e comandos pelo nome, com ou sem acento.
 - **O que é isto?** (a interrogação ou Shift+F1) destaca tudo o que se pode usar na tela. Clique em qualquer coisa e o manual abre na explicação dela, com passos e exemplo. **F1** abre o manual direto, ou na página do botão que está sob o ponteiro.
@@ -41,15 +41,15 @@ O programa abre no **Início**. Escolha uma folha pronta, digite outra medida, c
 - **Mudar o tamanho pelo teclado:** ponto aumenta 1 mm e vírgula diminui. Com **Shift** são 10 mm, com **Alt** 0,1 mm e com **Ctrl** 10%. As setas movem 1 mm, 10 mm com **Shift** e 0,1 mm com **Alt**.
 - **Réguas** (Ctrl+R) aparecem no Desenhar e no Avançado, na unidade das Preferências.
 - **Posição e tamanho** alinha, distribui, gira, inclina e redimensiona. X e Y mostram o centro da seleção. Grupos contam como uma peça.
-- **Combinar formas** trabalha com duas peças ou mais, e as curvas continuam curvas. **Unir** faz uma peça só com a cor da que está na frente, e em um texto junta as letras que se encostam. **Interseccionar** deixa o que todas têm em comum. **Subtrair** usa as peças da frente para cortar a de trás. **Manter sobreposição** guarda as partes cobertas. **Subtrair tudo** faz cada peça cortar as de trás. **Dividir** separa cada pedaço. **Furar onde se cruzam** vaza o cruzamento. Um grupo conta como uma peça. **Borda paralela** cria contornos por fora ou por dentro.
+- **Combinar formas** trabalha com duas peças ou mais, e as curvas continuam curvas. **Unir** faz uma peça só com a cor da que está na frente, e em um texto junta as letras que se encostam. **Interseccionar** deixa o que todas têm em comum. **Subtrair** usa as peças da frente para cortar a de trás. **Manter sobreposição** guarda as partes cobertas. **Subtrair tudo** faz cada peça cortar as de trás. **Dividir** separa cada pedaço. **Furar onde se cruzam** vaza o cruzamento. Um grupo conta como uma peça. **Borda paralela** cria contornos por fora ou por dentro. **Vivas simplificadas** e **Redondas simplificadas** tiram os bicos que aparecem entre partes separadas, preenchem os furos pequenos e arredondam os vãos. **Suavizar** diz quanto.
 - **Vincular:** arraste um texto, uma imagem ou outra peça sobre uma forma, segure **U** e solte. A peça fica dentro da forma, reduzida se não couber, e acompanha tudo o que você fizer com ela. Com as duas selecionadas, **U** também vincula. Sem a tecla, arrastar só move. **Shift+U** desvincula e mantém as mudanças. As duas teclas podem ser trocadas nos Atalhos.
 - **Papel de fundo:** uma imagem vinculada a uma forma, ou unida com ela, vira o papel dela. A seção está sempre à vista e funciona com uma peça vinculada ou unida. Ela muda tamanho, ângulo, posição e opacidade do papel, troca a imagem e a transforma em padrão, lado a lado, em tijolo ou espelhado. **Mexer no papel pelo desenho** mostra as alças. Esc termina.
 - **Padrões:** em **Preenchimento → Textura** há 17 padrões, com as cores que você quiser, e também dá para usar uma imagem sua. Um padrão não estica com a forma: ela cresce e aparece mais papel.
-- **Nós e caminhos** mostra cada linha da peça em uma lista. Clique em uma, na lista ou no desenho, e arraste para mover só ela. Dá para duplicar, apagar, abrir, fechar, emendar pelas pontas ou tirar da peça. **Separar linhas** transforma todas em peças próprias, e **Separar trechos** faz o mesmo com cada pedaço entre dois pontos.
+- **Nós e caminhos** mostra cada linha da peça em uma lista. Clique em uma, na lista ou no desenho, e arraste para mover só ela. Dá para duplicar, apagar, abrir, fechar, emendar pelas pontas ou tirar da peça. **Separar linhas** transforma todas em peças próprias, e **Separar trechos** faz o mesmo com cada pedaço entre dois pontos. **Juntar linhas** emenda de volta, e cada lado guarda a cor, a espessura e o tracejado que tinha. Com um ponto escolhido, **Trecho depois do ponto** muda o estilo só daquele pedaço.
 - **Simplificar pontos**, na mesma seção, tira os pontos que não mudam o desenho e diz quantos ficaram. Aumente o **Desvio aceito** para tirar mais.
 - **Configurações de ferramenta** reúne os ajustes das ferramentas de linha, da faca (reta, livre, retângulo e elipse) e da borracha (redonda ou quadrada).
 - **Texto** continua editável, na horizontal ou na vertical, com ortografia em português e inglês. Se a fonte faltar, os contornos ficam e dá para escolher outra.
-- **Preenchimento** e **Contorno** trazem cores, degradês, texturas, tracejado e opacidade. O quadrado riscado tira a cor ou o contorno. Uma imagem pintada volta às cores dela.
+- **Preenchimento** e **Contorno** trazem cores, degradês, texturas e opacidade. O quadrado riscado tira a cor ou o contorno. A linha tem 12 estilos, de contínua a picote, com as medidas do traço em milímetros. A barra de cima traz a cor, a espessura e o estilo em desenhos, para a peça escolhida ou para as próximas formas. Uma imagem pintada volta às cores dela.
 - **Ajustes e sombra** muda cor, brilho e contraste de imagens. A sombra continua editável até **Transformar em peça**.
 - **Vetorizar imagem** transforma foto ou desenho em contorno. **Traço à mão e pontos** cria esboço, hachura e pontilhado.
 - **Repetir** copia ao lado, em grade, em círculo ou ao longo de uma linha.
@@ -80,7 +80,7 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo.
 3. Imprima pelo Cisnel ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o preenchimento impresso, nunca o corte.
 4. Em **Enviar → Conexão**, escolha USB ou Bluetooth e conecte. Sem máquina, use a simulação.
-5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. Lâmina, força, velocidade e passadas mudam ali mesmo: clique no número e digite. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas.
+5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. Lâmina, força, velocidade e passadas mudam ali mesmo: clique no número e digite. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas. Se houver linhas tracejadas, **Seguir o tracejado das linhas** faz a máquina parar nos espaços, para picote e dobra. Sem essa opção, ela faz a linha inteira.
 6. Use os botões no alto da prévia para tocar, pausar e repetir o caminho da lâmina. Arraste uma peça na prévia para mudá-la de lugar.
 7. Clique em **Teste**, escolha uma forma e o tamanho e arraste-a até uma sobra do material. **Enviar o teste** corta só essa forma, com os ajustes escolhidos e sem marcas de registro. Depois, envie o trabalho.
 

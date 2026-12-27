@@ -29,6 +29,9 @@ pub(crate) struct State {
     /// `Some(true)` durante um deslocamento interno.
     offset: Option<bool>,
     round: bool,
+    /// Borda sem os bicos entre partes separadas, e quanto suavizar em %.
+    calm: bool,
+    soften: f64,
     limit: f64,
     scale: Pt,
     shift: Pt,
@@ -67,6 +70,8 @@ impl Default for State {
             sketch: 0,
             offset: None,
             round: true,
+            calm: false,
+            soften: 100.,
             limit: 1.,
             scale: [100.; 2],
             shift: [0.; 2],
@@ -1012,75 +1017,43 @@ impl App {
     // ----- Contorno -----
     pub(super) fn stroke_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
-        let first = self.sel.iter().copied().next();
-        let line = |s: &Shape| {
-            if s.fill || s.raster.is_some() {
-                s.appearance.edge
-            } else {
-                Some(s.color)
-            }
-        };
+        let first = self.sel.first().copied();
+        let target = self.look_target();
+        if target != crate::looks::Target::Pieces {
+            note(ui, "Vale só para a linha escolhida em Nós e caminhos.");
+        }
+        let seen = self.seen_look(&target);
         title(ui, "Cor");
-        let current = first.map_or_else(|| self.new_edge(), |i| line(&self.doc.shapes[i]));
+        let current = match &seen {
+            Some((look, lined)) => lined.then_some(look.color),
+            None => self.new_edge(),
+        };
         if let Some(color) = fill_panel::palette_grid(ui, current) {
             if let Some(c) = color {
                 self.desktop.line_color = c;
             }
             if first.is_some() {
-                self.set_edge(color);
+                self.dye_line(&target, color);
             } else {
                 self.set_new_edge(color);
             }
         }
-        let mut style = first.map_or_else(
-            || Appearance {
-                dashed: self.desktop.line_dashed,
-                width: (f64::from(self.desktop.line_pt) / PT) as f32,
-                ..Default::default()
-            },
-            |i| self.doc.shapes[i].appearance.clone(),
-        );
+        let mut look = seen.map_or_else(|| self.desktop.look(), |s| s.0);
+        let was = look.clone();
+        let mut style = first.map_or_else(Appearance::default, |i| {
+            self.doc.shapes[i].appearance.clone()
+        });
         let old = style.clone();
-        const STYLES: [(&str, bool, &[f32]); 5] = [
-            ("Contínua", false, &[]),
-            ("Tracejada", true, &[3., 2.]),
-            ("Pontilhada", true, &[0.5, 1.5]),
-            ("Traço e ponto", true, &[4., 1.5, 0.25, 1.5]),
-            (
-                "Traço e dois pontos",
-                true,
-                &[4., 1.5, 0.25, 1.5, 0.25, 1.5],
-            ),
-        ];
-        let current = STYLES
-            .iter()
-            .position(|(_, on, pattern)| {
-                *on == style.dashed && (!*on || style.dash_pattern() == *pattern)
-            })
-            .map_or("Personalizada", |i| STYLES[i].0);
-        let mut width = f64::from(style.width) * PT;
+        let mut width = f64::from(look.width) * PT;
         if amount(ui, "Espessura", &mut width, 0. ..=50., "pt", 2) {
-            style.width = (width / PT) as f32;
+            look.width = (width / PT) as f32;
         }
         title(ui, "Estilo");
-        egui::ComboBox::from_id_salt("estilo de linha")
-            .selected_text(current)
-            .width(ui.available_width())
-            .show_ui(ui, |ui| {
-                for (name, on, pattern) in STYLES {
-                    if ui.selectable_label(name == current, name).clicked() {
-                        style.dashed = on;
-                        if on {
-                            style.dash = [pattern[0], pattern[1]];
-                            style.dash_tail = pattern[2..].to_vec();
-                        }
-                    }
-                }
-            });
+        crate::look_bar::style_grid(ui, &mut look.dash);
         for (name, value, options) in [
             (
                 "Quinas",
-                &mut style.join,
+                &mut look.join,
                 [
                     (Icon::CornerSharp, "Viva"),
                     (Icon::CornerRound, "Redonda"),
@@ -1089,7 +1062,7 @@ impl App {
             ),
             (
                 "Pontas do traço",
-                &mut style.cap,
+                &mut look.cap,
                 [
                     (Icon::CapFlat, "Reta"),
                     (Icon::CapRound, "Redonda"),
@@ -1128,46 +1101,28 @@ impl App {
                 for (v, label) in [
                     (&mut style.opacity, "Opacidade da peça"),
                     (&mut style.fill_opacity, "Opacidade da cor"),
-                    (&mut style.stroke_opacity, "Opacidade do traço"),
+                    (&mut look.opacity, "Opacidade do traço"),
                 ] {
                     amount(ui, label, v, 0. ..=100., "%", 0);
                 }
-                if style.dashed {
-                    dash_editor(ui, &mut style);
-                }
             });
+        }
+        if first.is_none() {
+            if look != was {
+                self.desktop.line_dash = look.dash;
+                self.desktop.line_pt = (f64::from(look.width) * PT) as f32;
+            }
+            return;
+        }
+        if look != was {
+            self.set_look(&target, &was, &look);
         }
         if style == old {
             return;
         }
-        if first.is_none() {
-            self.desktop.line_dashed = style.dashed;
-            self.desktop.line_pt = (f64::from(style.width) * PT) as f32;
-            return;
-        }
-        let color = self.desktop.line_color;
         self.change(|s| {
             // Só o que mudou vai para as outras peças da seleção.
             let a = &mut s.appearance;
-            if style.width != old.width {
-                a.width = style.width;
-                if (s.fill || s.raster.is_some()) && a.edge.is_none() {
-                    a.edge = Some(color);
-                }
-            }
-            if (style.dashed, style.dash, &style.dash_tail)
-                != (old.dashed, old.dash, &old.dash_tail)
-            {
-                a.dashed = style.dashed;
-                a.dash = style.dash;
-                a.dash_tail.clone_from(&style.dash_tail);
-            }
-            if style.cap != old.cap {
-                a.cap = style.cap;
-            }
-            if style.join != old.join {
-                a.join = style.join;
-            }
             if style.behind != old.behind {
                 a.behind = style.behind;
             }
@@ -1176,9 +1131,6 @@ impl App {
             }
             if style.fill_opacity != old.fill_opacity {
                 a.fill_opacity = style.fill_opacity;
-            }
-            if style.stroke_opacity != old.stroke_opacity {
-                a.stroke_opacity = style.stroke_opacity;
             }
         });
     }
@@ -1733,6 +1685,8 @@ impl App {
             self.offset,
             self.edit.round,
             self.edit.limit,
+            self.edit.calm,
+            self.edit.soften,
         );
         ui.horizontal(|ui| {
             let half = share(ui, 2, 64.);
@@ -1762,11 +1716,34 @@ impl App {
                 self.offset = d;
             }
             title(ui, "Quinas");
-            choice(
-                ui,
-                &mut self.edit.round,
-                &[(false, "Vivas"), (true, "Redondas")],
-            );
+            let mut kind = (self.edit.round, self.edit.calm);
+            for calm in [false, true] {
+                let names = if calm {
+                    ["Vivas simplificadas", "Redondas simplificadas"]
+                } else {
+                    ["Vivas", "Redondas"]
+                };
+                choice(
+                    ui,
+                    &mut kind,
+                    &[((false, calm), names[0]), ((true, calm), names[1])],
+                );
+            }
+            (self.edit.round, self.edit.calm) = kind;
+            if self.edit.calm {
+                amount(
+                    ui,
+                    "Suavizar",
+                    &mut self.edit.soften,
+                    10. ..=500.,
+                    "%",
+                    0,
+                );
+                note(
+                    ui,
+                    "Tira os bicos entre partes separadas e os furos pequenos. Mais suave preenche vãos maiores.",
+                );
+            }
             ui.add_enabled_ui(!self.edit.round && live.is_some(), |ui| {
                 amount(
                     ui,
@@ -1790,16 +1767,22 @@ impl App {
             return;
         };
         let distance = self.offset.abs() * if inner { -1. } else { 1. };
-        let (round, limit) = (self.edit.round, self.edit.limit);
+        let corners = crate::border::Corners {
+            round: self.edit.round,
+            calm: self.edit.calm.then_some(self.edit.soften / 100.),
+            limit: self.edit.limit,
+        };
         let now = (
             self.edit.offset,
             self.offset,
             self.edit.round,
             self.edit.limit,
+            self.edit.calm,
+            self.edit.soften,
         );
         self.live("borda", now != was, |a| {
             if distance != 0. {
-                let s = offset_shape(&a.chosen(), distance, round, limit)?;
+                let s = crate::border::offset(&a.chosen(), distance, corners)?;
                 a.add(vec![s], false);
             }
             Ok(())
@@ -2207,41 +2190,6 @@ fn edge_icon(p: &egui::Painter, c: egui::Pos2, kind: Edge, ink: Color32) {
     if let Ok(s) = sketch_fx::apply(&Shape::new("", vec![base], INK), spec) {
         s.paths.iter().for_each(draw);
     }
-}
-
-fn dash_editor(ui: &mut Ui, style: &mut Appearance) {
-    let mut pattern = style.dash_pattern();
-    let count = pattern.len() / 2;
-    let mut remove = None;
-    egui::Grid::new("dash-pattern")
-        .spacing(vec2(5., 3.))
-        .show(ui, |ui| {
-            ui.label("Traço (mm)");
-            ui.label("Intervalo (mm)");
-            ui.end_row();
-            for (i, pair) in pattern.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                for value in pair {
-                    ui.add(
-                        egui::DragValue::new(value)
-                            .range(0.01..=1000.)
-                            .speed(0.05)
-                            .max_decimals(3),
-                    );
-                }
-                if count > 1 && ui.small_button("−").on_hover_text("Remover par").clicked() {
-                    remove = Some(2 * i);
-                }
-                ui.end_row();
-            }
-        });
-    if let Some(i) = remove {
-        pattern.drain(i..i + 2);
-    }
-    if pattern.len() < 64 && act(ui, "+ Adicionar par").clicked() {
-        pattern.extend_from_within(pattern.len() - 2..);
-    }
-    style.dash = [pattern[0], pattern[1]];
-    style.dash_tail = pattern.split_off(2);
 }
 
 fn sketch_icon(p: &egui::Painter, c: egui::Pos2, kind: SketchFill, ink: Color32) {

@@ -47,7 +47,8 @@ pub struct Desktop {
     /// Novas formas cheias nascem sem contorno.
     pub line_off: bool,
     pub line_pt: f32,
-    pub line_dashed: bool,
+    /// Tracejado das próximas formas, em mm. Vazio é a linha contínua.
+    pub line_dash: Vec<f32>,
     pub paper: Color,
     /// Janelas Primeiros passos e Sobre.
     pub help: bool,
@@ -84,7 +85,7 @@ impl Default for Desktop {
             line_color: [200, 30, 60],
             line_off: false,
             line_pt: 0.,
-            line_dashed: false,
+            line_dash: vec![],
             paper: [255; 3],
             help: false,
             about: false,

@@ -57,7 +57,7 @@ Quem distribuir uma versão mudada deve definir `$env:CISNEL_FONTE` com o endere
 O aviso de atualização lê a última versão da página de Releases. Para ele funcionar:
 
 1. O repositório precisa ser público. Em um repositório privado, o programa não enxerga as versões.
-2. A tag segue o número do `Cargo.toml`, como `v0.14.0`. Rascunho e pré-lançamento não são oferecidos.
+2. A tag segue o número do `Cargo.toml`, como `v0.15.0`. Rascunho e pré-lançamento não são oferecidos.
 3. O arquivo se chama `Cisnel.exe`. Uma cópia com Inkscape e Ghostscript vai junto como `Cisnel-completo.exe` e é oferecida a quem já usa a completa.
 4. O texto da versão aparece no aviso, em **O que mudou**.
 

@@ -61,7 +61,14 @@ impl App {
         }
         let screen = ctx.screen_rect();
         let tall = (screen.height() - 220.).clamp(180., 560.);
-        egui::Window::new("Camadas do Avançado")
+        // Solta perto de uma borda, a janela encaixa nela no quadro seguinte.
+        let key = egui::Id::new("camadas na borda");
+        let put = ctx.data_mut(|d| d.remove_temp::<egui::Pos2>(key));
+        let mut window = egui::Window::new("Camadas do Avançado");
+        if let Some(at) = put {
+            window = window.current_pos(at);
+        }
+        let shown = window
             .title_bar(false)
             .default_pos(pos2(screen.right() - 640., 130.))
             .default_size(vec2(290., tall))
@@ -71,6 +78,16 @@ impl App {
                 ui.set_min_height(tall.min(260.));
                 self.layers_panel(ui);
             });
+        if let Some(r) = shown.map(|w| w.response.rect)
+            && self.settings.panel_magnet.unwrap_or(true)
+            && !ctx.input(|i| i.pointer.any_down())
+        {
+            let near = crate::shell::inspector::magnet(ctx.available_rect(), r);
+            if near.min.distance(r.min) > 0.5 {
+                ctx.data_mut(|d| d.insert_temp(key, near.min));
+                ctx.request_repaint();
+            }
+        }
     }
     fn layers_panel(&mut self, ui: &mut Ui) {
         let art = self.art_now();

@@ -29,6 +29,7 @@ pub(crate) fn arc(b: Bounds, start: f64, sweep: f64) -> Contour {
             point: [u, v],
             incoming: (i > 0).then_some([u + x * k * sn, v - y * k * cs]),
             outgoing: (i < steps).then_some([u - x * k * sn, v + y * k * cs]),
+            look: 0,
         });
     }
     let closed = sweep.abs() == 360.;
@@ -510,6 +511,30 @@ pub(crate) fn unturn([x, y]: Pt, turns: u8) -> Pt {
         _ => [x, y],
     }
 }
+/// Linha escura com um fio claro por baixo: aparece no papel, nas peças e na área escura.
+pub(crate) fn seen_line(p: &egui::Painter, points: Vec<Pos2>, wide: f32) {
+    p.add(egui::Shape::line(
+        points.clone(),
+        Stroke::new(wide + 2.25, CLARO.painel),
+    ));
+    p.add(egui::Shape::line(points, Stroke::new(wide, SELECAO)));
+}
+/// A área que o mouse está pegando. O cinza médio clareia o escuro e escurece o claro.
+pub(crate) fn seen_area(p: &egui::Painter, r: Rect) {
+    p.rect_filled(r, 0., Color32::from_rgba_premultiplied(34, 35, 38, 62));
+    p.rect_stroke(
+        r,
+        0.,
+        Stroke::new(3.5_f32, CLARO.painel),
+        egui::StrokeKind::Middle,
+    );
+    p.rect_stroke(
+        r,
+        0.,
+        Stroke::new(1.5_f32, SELECAO),
+        egui::StrokeKind::Middle,
+    );
+}
 fn dash_preview(points: &[Pos2], stroke: Stroke, pattern: &[f32], scale: f32) -> Vec<egui::Shape> {
     let period = pattern.iter().sum::<f32>() * scale;
     let length = points.windows(2).map(|p| p[0].distance(p[1])).sum::<f32>();
@@ -724,8 +749,9 @@ impl View {
         let rect = self.rect(bounds);
         let fill_visible = clip.intersects(rect.expand(2.));
         // Allow for stroke joins and antialiasing even when the fill is offscreen.
-        let stroke_visible = !s.fill || s.appearance.edge.is_some();
-        let margin = (s.appearance.width * self.k).max(1.1) + 2.;
+        let stroke_visible = !s.fill || s.appearance.edge.is_some() || !s.looks.is_empty();
+        let wide = (s.looks.iter().map(|l| l.width)).fold(s.appearance.width, f32::max);
+        let margin = (wide * self.k).max(1.1) + 2.;
         (fill_visible || (stroke_visible && clip.intersects(rect.expand(margin))))
             .then_some((bounds, fill_visible))
     }
@@ -869,6 +895,12 @@ impl View {
         }
     }
     fn outline(&self, p: &egui::Painter, s: &Shape) {
+        if s.mixed() {
+            for line in s.parts().iter().filter(|l| !l.fill) {
+                self.outline(p, line);
+            }
+            return;
+        }
         if s.fill && s.appearance.edge.is_none() {
             return;
         }
@@ -1287,7 +1319,7 @@ impl App {
             s.color = self.desktop.line_color;
         }
         s.appearance.width = self.desktop.line_pt * 25.4 / 72.;
-        s.appearance.dashed = self.desktop.line_dashed;
+        s.appearance.set_dashes(&self.desktop.line_dash);
     }
     fn build_drawing(&self, a: Pt, mut b: Pt, trail: &Path, shift: bool, alt: bool) -> Shape {
         if shift && matches!(self.tool, Tool::Line | Tool::Wave | Tool::Zigzag) {
@@ -1503,13 +1535,7 @@ impl App {
                         self.zoom_region(*rect, area);
                         self.tool = Tool::Select;
                     } else {
-                        p.rect_filled(area, 0., SELECAO.gamma_multiply(0.14));
-                        p.rect_stroke(
-                            area,
-                            0.,
-                            Stroke::new(1.5_f32, SELECAO),
-                            egui::StrokeKind::Inside,
-                        );
+                        seen_area(p, area);
                     }
                 }
                 p.ctx().request_repaint();
@@ -1759,23 +1785,15 @@ impl App {
                 if distance(*trail.last().unwrap(), at) * view.k as f64 > 2. {
                     trail.push(at);
                 }
-                p.add(egui::Shape::closed_line(
-                    trail.iter().map(|&pt| view.screen(pt)).collect(),
-                    Stroke::new(1.5_f32, SELECAO),
-                ));
+                let turn = trail.iter().chain(trail.first());
+                seen_line(p, turn.map(|&pt| view.screen(pt)).collect(), 1.5);
                 if release && trail.len() > 2 {
                     self.lasso_select(trail);
                 }
             }
             Gesture::Select(start) => {
                 let b = Bounds::between(*start, at);
-                p.rect_filled(view.rect(b), 0., SELECAO.gamma_multiply(0.1));
-                p.rect_stroke(
-                    view.rect(b),
-                    0.,
-                    Stroke::new(1_f32, SELECAO),
-                    egui::StrokeKind::Outside,
-                );
+                seen_area(p, view.rect(b));
                 if release && self.images.pick_area {
                     self.images.pick_area = false;
                     self.images.area = (b.size().iter().all(|v| *v > 0.5)).then_some(b);
@@ -2997,7 +3015,7 @@ impl App {
             let paint_node = |n: &Node, selected: bool| {
                 let pos = view.screen(n.point);
                 for h in [n.incoming, n.outgoing].into_iter().flatten() {
-                    p.line_segment([pos, view.screen(h)], Stroke::new(1_f32, SELECAO));
+                    seen_line(&p, vec![pos, view.screen(h)], 1.);
                     p.circle_filled(view.screen(h), 3., CLARO.tinta);
                 }
                 p.circle(
@@ -3022,14 +3040,8 @@ impl App {
                     preview.nodes.push(Node::corner(snap));
                 }
                 if preview.nodes.len() > 1 {
-                    p.add(egui::Shape::line(
-                        preview
-                            .flatten()
-                            .into_iter()
-                            .map(|pt| view.screen(pt))
-                            .collect(),
-                        Stroke::new(1.5_f32, SELECAO),
-                    ));
+                    let line = preview.flatten().into_iter();
+                    seen_line(&p, line.map(|pt| view.screen(pt)).collect(), 1.5);
                 }
                 for node in &self.pen.draft.nodes {
                     paint_node(node, false);
@@ -3038,11 +3050,11 @@ impl App {
             self.paint_reshape(ui, &p, &view, rect);
             if let Some(b) = self.bbox().filter(|_| self.reshape.is_none()) {
                 let r = view.rect(b);
-                // Um fio claro por baixo separa a seleção de peças da mesma cor.
+                // Um fio claro em volta separa a seleção de peças da mesma cor e do fundo escuro.
                 p.rect_stroke(
                     r.expand(1.5),
                     0.,
-                    Stroke::new(1.25_f32, CLARO.painel),
+                    Stroke::new(2_f32, CLARO.painel),
                     egui::StrokeKind::Outside,
                 );
                 p.rect_stroke(
@@ -3087,7 +3099,7 @@ impl App {
                 } else if !self.paper_open() {
                     let shade = SELECAO;
                     let pivot = r.center_top() - vec2(0., 24.);
-                    p.line_segment([r.center_top(), pivot], Stroke::new(1_f32, shade));
+                    seen_line(&p, vec![r.center_top() - vec2(0., 3.), pivot], 1.25);
                     p.circle(
                         pivot,
                         5.,

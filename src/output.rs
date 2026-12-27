@@ -698,9 +698,15 @@ pub fn encode(doc: &Doc, ext: &str, dpi: u32) -> Result<Vec<u8>> {
     let doc = &*whole;
     let shaded = match ext {
         _ if is_project(ext) => std::borrow::Cow::Borrowed(doc),
-        "dxf" | "plt" | "hpgl" => crate::shadow::cut_around(crate::send_actions::cut_pictures(
-            std::borrow::Cow::Borrowed(doc),
-        )),
+        "dxf" | "plt" | "hpgl" => {
+            let doc = crate::send_actions::cut_pictures(std::borrow::Cow::Borrowed(doc));
+            let doc = crate::shadow::cut_around(doc);
+            if ext == "dxf" {
+                crate::looks::spread(doc)
+            } else {
+                crate::looks::follow(doc)
+            }
+        }
         "studio3" => crate::send_actions::cut_pictures(crate::shadow::cast(doc)),
         _ => crate::shadow::cast(doc),
     };

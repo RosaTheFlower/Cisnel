@@ -64,6 +64,7 @@ fn contour(data: &[u8]) -> Option<Contour> {
             point,
             incoming: handle(data, &mut pos, point)?,
             outgoing: handle(data, &mut pos, point)?,
+            look: 0,
         });
     }
     (pos == data.len()).then_some(Contour {
@@ -1820,6 +1821,7 @@ mod tests {
             point,
             incoming: None,
             outgoing: Some([point[0] + 4., point[1] - 3.]),
+            look: 0,
         };
         let ring = |x: f64| Contour {
             closed: true,
@@ -1857,11 +1859,13 @@ mod tests {
                             point: [1., 2.],
                             incoming: None,
                             outgoing: Some([8., 1.]),
+                            look: 0,
                         },
                         Node {
                             point: [18., 10.],
                             incoming: Some([17., 2.]),
                             outgoing: None,
+                            look: 0,
                         },
                         Node::corner([10., 17.]),
                     ],

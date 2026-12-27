@@ -15,6 +15,8 @@
 | Novidades da 0.11.0 no Windows | Ajustes em tempo real, atalhos trocados, réguas do Avançado, Preferências e a nova prévia de Enviar foram testados só no Linux, com mouse simulado | Usar cada um no Windows. Trocar um atalho em teclado ABNT2 e conferir ponto e vírgula |
 | Novidades da 0.13.0 no Windows | Vincular, Papel de fundo, Formas prontas, recorte de logotipos, PDF e troca de tema foram testados só no Linux, com mouse simulado | Usar cada um no Windows, com projetos do dia a dia |
 | Novidades da 0.14.0 no Windows | Nós e caminhos, arco, onda, Transformar com ponto central, manual com F1, teclas de selecionar e duplicar e medida das pranchetas foram testados só no Linux, com mouse simulado | Usar cada um no Windows. Conferir se Alt e arrastar não abre o menu da janela |
+| Novidades da 0.15.0 no Windows | Estilo por lado, juntar linhas sem perder o estilo, bordas simplificadas, seleção em fundo escuro e janela que gruda na borda foram testados só no Linux, com mouse simulado | Usar cada um no Windows, com projetos do dia a dia |
+| Máquina seguindo o tracejado | Os traços são conferidos por conta e na simulação. Nada foi cortado, vincado nem desenhado | Cortar uma linha em Picote em papel e ver se ela destaca sem rasgar |
 | Simplificar pontos em corte | O desvio máximo é conferido por conta: 0,02 mm de fábrica. Nada foi cortado | Cortar a mesma peça antes e depois e comparar |
 | PDFs do dia a dia | 19 PDFs foram comparados com a página pronta por conta, e três deles vistos lado a lado. Peças meio transparentes no mesmo grupo mostram o cruzamento, que no PDF não aparece | Abrir PDFs e AIs seus e comparar com outro leitor |
 | Recorte de logotipos | Medido em cinco logotipos feitos para o teste, também depois de JPEG. Sombra suave em volta do logotipo não foi medida | Recortar logotipos de clientes e olhar as bordas sobre um fundo escuro |
@@ -40,13 +42,3 @@
 | Conversor com arquivos reais | Cinco PDFs reais viraram imagem sem erro e foram comparados por conta com outro leitor. Um deles também foi visto lado a lado. EPS e CDR dependem do Ghostscript e do Inkscape e não foram convertidos aqui | Converter PDFs, EPS e CDR do dia a dia e comparar |
 | Acessibilidade por teclado | Tab dá a volta em 37 telas, sem se perder. O desenho na página ainda pede o mouse | Usar com um leitor de telas |
 | Licenças a conferir | Pendências em [licencas/FONTES.md](licencas/FONTES.md) | Resolver antes de publicar um EXE |
-
-## A fazer
-
-Mudanças pedidas ou combinadas que ainda não foram começadas.
-
-| Assunto | Como está hoje | O que muda |
-|---|---|---|
-| Estilo da linha na barra de cima | Com uma peça selecionada, a barra mostra Contorno, espessura e Cor. O estilo só muda na seção Contorno | A barra ganha o estilo da linha: contínua, tracejada, pontilhada, traço e ponto e traço e dois pontos. Vale para a peça selecionada e para as próximas |
-| Ícones na barra de cima | Contorno, Contínuo, Fina e Cor aparecem escritos | Cada um vira um ícone, com o nome na dica do mouse e no manual |
-| Máquina seguir o tracejado | O tracejado aparece na tela, na impressão e nos arquivos. Na máquina a linha sai contínua | A confirmar: opção “Seguir o tracejado da linha” em Enviar, desligada de fábrica, para cortar, desenhar e vincar |

@@ -48,6 +48,12 @@ pub struct Node {
     pub incoming: Option<Pt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outgoing: Option<Pt>,
+    /// Estilo do trecho que sai daqui, na lista da peça. Zero é o da própria peça.
+    #[serde(default, skip_serializing_if = "own")]
+    pub look: u16,
+}
+fn own(look: &u16) -> bool {
+    *look == 0
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -72,7 +78,12 @@ impl Node {
             point,
             incoming: None,
             outgoing: None,
+            look: 0,
         }
+    }
+    pub fn with_look(mut self, look: u16) -> Self {
+        self.look = look;
+        self
     }
     pub fn transform(&mut self, map: impl Fn(Pt) -> Pt) {
         self.point = map(self.point);
@@ -151,6 +162,14 @@ impl Contour {
         self.nodes.reverse();
         for node in &mut self.nodes {
             std::mem::swap(&mut node.incoming, &mut node.outgoing);
+        }
+        // O estilo é do trecho, e agora cada trecho sai do outro ponto dele.
+        let n = self.nodes.len();
+        if n > 1 {
+            let looks: Vec<u16> = self.nodes.iter().map(|n| n.look).collect();
+            for (i, node) in self.nodes.iter_mut().enumerate() {
+                node.look = looks[(i + 1) % n];
+            }
         }
     }
     fn segment_count(&self) -> usize {
@@ -242,7 +261,7 @@ impl Contour {
     pub fn insert(&mut self, i: usize, t: f64) {
         let end = (i + 1) % self.nodes.len();
         let seg = self.segment(i);
-        let mut node = Node::corner(pt(seg.eval(t)));
+        let mut node = Node::corner(pt(seg.eval(t))).with_look(self.nodes[i].look);
         if let PathSeg::Cubic(c) = seg {
             let a = c.subsegment(0.0..t);
             let b = c.subsegment(t..1.0);
@@ -290,7 +309,9 @@ impl Contour {
                 self.nodes.remove(i);
                 self.trim_ends();
             }
-            NodeEdit::Corner => self.nodes[i] = Node::corner(self.nodes[i].point),
+            NodeEdit::Corner => {
+                self.nodes[i] = Node::corner(self.nodes[i].point).with_look(self.nodes[i].look)
+            }
             NodeEdit::Smooth => self.smooth(i),
             NodeEdit::Line if i < self.segment_count() => {
                 self.nodes[i].outgoing = None;
@@ -409,6 +430,7 @@ impl Contour {
                     nodes.last_mut().unwrap().outgoing = Some(pt(c.p1));
                     end.incoming = Some(pt(c.p2));
                 }
+                nodes.last_mut().unwrap().look = self.nodes[i].look;
                 nodes.push(end);
                 join = true;
             }

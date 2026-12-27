@@ -4,3 +4,4 @@ __pycache__/
 /*.ps1
 /stage-portable.py
 /AGENTS.md
+/*.cmd

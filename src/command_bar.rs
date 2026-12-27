@@ -488,16 +488,14 @@ impl App {
             self.resize(b, size)
         }
         divider(ui);
-        // O rótulo das amostras sai quando a linha não comporta tudo.
         let text = self.sel.iter().any(|&i| self.doc.shapes[i].text.is_some());
         let narrow = ui.ctx().screen_rect().width() < 900.;
-        let rest = if narrow { 170. } else { 330. } + if text { 170. } else { 0. };
-        self.selected_look(ui, ui.available_width() > rest + 190.);
+        self.selected_look(ui);
         divider(ui);
         if narrow {
             submenu(ui, "Ações", |ui| {
                 for &(cmd, icon, label, keys) in PIECE {
-                    let button = Button::new(format!("        {label}"))
+                    let button = Button::new(format!("            {label}"))
                         .shortcut_text(crate::keys::shown(keys));
                     let res = ui.add(button);
                     let at = res.rect.left_center() + vec2(17., 0.);
@@ -528,45 +526,24 @@ impl App {
             self.selected_text(ui);
         }
     }
-    /// Contorno, espessura e preenchimento da seleção.
-    fn selected_look(&mut self, ui: &mut Ui, labels: bool) {
+    /// Contorno, espessura, estilo e preenchimento da seleção, só com desenhos.
+    fn selected_look(&mut self, ui: &mut Ui) {
+        let target = self.look_target();
+        self.look_cells(ui, &target);
         let Some(&i) = self.sel.first() else { return };
         let shape = &self.doc.shapes[i];
         let picture = shape.raster.is_some();
-        let mut edge = if shape.fill || picture {
-            shape.appearance.edge
-        } else {
-            Some(shape.color)
-        };
-        let mut weight = shape.appearance.width * 72. / 25.4;
         let mut color = if picture {
             shape.undyed.is_some().then_some(shape.color)
         } else {
             shape.fill.then_some(shape.color)
         };
-        let label = |name| if labels { name } else { "" };
-        let mut changed = false;
-        let line = edge.map(rgb);
-        let rest = self.desktop.line_color;
-        dropdown(
-            ui,
-            label("Contorno"),
-            "Cor do contorno",
-            |p, r| ring(p, r, line),
-            |ui| changed = crate::shell::color_picker::body_or_none(ui, &mut edge, rest),
-        );
-        if changed {
-            self.set_edge(edge);
-        }
-        if thickness(ui, &mut weight) {
-            self.change(|s| s.appearance.width = weight * 25.4 / 72.)
-        }
         let mut changed = false;
         let fill = color.map(rgb);
         let rest = self.color;
         dropdown(
             ui,
-            label("Cor"),
+            18.,
             "Cor de preenchimento",
             |p, r| swatch(p, r, fill),
             |ui| changed = crate::shell::color_picker::body_or_none(ui, &mut color, rest),
@@ -579,27 +556,29 @@ impl App {
         }
     }
     /// Cor do contorno da seleção, ou nenhuma.
-    pub(super) fn set_edge(&mut self, color: Option<Color>) {
+    pub(crate) fn set_edge(&mut self, color: Option<Color>) {
         let bare = |s: &Shape| !s.fill && s.raster.is_none();
         if color.is_none() && self.sel.iter().all(|&i| bare(&self.doc.shapes[i])) {
             self.message = "Esta peça é só o contorno. Dê uma cor a ela antes de tirar.".into();
             return;
         }
-        self.change(|s| {
-            if !bare(s) {
-                s.appearance.edge = color;
-            } else if let Some(c) = color {
-                s.color = c;
-            }
-        });
+        let Some(c) = color else {
+            return self.change(|s| {
+                if !bare(s) {
+                    s.appearance.edge = None;
+                    s.looks.clear();
+                }
+            });
+        };
+        self.restyle(&crate::looks::Target::Pieces, true, |l| l.color = c);
     }
     /// Contorno das próximas formas.
-    pub(super) fn new_edge(&self) -> Option<Color> {
+    pub(crate) fn new_edge(&self) -> Option<Color> {
         let off = self.desktop.line_off && !self.settings.outline_only;
         (!off).then_some(self.desktop.line_color)
     }
     /// Uma forma nova tem contorno ou cor: tirar um dos dois traz o outro.
-    pub(super) fn set_new_edge(&mut self, color: Option<Color>) {
+    pub(crate) fn set_new_edge(&mut self, color: Option<Color>) {
         self.desktop.line_off = color.is_none();
         match color {
             Some(c) => self.desktop.line_color = c,
@@ -665,55 +644,18 @@ impl App {
     }
     /// Aparência das próximas formas.
     fn drawing_defaults(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Novas formas:").size(12.5).color(t(ui).apoio));
-        let mut edge = self.new_edge();
-        let line = edge.map(rgb);
-        let rest = self.desktop.line_color;
-        dropdown(
-            ui,
-            "Contorno",
-            "Cor do contorno",
-            |p, r| ring(p, r, line),
-            |ui| {
-                if crate::shell::color_picker::body_or_none(ui, &mut edge, rest) {
-                    self.set_new_edge(edge);
-                }
-            },
-        );
-        let dash = self.desktop.line_dashed;
-        dropdown(
-            ui,
-            if dash { "Tracejado" } else { "Contínuo" },
-            "Estilo do contorno",
-            |p, r| {
-                let ink = Stroke::new(2_f32, theme::of(p.ctx()).tinta);
-                let y = r.center().y;
-                if dash {
-                    for x in [0., 7., 14.] {
-                        p.hline(r.left() + x..=r.left() + x + 4., y, ink);
-                    }
-                } else {
-                    p.hline(r.x_range(), y, ink);
-                }
-            },
-            |ui| {
-                for (value, name) in [(false, "Contínuo"), (true, "Tracejado")] {
-                    if ui
-                        .selectable_value(&mut self.desktop.line_dashed, value, name)
-                        .clicked()
-                    {
-                        ui.memory_mut(|m| m.close_popup());
-                    }
-                }
-            },
-        );
-        thickness(ui, &mut self.desktop.line_pt);
+        let (r, res) = ui.allocate_exact_size(vec2(24., 24.), Sense::hover());
+        icons::paint(ui.painter(), r.center(), 18., Icon::Pencil, t(ui).apoio);
+        let tip = "Linha e cor das próximas formas";
+        crate::help::spot(ui, r, tip);
+        res.on_hover_text(tip);
+        self.next_look(ui);
         let mut color = (!self.settings.outline_only).then_some(self.color);
         let fill = color.map(rgb);
         let rest = self.color;
         dropdown(
             ui,
-            "Cor",
+            18.,
             "Cor de preenchimento",
             |p, r| swatch(p, r, fill),
             |ui| {
@@ -865,7 +807,7 @@ fn swatch(p: &egui::Painter, r: Rect, color: Option<Color32>) {
     );
 }
 /// Amostra do contorno: só a moldura tem a cor, sobre papel.
-fn ring(p: &egui::Painter, r: Rect, color: Option<Color32>) {
+pub(crate) fn ring(p: &egui::Painter, r: Rect, color: Option<Color32>) {
     let Some(color) = color else {
         return swatch(p, r, None);
     };
@@ -877,7 +819,7 @@ fn ring(p: &egui::Painter, r: Rect, color: Option<Color32>) {
         egui::StrokeKind::Inside,
     );
 }
-fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
+pub(crate) fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
     // Quem digita vê só o número, sem a palavra nem a unidade.
     let typing = ui.memory(|m| m.has_focus(ui.next_auto_id()));
     let field = ui.add(
@@ -888,7 +830,7 @@ fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
             .custom_formatter(move |v, _| match v {
                 v if typing => format!("{v:.2}").replace('.', ","),
                 // Zero é a linha mais fina que a tela ou o papel mostram.
-                0. => "Fina".into(),
+                0. => "0 pt".into(),
                 v => format!("{v:.2} pt").replace('.', ","),
             })
             .custom_parser(|text| {
@@ -897,35 +839,27 @@ fn thickness(ui: &mut Ui, pt: &mut f32) -> bool {
             }),
     );
     crate::help::spot(ui, field.rect, "Espessura do contorno");
-    field.on_hover_text("Espessura do contorno").changed()
+    field
+        .on_hover_text("Espessura do contorno. Zero é a mais fina que o papel mostra")
+        .changed()
 }
-/// Amostra de 18 com rótulo curto que abre uma escolha embaixo.
-fn dropdown(
+/// Amostra desenhada que abre uma escolha embaixo. O nome fica na dica.
+pub(crate) fn dropdown(
     ui: &mut Ui,
-    label: &str,
+    wide: f32,
     tip: &str,
     paint: impl FnOnce(&egui::Painter, Rect),
     menu: impl FnOnce(&mut Ui),
 ) {
-    let c = t(ui);
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.into(), FontId::proportional(12.5), c.tinta);
-    let gap = if label.is_empty() { 0. } else { 5. };
-    let (r, res) = ui.allocate_exact_size(vec2(26. + gap + text.size().x, 24.), Sense::click());
+    let (r, res) = ui.allocate_exact_size(vec2(wide + 8., 24.), Sense::click());
     crate::help::info(&res, || {
         egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, tip)
     });
     let id = res.id.with("opções");
     let open = ui.memory(|m| m.is_popup_open(id));
     theme::face(ui, r, open, res.hovered(), true);
-    let sample = Rect::from_center_size(r.left_center() + vec2(13., 0.), Vec2::splat(18.));
+    let sample = Rect::from_center_size(r.center(), vec2(wide, 18.));
     paint(ui.painter(), sample);
-    ui.painter().galley(
-        pos2(sample.right() + gap, r.center().y - text.size().y / 2.),
-        text,
-        c.tinta,
-    );
     if res.clicked() {
         ui.memory_mut(|m| m.toggle_popup(id));
     }

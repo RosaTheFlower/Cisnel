@@ -291,6 +291,18 @@ impl App {
             self.smart_settings(ui);
         }
         self.numbers(ui);
+        if crate::looks::any_dashed(&self.doc) {
+            let mut on = self.doc.follow_dash;
+            if ui
+                .check(&mut on, "Seguir o tracejado das linhas")
+                .on_hover_text("A lâmina, o vinco e a caneta param nos espaços. Desligado, a máquina faz a linha inteira.")
+                .changed()
+            {
+                self.checkpoint();
+                self.doc.follow_dash = on;
+                self.fleet.preview_step = 0;
+            }
+        }
         let warn = t(ui).aviso;
         let setup = &self.fleet.setup;
         if !self.desktop.expanded_send {

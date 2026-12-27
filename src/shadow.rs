@@ -132,6 +132,9 @@ impl Shape {
 /// Troca cada sombra viva por uma peça logo atrás da original, e o contorno de cada imagem
 /// por uma linha própria.
 pub fn cast(doc: &Doc) -> Cow<'_, Doc> {
+    crate::looks::spread(shades(doc))
+}
+fn shades(doc: &Doc) -> Cow<'_, Doc> {
     let plain = |s: &Shape| {
         s.appearance.shadow.is_none() && (s.raster.is_none() || s.appearance.edge.is_none())
     };

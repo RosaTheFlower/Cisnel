@@ -12,9 +12,9 @@ BEGIN
     BLOCK "041604b0"
     BEGIN
       VALUE "FileDescription", "Cisnel - Editor vetorial e de corte\0"
-      VALUE "FileVersion", "0.14.0\0"
+      VALUE "FileVersion", "0.15.0\0"
       VALUE "ProductName", "Cisnel\0"
-      VALUE "ProductVersion", "0.14.0\0"
+      VALUE "ProductVersion", "0.15.0\0"
       VALUE "OriginalFilename", "Cisnel.exe\0"
       VALUE "InternalName", "cisnel\0"
       VALUE "LegalCopyright", "Copyright (C) 2026 Rosa (RosaTheFlower). GPL-3.0-or-later\0"

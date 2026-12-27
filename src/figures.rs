@@ -281,6 +281,7 @@ pub(crate) const KINDS: [Kind; 31] = [
             point: at,
             incoming,
             outgoing,
+            look: 0,
         };
         vec![Contour {
             nodes: vec![
@@ -476,6 +477,7 @@ pub(crate) const KINDS: [Kind; 31] = [
                     point: here,
                     incoming: (i > 0).then_some([here[0] - go[0], here[1] - go[1]]),
                     outgoing: (i < steps).then_some([here[0] + go[0], here[1] + go[1]]),
+                    look: 0,
                 }
             })
             .collect();
@@ -523,6 +525,7 @@ fn loops(nodes: &[Corner], [w, h]: Pt) -> Contour {
                 point: at(p),
                 incoming: a.map(at),
                 outgoing: b.map(at),
+                look: 0,
             })
             .collect(),
         closed: true,
@@ -566,12 +569,14 @@ fn soften(points: &[Pt], part: f64) -> Contour {
                 point: from,
                 incoming: None,
                 outgoing: Some(h0),
+                look: 0,
             });
         }
         nodes.push(Node {
             point: to,
             incoming: Some(h1),
             outgoing: None,
+            look: 0,
         });
     }
     if distance(nodes[0].point, nodes[nodes.len() - 1].point) < 1e-9 {
@@ -596,6 +601,7 @@ fn petals(n: usize, depth: f64, s: Pt) -> Contour {
                 point: polar(mid, low, unit),
                 incoming: Some(polar(mid - step * 0.5 + wide, high, unit)),
                 outgoing: Some(polar(mid + step * 0.5 - wide, high, unit)),
+                look: 0,
             }
         })
         .collect();
@@ -624,6 +630,7 @@ fn waves(n: usize, depth: f64, s: Pt) -> Contour {
                 point: polar(turn, r, s),
                 incoming: Some(hand(-1.)),
                 outgoing: Some(hand(1.)),
+                look: 0,
             }
         })
         .collect();

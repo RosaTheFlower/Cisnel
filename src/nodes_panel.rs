@@ -221,6 +221,9 @@ impl App {
             );
             return;
         }
+        ui.horizontal(|ui| {
+            self.look_cells(ui, &crate::looks::Target::Lines(picked.clone()));
+        });
         let open = picked.iter().filter(|&&l| !self.line_closed(l)).count();
         #[rustfmt::skip]
         let actions = [
@@ -314,6 +317,9 @@ impl App {
         }
         title(ui, "Trecho depois do ponto");
         ui.add_enabled_ui(!tail, |ui| {
+            ui.horizontal(|ui| {
+                self.look_cells(ui, &crate::looks::Target::Edge((i, j), k));
+            });
             let mut pick = curved;
             if choice(ui, &mut pick, &[(0, "Reta"), (1, "Curva")]) {
                 self.change_node([NodeEdit::Line, NodeEdit::Curve][pick]);

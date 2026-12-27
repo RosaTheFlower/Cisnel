@@ -253,7 +253,6 @@ impl App {
     /// O que está sendo desenhado, com as medidas.
     pub(crate) fn paint_stakes(&mut self, p: &egui::Painter, view: &View, at: Pt, straight: bool) {
         self.stake_turn(at, straight);
-        let ink = Stroke::new(1.5_f32, SELECAO);
         match self.pen.stakes[..] {
             [a] => {
                 let b = self.stepped(a, at, straight);
@@ -266,10 +265,10 @@ impl App {
                 if let Some(arc) = self.staked(at) {
                     let line = arc.contour(self.util.arc_end).flatten();
                     let line = line.into_iter().map(|q| view.screen(q)).collect();
-                    p.add(egui::Shape::line(line, ink));
+                    crate::canvas::seen_line(p, line, 1.5);
                     self.paint_arc(p, view, &arc);
                 } else {
-                    p.line_segment([view.screen(a), view.screen(b)], ink);
+                    crate::canvas::seen_line(p, vec![view.screen(a), view.screen(b)], 1.5);
                 }
                 if self.tool == Tool::ArcBend {
                     dot(p, view.screen(at));

@@ -20,8 +20,8 @@ fn fit_panel(bounds: Rect, preferred: Vec2, saved: Option<[f32; 4]>) -> Rect {
     let [x, y, w, h] = saved
         .filter(|values| values.iter().all(|v| v.is_finite()))
         .unwrap_or([
-            bounds.right() - preferred.x,
-            bounds.top(),
+            bounds.right() - preferred.x - GAP,
+            bounds.top() + GAP,
             preferred.x,
             preferred.y,
         ]);
@@ -32,6 +32,26 @@ fn fit_panel(bounds: Rect, preferred: Vec2, saved: Option<[f32; 4]>) -> Rect {
     Rect::from_min_size(origin, size)
 }
 
+/// Distância em que a janela solta gruda na borda, e a folga que ela deixa.
+const PULL: f32 = 14.;
+const GAP: f32 = 8.;
+/// A janela gruda de leve nos lados e nos cantos da área.
+pub(crate) fn magnet(bounds: Rect, r: Rect) -> Rect {
+    let room = bounds.shrink(GAP);
+    let pull = |low: f32, high: f32, least: f32, most: f32| {
+        if (low - least).abs() < PULL {
+            least - low
+        } else if (high - most).abs() < PULL {
+            most - high
+        } else {
+            0.
+        }
+    };
+    r.translate(vec2(
+        pull(r.left(), r.right(), room.left(), room.right()),
+        pull(r.top(), r.bottom(), room.top(), room.bottom()),
+    ))
+}
 fn head_button(ui: &Ui, r: Rect, icon: Icon, tip: &str) -> egui::Response {
     let res = ui.interact(r, ui.id().with(tip), Sense::click());
     crate::help::info(&res, || {
@@ -348,8 +368,27 @@ impl App {
                     ctx.request_repaint();
                 }
                 let mut next = full;
+                // A posição da mão é guardada à parte. Sem isso, um passo pequeno nunca sairia
+                // da borda em que a janela grudou.
+                let hand = id.with("mão");
+                if drag.drag_started() {
+                    ctx.data_mut(|d| d.insert_temp(hand, full.min));
+                }
                 if drag.dragged() {
-                    next = full.translate(drag.drag_delta());
+                    let from = ctx.data(|d| d.get_temp::<egui::Pos2>(hand));
+                    let at = from.unwrap_or(full.min) + drag.drag_delta();
+                    ctx.data_mut(|d| d.insert_temp(hand, at));
+                    next = Rect::from_min_size(at, full.size());
+                    if self.settings.panel_magnet.unwrap_or(true) {
+                        // As réguas ficam por cima, no alto e à direita.
+                        let mut room = bounds;
+                        if self.desktop.rulers {
+                            room.min.y += 17.;
+                            room.max.x -= 20.;
+                        }
+                        let face = Rect::from_min_size(at, panel.size());
+                        next = next.translate(magnet(room, face).min - at);
+                    }
                 }
                 if !collapsed {
                     let body =
@@ -438,7 +477,7 @@ fn inspector_reaches_smaller_window_without_overwriting_preference() {
     let small = Rect::from_min_max(pos2(54., 105.), pos2(1296., 752.));
     let saved = Some([3000., 240., 410., 880.]);
     let docked = fit_panel(large, preferred, None);
-    assert_eq!(docked.right_top(), large.right_top());
+    assert_eq!(docked.right_top(), large.right_top() + vec2(-GAP, GAP));
     assert_eq!(docked.size(), preferred);
     assert!(small.contains_rect(fit_panel(small, preferred, saved)));
     assert_eq!(fit_panel(large, preferred, saved).size(), vec2(410., 880.));
@@ -764,4 +803,22 @@ fn inspector_slides_and_the_drawing_follows() {
     }
     assert_eq!(widths, [(wide - WIDTH).round(), wide.round()]);
     assert_eq!((app.pan, app.zoom), camera);
+}
+
+#[test]
+fn a_loose_window_sticks_to_every_side_and_lets_go() {
+    let room = Rect::from_min_max(pos2(100., 50.), pos2(900., 650.));
+    let at = |x: f32, y: f32| magnet(room, Rect::from_min_size(pos2(x, y), vec2(300., 200.))).min;
+    // Os quatro cantos, vindo de dentro e de fora da folga.
+    for (from, to) in [
+        ([119., 47.], [108., 58.]),
+        ([601., 61.], [592., 58.]),
+        ([96., 430.], [108., 442.]),
+        ([580., 452.], [592., 442.]),
+    ] {
+        assert_eq!(at(from[0], from[1]), pos2(to[0], to[1]));
+    }
+    // Um lado só, e o meio da área livre.
+    assert_eq!(at(300., 60.), pos2(300., 58.));
+    assert_eq!(at(123., 200.), pos2(123., 200.));
 }

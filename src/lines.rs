@@ -38,6 +38,7 @@ fn rotated(v: Pt, by: f64) -> Pt {
 struct Edge {
     b: [Pt; 4],
     curved: bool,
+    look: u16,
 }
 impl Edge {
     fn length(&self) -> f64 {
@@ -52,6 +53,12 @@ impl Edge {
         let far = b[1..].iter().find(|p| distance(**p, b[0]) > 1e-9);
         let d = far.map_or([0.; 2], |p| unit(sub(*p, b[0])));
         if end { d.map(|v| -v) } else { d }
+    }
+    /// Se a curva volta por cima dela mesma. Um trecho sem quinas nunca faz isso.
+    fn folds(&self) -> bool {
+        const STEPS: usize = 12;
+        let p: [Pt; STEPS + 1] = std::array::from_fn(|k| self.at(k as f64 / STEPS as f64));
+        self.curved && (p.array_windows()).any(|&[a, b, c]| turn(sub(b, a), sub(c, b)).abs() > 1.2)
     }
     fn at(&self, t: f64) -> Pt {
         let u = 1. - t;
@@ -72,6 +79,7 @@ fn edges(nodes: &[Node], closed: bool) -> Vec<Edge> {
                     b.point,
                 ],
                 curved: a.outgoing.is_some() || b.incoming.is_some(),
+                look: a.look,
             }
         })
         .collect()
@@ -93,11 +101,13 @@ fn tidy(c: &Contour) -> Contour {
             {
                 let last = kept.last_mut().unwrap();
                 last.outgoing = n.outgoing;
+                last.look = n.look;
                 continue;
             }
             if let [.., a, b] = kept[..]
                 && straight(&a, &b)
                 && straight(&b, n)
+                && a.look == b.look
                 && kept.len() + left > least
                 && between(a.point, b.point, n.point)
             {
@@ -108,13 +118,21 @@ fn tidy(c: &Contour) -> Contour {
         // O encontro do fim com o começo de uma linha fechada.
         if out.closed && kept.len() > least {
             let (a, b, c) = (kept[kept.len() - 2], kept[kept.len() - 1], kept[0]);
-            if straight(&a, &b) && straight(&b, &c) && between(a.point, b.point, c.point) {
+            if a.look == b.look
+                && straight(&a, &b)
+                && straight(&b, &c)
+                && between(a.point, b.point, c.point)
+            {
                 kept.pop();
             }
         }
         if out.closed && kept.len() > least {
             let (a, b, c) = (kept[kept.len() - 1], kept[0], kept[1]);
-            if straight(&a, &b) && straight(&b, &c) && between(a.point, b.point, c.point) {
+            if a.look == b.look
+                && straight(&a, &b)
+                && straight(&b, &c)
+                && between(a.point, b.point, c.point)
+            {
                 kept.remove(0);
             }
         }
@@ -164,6 +182,7 @@ fn refit(run: &[Edge], smooth: Option<Pt>, slack: f64) -> Option<Vec<Node>> {
     let turned = |e: &Edge| Edge {
         b: [e.b[3], e.b[2], e.b[1], e.b[0]],
         curved: e.curved,
+        look: e.look,
     };
     let (first, last) = (run[0], run[run.len() - 1]);
     let (next, prior) = (run[1], run[run.len() - 2]);
@@ -194,6 +213,7 @@ fn refit(run: &[Edge], smooth: Option<Pt>, slack: f64) -> Option<Vec<Node>> {
             crate::freehand::fit(&line, start, end, slack * slack, &mut out);
             out
         })
+        .filter(|out| !edges(out, false).iter().any(Edge::folds))
         .min_by_key(Vec::len)
         .filter(|out| out.len() - 1 < run.len())
 }
@@ -225,8 +245,13 @@ fn fitted(c: &Contour, slack: f64) -> Contour {
             }
     };
     let real: Vec<bool> = (0..n).map(real).collect();
-    let stop =
-        |i: usize| open_end(i) || real[(i + n - 1) % n] || real[i % n] || bend(i).abs() > CORNER;
+    let stop = |i: usize| {
+        open_end(i)
+            || real[(i + n - 1) % n]
+            || real[i % n]
+            || bend(i).abs() > CORNER
+            || list[(i + n - 1) % n].look != list[i % n].look
+    };
     let from = (0..n).find(|&i| stop(i));
     let start = from.unwrap_or(0);
     // Sem nenhuma quina, a volta inteira sai e chega pela mesma direção.
@@ -255,8 +280,11 @@ fn fitted(c: &Contour, slack: f64) -> Contour {
             }
             same
         });
-        out.last_mut().unwrap().outgoing = next[0].outgoing;
-        out.extend(&next[1..]);
+        let look = run[0].look;
+        let last = out.last_mut().unwrap();
+        last.outgoing = next[0].outgoing;
+        last.look = look;
+        out.extend(next[1..].iter().map(|n| n.with_look(look)));
         at = to;
     }
     if c.closed {
@@ -274,14 +302,17 @@ pub(crate) fn simplify(c: &Contour, slack: f64) -> Contour {
     if clean
         .nodes
         .iter()
-        .all(|n| n.incoming.is_none() && n.outgoing.is_none())
+        .all(|n| n.incoming.is_none() && n.outgoing.is_none() && n.look == clean.nodes[0].look)
     {
         // Escadas e serrilhados: quinas demais para virar curva direto.
         let path = LineString::from(clean.flatten()).simplify(slack / 2.);
         let path: Path = path.0.into_iter().map(|p| [p.x, p.y]).collect();
         if path.len() > if c.closed { 3 } else { 1 } {
             let fewer = Contour::from_path(&path);
-            for other in [fitted(&fewer, slack / 2.), fewer] {
+            for mut other in [fitted(&fewer, slack / 2.), fewer] {
+                for n in &mut other.nodes {
+                    n.look = clean.nodes[0].look;
+                }
                 if other.closed == c.closed && other.nodes.len() < best.nodes.len() {
                     best = other;
                 }
@@ -317,9 +348,22 @@ fn only(s: &Shape, curves: Vec<Contour>) -> Shape {
     out
 }
 /// Depois de mexer nas curvas: refaz os caminhos e esquece o que a peça era.
+/// A cor de dentro sai quando a linha abre e volta quando ela fecha.
 fn settle(s: &mut Shape) {
     s.text = None;
-    s.fill &= s.curves.iter().all(|c| c.closed);
+    if s.raster.is_none() && !s.curves.is_empty() {
+        let closed = s.curves.iter().all(|c| c.closed);
+        if s.fill && !closed {
+            s.fill = false;
+            s.hollow = Some(s.color);
+            s.color = s.appearance.edge.take().unwrap_or(s.color);
+        } else if closed && let Some(inside) = s.hollow.take() {
+            s.fill = true;
+            s.appearance.edge = Some(s.color);
+            s.color = inside;
+        }
+    }
+    s.trim_looks(false);
     s.rebuild_paths();
 }
 
@@ -559,7 +603,31 @@ impl App {
         lines.sort_unstable();
         ensure!(lines.len() > 1, "Selecione duas linhas abertas ou mais");
         self.checkpoint();
+        // Os estilos de todas as peças em uma lista só, enquanto as linhas trocam de peça.
+        let mut pool = vec![];
+        let mut known = std::collections::BTreeMap::new();
+        for &(i, _) in &lines {
+            let s = &self.doc.shapes[i];
+            known.entry(i).or_insert_with(|| {
+                let start = pool.len();
+                pool.extend((0..=s.looks.len() as u16).map(|k| s.look(k)));
+                (start, s.looks.len())
+            });
+        }
+        ensure!(pool.len() < 60_000, "Estilos demais em uma linha só");
+        let source: Vec<Contour> = lines
+            .iter()
+            .map(|&l| self.contour(l).into_owned())
+            .collect();
         let mut rest = self.take_lines(&lines);
+        for ((home, c), was) in rest.iter_mut().zip(source) {
+            let (start, count) = known[home];
+            *c = was;
+            for n in &mut c.nodes {
+                let own = usize::from(n.look);
+                n.look = (start + if own <= count { own } else { 0 }) as u16;
+            }
+        }
         let ends = |c: &Contour| [c.nodes[0].point, c.nodes[c.nodes.len() - 1].point];
         // A emenda de uma linha com outra, se houver uma a até `most` de distância.
         let nearest = |own: &Contour, rest: &[(usize, Contour)], most: f64| {
@@ -591,10 +659,15 @@ impl App {
                 if m % 2 == 1 {
                     next.reverse();
                 }
+                // Uma reta que liga duas pontas segue a linha de onde sai.
+                let look = chain.nodes[chain.nodes.len() - 2].look;
                 let last = chain.nodes.last_mut().unwrap();
+                last.look = look;
                 let mut more = next.nodes.into_iter();
                 if distance(last.point, more.as_slice()[0].point) < TOUCH {
-                    last.outgoing = more.next().unwrap().outgoing;
+                    let first = more.next().unwrap();
+                    last.outgoing = first.outgoing;
+                    last.look = first.look;
                 }
                 chain.nodes.extend(more);
             }
@@ -602,9 +675,13 @@ impl App {
             made.push((home, chain));
         }
         let count = made.len();
-        for (home, c) in made {
+        for (home, mut c) in made {
             let s = &mut self.doc.shapes[home];
+            for n in &mut c.nodes {
+                n.look = s.look_id(&pool[usize::from(n.look)]);
+            }
             s.curves.push(c);
+            s.trim_looks(true);
             settle(s);
             self.pen.lines.push((home, s.curves.len() - 1));
         }
@@ -653,6 +730,8 @@ fn close(c: &mut Contour, touching: bool) {
     if c.closed || !c.can_close() || touching && !meet {
         return;
     }
+    let n = c.nodes.len();
+    c.nodes[n - 1].look = c.nodes[n - 2].look;
     if meet && c.nodes.len() > 2 {
         c.nodes.pop();
         c.nodes[0].incoming = b.incoming;

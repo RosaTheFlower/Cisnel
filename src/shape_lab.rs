@@ -11,6 +11,7 @@ fn node(point: Pt, incoming: Option<Pt>, outgoing: Option<Pt>) -> Node {
         point,
         incoming,
         outgoing,
+        look: 0,
     }
 }
 /// Arco por Béziers de até 45°, do ângulo `from` ao `to`, em radianos.

@@ -480,6 +480,7 @@ impl ttf_parser::OutlineBuilder for Pen {
             point: p,
             incoming: Some(mix(p)),
             outgoing: None,
+            look: 0,
         });
     }
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
@@ -490,6 +491,7 @@ impl ttf_parser::OutlineBuilder for Pen {
                 point: p,
                 incoming: Some(b),
                 outgoing: None,
+                look: 0,
             });
         }
     }

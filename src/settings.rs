@@ -124,6 +124,8 @@ pub struct Settings {
     pub(super) panels: std::collections::BTreeMap<String, [f32; 4]>,
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
+    /// A janela solta gruda de leve nas bordas. Sem escolha, gruda.
+    pub(crate) panel_magnet: Option<bool>,
     pub(super) inspector_width: Option<f32>,
     /// Camadas do Avançado em janela solta, e as do Desenhar sempre à vista.
     pub(crate) layers_loose: bool,
@@ -588,6 +590,14 @@ impl App {
                 }
                 title(ui, "Painéis");
                 ui.check(&mut self.settings.inspector_loose, "Inspetor solto");
+                let mut magnet = self.settings.panel_magnet.unwrap_or(true);
+                if ui
+                    .check(&mut magnet, "Janelas soltas grudam na borda")
+                    .on_hover_text("Perto de um lado ou de um canto, a janela encaixa sozinha")
+                    .changed()
+                {
+                    self.settings.panel_magnet = Some(magnet);
+                }
                 ui.check(&mut self.settings.layers_pinned, "Camadas sempre à vista");
                 if bar(ui, "Restaurar larguras", true)
                     .on_hover_text("Barras laterais e inspetor voltam à medida original")
@@ -1111,6 +1121,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "inspector_width",
         "layers_loose",
         "layers_pinned",
+        "panel_magnet",
         "pick_with",
         "send_images",
         "show_pivot",

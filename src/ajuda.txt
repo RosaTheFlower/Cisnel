@@ -98,6 +98,7 @@ Tudo o que vale para o programa inteiro, e não só para um projeto. O menu da e
 * Vidro fosco nos painéis: Deixa o desenho aparecer desfocado atrás dos painéis. Desligue em um computador lento.
 * Animar painéis, botões e zoom: Desligue para tudo aparecer sem movimento.
 * Inspetor solto: O painel da direita vira uma janela que você põe onde quiser.
+* Janelas soltas grudam na borda: Perto de um lado ou de um canto, a janela encaixa sozinha. Desligue para soltar em qualquer lugar.
 * Camadas sempre à vista: Mantém a lista de camadas aberta ao lado do desenho.
 * Restaurar larguras: Barras e painéis voltam à largura de fábrica.
 * Área de desenho: Réguas, grade, mira e o que aparece em volta da folha.
@@ -250,9 +251,13 @@ Os números da barra de cima mostram o centro (X e Y), a largura (L) e a altura 
 + Posição e tamanho; Preferências
 == Novas formas
 ! Outline
-~ Cor do contorno; Cor de preenchimento; Contínuo; Espessura do contorno; Ações
-Sem nada selecionado, a barra de cima mostra como as próximas formas vão nascer: contorno, tipo de linha, espessura e cor. Com uma peça selecionada, os mesmos botões mudam a peça.
+~ Linha e cor das próximas formas; Cor do contorno; Cor de preenchimento; Espessura do contorno; Ações
+Sem nada selecionado, a barra de cima mostra um lápis e como as próximas formas vão nascer. Com uma peça selecionada, os mesmos botões mudam a peça.
+- A moldura é a cor da linha, os três riscos são a espessura, o traço é o estilo e o quadrado cheio é a cor de dentro.
 - O quadrado riscado tira a cor ou o contorno.
+- Em Nós e caminhos, com uma linha escolhida, os botões da linha mudam só ela.
+* Espessuras prontas; Fina: Escolhe a espessura pelo desenho. Fina é a menor que o papel mostra.
+* Estilo do contorno: Linha contínua, tracejada, pontilhada e outras. As medidas do traço ficam embaixo da lista.
 + Contorno; Preenchimento
 
 # Ferramentas
@@ -471,6 +476,13 @@ A cor de dentro da peça: lisa, em degradê ou com um padrão.
 A linha em volta da peça: cor, espessura, tipo e quinas.
 - Escolha a cor. O quadrado riscado tira o contorno.
 - Mude a espessura. Ela é só visual: a lâmina corta sempre no meio da linha.
+- Em Estilo, clique no desenho do traço. Embaixo aparecem as medidas dele, em milímetros.
+- Para mudar um lado só, use Nós e caminhos: clique no ponto e troque o estilo em Trecho depois do ponto.
+> Um cupom de destacar: linha contínua em volta e um lado em Picote. Em Enviar, ligue Seguir o tracejado das linhas.
+* Contínua; Tracejada; Tracejada curta; Tracejada longa; Pontilhada; Pontilhada aberta: Linhas de todo dia.
+* Picote; Costura: Traços longos com espaços curtos, e pontos de linha de costura.
+* Longa e curta; Traço e ponto; Traço e dois pontos; Traço e três pontos: Linhas de desenho técnico.
+* + Adicionar par; Remover par: Soma ou tira um traço e um espaço da repetição.
 * Viva; Redonda; Chanfrada: Formato das quinas da linha.
 * Reta; Quadrada: Formato das pontas de uma linha aberta.
 * Sobre a cor de dentro; Sob a cor de dentro: Se a linha cobre a cor ou fica por trás dela.
@@ -593,6 +605,8 @@ Cria outra linha em volta da peça, sempre à mesma distância.
 * Por fora; Por dentro: O lado da borda.
 * Distância: Quanto a borda se afasta.
 * Vivas; Redondas: Formato das quinas da borda.
+* Vivas simplificadas; Redondas simplificadas: A mesma borda, sem os bicos que aparecem entre partes separadas ou em volta de furos. Os vãos viram curvas.
+* Suavizar: Quanto preencher dos vãos. Mais suave dá uma borda mais lisa e mais afastada nos cantos de dentro.
 * Tamanho máximo da ponta: Corta pontas compridas demais em quinas vivas.
 + Combinar formas; Contorno
 == Repetir
@@ -621,7 +635,7 @@ Mostra cada linha da peça em uma lista, para mexer em uma por uma. Serve també
 * Linha 1; Linha 2: Uma linha da peça. Clique para escolher, e Shift ou Ctrl para somar.
 * Separar linhas: Cada linha vira uma peça, para mover, pintar ou apagar sozinha.
 * Separar trechos: Cada pedaço entre dois pontos vira uma peça.
-* Juntar linhas: Emenda as linhas abertas pelas pontas que se encostam, também de peças diferentes. Se nenhuma encosta, liga as mais próximas com uma reta.
+* Juntar linhas: Emenda as linhas abertas pelas pontas que se encostam, também de peças diferentes. Se nenhuma encosta, liga as mais próximas com uma reta. Cada lado guarda a cor, a espessura e o tracejado que tinha.
 * Tirar da peça: A linha vira uma peça própria, no mesmo lugar.
 * Abrir; Fechar: Solta a linha em um ponto ou liga o fim ao começo.
 * Arredondar: Todos os pontos da linha ficam suaves.
@@ -632,6 +646,7 @@ Mostra cada linha da peça em uma lista, para mexer em uma por uma. Serve també
 * Apagar ponto: Tira o ponto, e a linha segue até o próximo.
 * Começar o corte aqui: A lâmina entra na linha por este ponto.
 * Novo ponto no meio: Cria um ponto entre este e o próximo.
+* Trecho depois do ponto: O pedaço de linha até o próximo ponto. Pode ser reto ou curvo, e ter cor, espessura e estilo só dele.
 * Desvio aceito: Quanto o desenho pode mudar ao simplificar. 0,02 mm não se vê.
 * Tirar pontos que sobram; Simplificar pontos: Tira os pontos que não mudam o desenho e mostra quantos ficaram. O corte fica mais liso e rápido.
 + Editar pontos; Configurações de ferramenta; Vetorizar imagem
@@ -943,6 +958,7 @@ Onde se escolhe a máquina, a lâmina e o que cada linha faz, antes de mandar co
 * Mostrar imagens: Mostra a parte impressa na prévia.
 * Mostrar o caminho do corte; Repetir do começo: Toca, pausa e repete a prévia da lâmina.
 * Teste: Corta uma forma pequena antes do trabalho.
+* Seguir o tracejado das linhas: A lâmina, o vinco e a caneta param nos espaços das linhas tracejadas. Desligado, a máquina faz a linha inteira. Aparece quando o projeto tem uma linha tracejada.
 * Todos os ajustes: Etapas por cor ou camada, ordem dos cortes, espelhar e outros.
 + Verificador de Corte; Marcas e impressão; Folha e base
 

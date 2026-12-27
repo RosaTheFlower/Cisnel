@@ -164,6 +164,12 @@ pub struct Shape {
     /// Vinculada dentro de outra forma do mesmo grupo.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inside: bool,
+    /// Estilos de linha de trechos que não seguem o da peça. Veja `looks.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<crate::looks::LineLook>,
+    /// A cor que havia dentro antes de a linha ser aberta. Volta quando ela fecha.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hollow: Option<Color>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -227,6 +233,9 @@ pub struct Doc {
     /// A pessoa pediu para o Verificador de Corte não avisar neste projeto.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unchecked: bool,
+    /// A máquina para nos espaços das linhas tracejadas.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_dash: bool,
     /// As outras pranchetas do projeto. Veja `boards.rs`.
     #[serde(default, skip_serializing_if = "crate::boards::Boards::single")]
     pub boards: crate::boards::Boards,
@@ -269,6 +278,7 @@ impl Default for Doc {
     fn default() -> Self {
         Self {
             unchecked: false,
+            follow_dash: false,
             art: None,
             art_dpi: None,
             group_names: Default::default(),
@@ -405,6 +415,8 @@ impl Shape {
             figure: None,
             joined: false,
             inside: false,
+            looks: Vec::new(),
+            hollow: None,
         }
     }
     pub fn from_curves(name: &str, curves: Vec<Contour>, color: Color) -> Self {
@@ -423,6 +435,7 @@ impl Shape {
         }
     }
     pub fn append_paths(&mut self, mut other: Shape) {
+        self.take_looks(&mut other);
         if !self.curves.is_empty() || !other.curves.is_empty() {
             if self.curves.is_empty() {
                 self.curves
@@ -561,19 +574,14 @@ pub fn combine(input: &[Shape], op: &str, offset: f64) -> Result<Shape> {
     Ok(shape)
 }
 /// Contorno externo (`distance` positivo) ou interno, com canto vivo ou redondo.
+#[cfg(test)]
 pub fn offset_shape(input: &[Shape], distance: f64, round: bool, limit: f64) -> Result<Shape> {
-    use geo::algorithm::buffer::{BufferStyle, LineJoin};
-    let mut out = combine(input, "Contorno", 0.)?;
-    let join = if round {
-        LineJoin::Round(0.1)
-    } else {
-        // Abaixo deste ângulo a ponta é cortada. O canto reto sempre fica vivo.
-        LineJoin::Miter(2. * (1. / limit.clamp(1.5, 20.)).asin())
+    let corners = crate::border::Corners {
+        round,
+        calm: None,
+        limit,
     };
-    let style = BufferStyle::new(distance).line_join(join);
-    out.paths = rings(&out.polygons().buffer_with_style(style));
-    ensure!(!out.paths.is_empty(), "A distância é maior que a forma");
-    Ok(out)
+    crate::border::offset(input, distance, corners)
 }
 pub fn stones(shapes: &[Shape], diameter: f64, gap: f64) -> Result<Shape> {
     let mut paths = vec![];
@@ -682,6 +690,7 @@ impl Doc {
                         .iter()
                         .chain(&s.appearance.dash_tail)
                         .all(|v| (0.01..=1000.).contains(v))
+                    && s.looks.iter().all(crate::looks::LineLook::valid)
                     && s.appearance.shadow.is_none_or(|w| w.valid())
                     && s.appearance.opacity <= 100
                     && s.appearance.fill_opacity <= 100

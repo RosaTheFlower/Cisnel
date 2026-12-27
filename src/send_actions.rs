@@ -30,6 +30,9 @@ pub(crate) fn cut_pictures(mut doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
     doc
 }
 pub(crate) fn outlined_document(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
+    crate::looks::follow(outlines(doc))
+}
+fn outlines(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
     let mut doc = crate::shadow::cut_around(cut_pictures(doc));
     let selected =
         |s: &Shape| s.send_outline && s.action == Action::Cut && !s.hidden && s.raster.is_none();

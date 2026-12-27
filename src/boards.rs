@@ -113,6 +113,7 @@ impl PartialEq for Doc {
     fn eq(&self, o: &Self) -> bool {
         self.material == o.material
             && self.unchecked == o.unchecked
+            && self.follow_dash == o.follow_dash
             && (self.pressure, self.speed, self.passes, self.blade)
                 == (o.pressure, o.speed, o.passes, o.blade)
             && self.boards.list.len() == o.boards.list.len()
@@ -215,6 +216,7 @@ impl Doc {
             group_names: f.group_names.clone(),
             boards: Boards::default(),
             unchecked: self.unchecked,
+            follow_dash: self.follow_dash,
             material: self.material.clone(),
             pressure: self.pressure,
             speed: self.speed,
