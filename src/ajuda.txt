@@ -974,7 +974,21 @@ Onde se escolhe a máquina, a lâmina e o que cada linha faz, antes de mandar co
 * Teste: Corta uma forma pequena antes do trabalho.
 * Seguir o tracejado das linhas: A lâmina, o vinco e a caneta param nos espaços das linhas tracejadas. Desligado, a máquina faz a linha inteira. Aparece quando o projeto tem uma linha tracejada.
 * Todos os ajustes: Etapas por cor ou camada, ordem dos cortes, espelhar e outros.
-+ Verificador de Corte; Marcas e impressão; Folha e base
++ Áreas de corte; Verificador de Corte; Marcas e impressão; Folha e base
+== Áreas de corte
+! Layers
+Partes da folha com velocidade, força, passadas e lâmina próprias. Servem para cortar desenhos ou materiais diferentes no mesmo envio.
+- Em Enviar, clique no ícone de camadas, embaixo do botão de tocar.
+- Arraste na folha em volta das peças. A área pega as peças que têm o centro dentro dela.
+- Clique na área e mude os valores no painel da esquerda.
+- Escolha Ligadas. Desligadas, o corte usa só os ajustes gerais.
+> Na mesma folha, um adesivo de vinil com força baixa e uma tag de papel grosso com mais força e duas passadas.
+* Ligadas; Desligadas: Se as áreas valem no corte. Começam desligadas em todo projeto, e nada disso fica gravado no arquivo.
+* Área: Os ajustes dessa parte da folha. Onde duas se cruzam, vale a mais nova.
+* Nova área; Em volta das peças: Cria uma área em volta das peças escolhidas. Sem escolha, no meio da folha.
+* Apagar a área escolhida; Apagar a área: Tira só a área. As peças ficam.
+* Ajustes gerais: Volta para os valores do resto da folha.
++ Enviar; Verificador de Corte
 
 # Avançado
 == Avançado

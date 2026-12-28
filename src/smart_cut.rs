@@ -420,7 +420,7 @@ impl App {
         use std::hash::{Hash, Hasher};
         let doc = self.cut_document();
         let mut h = std::hash::DefaultHasher::new();
-        serde_json::to_string(&self.fleet.setup)
+        serde_json::to_string(&*self.send_setup())
             .unwrap_or_default()
             .hash(&mut h);
         doc.size.map(f64::to_bits).hash(&mut h);
@@ -436,7 +436,7 @@ impl App {
         }
         let key = h.finish();
         if self.smart.0 != key {
-            let made = plotter::smart_extras(&doc, &self.fleet.setup);
+            let made = plotter::smart_extras(&doc, &self.send_setup());
             drop(doc);
             self.smart = (key, Arc::new(made));
         }

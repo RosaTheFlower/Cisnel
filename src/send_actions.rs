@@ -30,9 +30,13 @@ pub(crate) fn cut_pictures(mut doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
     doc
 }
 pub(crate) fn outlined_document(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
-    crate::looks::follow(outlines(doc))
+    outlined_pieces(doc, false)
 }
-fn outlines(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
+/// Com `apart`, cada contorno da borda unida vira uma peça, para as áreas de corte.
+pub(crate) fn outlined_pieces(doc: Cow<'_, Doc>, apart: bool) -> Cow<'_, Doc> {
+    crate::looks::follow(outlines(doc, apart))
+}
+fn outlines(doc: Cow<'_, Doc>, apart: bool) -> Cow<'_, Doc> {
     let mut doc = crate::shadow::cut_around(cut_pictures(doc));
     let selected =
         |s: &Shape| s.send_outline && s.action == Action::Cut && !s.hidden && s.raster.is_none();
@@ -62,6 +66,7 @@ fn outlines(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
             output.push(shape);
         }
     }
+    let places: std::collections::HashSet<usize> = areas.iter().map(|a| a.0).collect();
     for (index, area) in areas {
         let outline = &mut output[index];
         outline.paths = area
@@ -72,6 +77,22 @@ fn outlines(doc: Cow<'_, Doc>) -> Cow<'_, Doc> {
         outline.curves.clear();
         outline.text = None;
         outline.send_outline = false;
+    }
+    if apart {
+        *output = std::mem::take(output)
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, s)| {
+                let united = places.contains(&i) && s.paths.len() > 1;
+                let paths = if united { s.paths.clone() } else { vec![] };
+                let whole = (!united).then(|| s.clone());
+                let parts = paths.into_iter().map(move |p| Shape {
+                    paths: vec![p],
+                    ..s.clone()
+                });
+                whole.into_iter().chain(parts)
+            })
+            .collect();
     }
     doc
 }

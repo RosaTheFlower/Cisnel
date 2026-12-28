@@ -610,3 +610,36 @@ fn recovery_after_interruption() -> Result<()> {
     assert!(!path.exists());
     Ok(())
 }
+#[test]
+fn queued_areas_survive_a_crash_and_the_open_project_starts_without_them() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("areas.json");
+    let mut app = App::default();
+    let art = Bounds::between([10.; 2], [30.; 2]).rect();
+    app.doc.shapes.push(Shape::new("Peça", vec![art], TEAL));
+    let board = app.sheet_id();
+    app.areas.open = true;
+    app.sel = vec![0];
+    app.add_area_here();
+    app.areas.turn(board, true);
+    let job = |b: &plotter::Batch| -> Result<serde_json::Value> {
+        Ok(serde_json::to_value(plotter::job(&b.doc, &b.setup, true)?)?)
+    };
+    let setup = app.send_setup().into_owned();
+    let batch = plotter::Batch {
+        name: "Fila".into(),
+        doc: app.doc.clone(),
+        setup,
+    };
+    let sent = job(&batch)?;
+    app.fleet.batches.push(batch);
+    Snapshot::capture(&app).persist(&path)?;
+    let mut back = App::default();
+    Snapshot::read(&path)?.restore(&mut back)?;
+    assert_eq!(back.doc.shapes.len(), 1);
+    assert!(back.areas.list(board).is_empty() && !back.areas.is_on(board));
+    let kept = serde_json::to_value(&back.fleet.batches[0].setup)?;
+    assert_eq!(kept["areas"].as_array().map(Vec::len), Some(1));
+    assert_eq!(job(&back.fleet.batches[0])?, sent);
+    Ok(())
+}

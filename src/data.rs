@@ -249,8 +249,9 @@ impl App {
         ensure!(self.data_task.is_none(), "Já existe um lote em preparação.");
         if matches!(request, Request::Queue) && self.table.parameters.iter().any(Option::is_some) {
             ensure!(
-                !self.fleet.setup.has_cut_overrides(),
-                "Remova as etapas e perfis por suporte antes de gerar a fila com parâmetros variáveis."
+                !self.fleet.setup.has_cut_overrides()
+                    && self.areas.live(self.sheet_id()).is_empty(),
+                "Desligue as áreas de corte e remova as etapas e os perfis por suporte antes de gerar a fila com parâmetros variáveis."
             );
         }
         let range = if matches!(request, Request::Preview) {
@@ -261,7 +262,14 @@ impl App {
         let total = range.len();
         let table = self.table.clone();
         let fonts = self.fonts.clone();
-        let setup = self.fleet.setup.clone();
+        // A folha é a mesma em cada registro, então as áreas ligadas valem na fila. A prévia
+        // abre um projeto novo, e ele começa sem áreas.
+        let setup = if matches!(request, Request::Queue) {
+            self.send_setup().into_owned()
+        } else {
+            self.fleet.setup.clone()
+        };
+        let areas = !self.areas.live(self.sheet_id()).is_empty();
         let size = self.doc.size;
         let template = (!matches!(request, Request::Labels)).then(|| self.doc.clone());
         let token = self.tab_token.clone();
@@ -305,8 +313,9 @@ impl App {
                         for index in range {
                             state.check()?;
                             let name = table.job_name(index);
-                            let doc = crate::send_actions::outlined_document(
+                            let doc = crate::send_actions::outlined_pieces(
                                 std::borrow::Cow::Owned(merge(index)?),
+                                areas,
                             )
                             .into_owned();
                             plotter::job(&doc, &setup, setup.link == "Sim")

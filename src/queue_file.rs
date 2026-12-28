@@ -21,7 +21,8 @@ fn validate_snapshot(batch: &Batch) -> Result<()> {
         "O modelo de máquina deste trabalho não existe nesta versão"
     );
     // Includes disabled stages and both holder profiles.
-    CutPreset::capture(&batch.doc, &batch.setup).validate()
+    CutPreset::capture(&batch.doc, &batch.setup).validate()?;
+    cut_areas::validate(&batch.doc, &batch.setup)
 }
 
 fn validate(list: &[Batch]) -> Result<()> {
@@ -33,15 +34,32 @@ fn validate(list: &[Batch]) -> Result<()> {
     Ok(())
 }
 
+/// Uma fila com áreas é gravada assim, e não como lista. As versões que não conhecem as
+/// áreas recusam o arquivo, em vez de cortar tudo com os ajustes gerais.
+#[derive(Serialize, Deserialize)]
+struct WithAreas<L> {
+    with_areas: L,
+}
+
 pub(super) fn load(path: &std::path::Path) -> Result<Vec<Batch>> {
-    let list: Vec<Batch> = serde_json::from_slice(&std::fs::read(path)?)?;
+    let bytes = std::fs::read(path)?;
+    let list: Vec<Batch> = if bytes.trim_ascii_start().starts_with(b"{") {
+        serde_json::from_slice::<WithAreas<_>>(&bytes)?.with_areas
+    } else {
+        serde_json::from_slice(&bytes)?
+    };
     validate(&list)?;
     Ok(list)
 }
 
 pub(super) fn save(path: &std::path::Path, list: &[Batch]) -> Result<()> {
     validate(list)?;
-    crate::write_atomic(path, &serde_json::to_vec(list)?)
+    let bytes = if list.iter().all(|b| b.setup.areas.is_empty()) {
+        serde_json::to_vec(list)?
+    } else {
+        serde_json::to_vec(&WithAreas { with_areas: list })?
+    };
+    crate::write_atomic(path, &bytes)
 }
 
 #[cfg(test)]

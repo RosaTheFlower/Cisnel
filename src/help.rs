@@ -73,7 +73,13 @@ pub(crate) struct Page {
 }
 /// O nome sem a tecla, sem as reticências e sem acento.
 fn clean(label: &str) -> String {
-    let name = label.split(" • ").next().unwrap_or(label);
+    let mut name = label.split(" • ").next().unwrap_or(label);
+    // Área 1, Área 2: a explicação é a mesma para todas.
+    if let Some(n) = name.strip_prefix("Área ")
+        && n.chars().all(|c| c.is_ascii_digit())
+    {
+        name = "Área";
+    }
     plain(name.trim().trim_end_matches(['…', '*', ':']).trim())
 }
 fn names(text: &str) -> Vec<String> {
@@ -742,6 +748,11 @@ pub(crate) mod tests {
         }
         look(&|a| a.start_reshape());
         look(&|a| a.panel_to(Panel::Cut));
+        look(&|a| {
+            a.panel_to(Panel::Cut);
+            a.toggle_areas();
+            a.add_area_here();
+        });
         look(&|a| a.open_studio());
         look(&|a| a.workspace.library = true);
         look(&|a| a.desktop.home = true);

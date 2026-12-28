@@ -109,7 +109,7 @@ impl App {
             let batch = self.stage_batch();
             (Cow::Owned(batch.doc), Cow::Owned(batch.setup))
         } else {
-            (self.cut_document(), Cow::Borrowed(&self.fleet.setup))
+            (self.cut_document(), self.send_setup())
         }
     }
     /// Um ponto da prévia na folha, com o espelhamento desfeito.
@@ -203,6 +203,7 @@ impl App {
         if self.stage.clock.last.is_some() {
             ui.ctx().request_repaint();
         }
+        self.areas_button(ui, area, r);
     }
     /// A conferência que não manda nada para a máquina. O resultado aparece embaixo.
     fn stage_check(&mut self, ctx: &egui::Context) {

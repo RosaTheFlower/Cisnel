@@ -275,6 +275,9 @@ impl App {
         if self.arte.open {
             return self.studio_key(pressed, modifiers);
         }
+        if self.areas_key(ctx, pressed, modifiers) {
+            return;
+        }
         if matches!(self.tool, Tool::Bezier | Tool::Polyline) && !self.pen.draft.nodes.is_empty() {
             if key(Key::Enter) || (ctrl && key(Key::S)) {
                 self.finish_pen(false);

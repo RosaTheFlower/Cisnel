@@ -170,6 +170,7 @@ impl App {
         let model = self.fleet.setup.model.clone();
         let (force, speed) = (force_max(&model), speed_max(&model));
         self.fleet.setup.fit_model();
+        self.areas.fit(&model);
         let strong = self.doc.pressure > force || self.doc.speed > speed;
         let marks = self.locked_marks()
             && self.doc.marks

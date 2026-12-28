@@ -7,6 +7,10 @@ use crate::theme::{self, RAIO, t};
 use egui::{Align2, FontId, Frame, Rect, RichText, Sense, Stroke, Ui, vec2};
 
 const AUTO: &str = "Lâmina automática (AutoBlade)";
+pub(super) const FINE: &str = "Velocidade com vírgula ainda não foi confirmada em máquina. Se ela não aceitar, corta no número inteiro mais perto, para baixo, e nunca abaixo de 1. Compare com o Teste.";
+pub(super) fn by_hand(blade: u8) -> String {
+    format!("Em lâmina manual, gire a tampa até {blade}. A máquina não faz esse ajuste.")
+}
 
 impl App {
     pub(crate) fn send_side(&mut self, ctx: &egui::Context) {
@@ -137,6 +141,7 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(6., 4.);
                 self.check_notice(ui);
                 self.fleet.progress(ui);
+                self.areas_notice(ui);
                 let cfg = &self.fleet.setup;
                 let status = if cfg.link == "Sim" {
                     "Nenhuma máquina conectada".to_owned()
@@ -174,63 +179,20 @@ impl App {
                 crate::theme::follow_focus(ui);
             });
     }
-    fn holder_cards(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            let size = share(ui, 2, 52.);
-            let setup = &mut self.fleet.setup;
-            for n in [1, 2] {
-                let on = setup.finishing.holder == n;
-                // No outro suporte vale a ferramenta comum, a não ser que uma etapa diga outra.
-                let tool = if on {
-                    tool_name(setup)
-                } else {
-                    plain(setup.action)
-                };
-                let (r, res) = ui.allocate_exact_size(size, Sense::click());
-                let name = format!("Suporte {n}");
-                crate::help::info(&res, || {
-                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &name)
-                });
-                let c = t(ui);
-                let (fill, width, edge) = match (on, res.hovered()) {
-                    (true, _) => (c.tinta_ativa, 2_f32, c.primaria),
-                    (_, true) => (c.elevado, 1., c.primaria),
-                    _ => (c.elevado, 1., c.borda),
-                };
-                ui.painter().rect(
-                    r,
-                    RAIO,
-                    fill,
-                    Stroke::new(width, edge),
-                    egui::StrokeKind::Inside,
-                );
-                theme::holder_badge(ui, r.left_center() + vec2(18., -10.), n, true);
-                let p = ui.painter_at(r.shrink(4.));
-                for (at, text, size, ink) in [
-                    (vec2(32., -10.), name.as_str(), 13., c.tinta),
-                    (vec2(10., 12.), tool, 11.5, c.apoio),
-                ] {
-                    let at = r.left_center() + at;
-                    p.text(
-                        at,
-                        Align2::LEFT_CENTER,
-                        text,
-                        FontId::proportional(size),
-                        ink,
-                    );
-                }
-                if res.on_hover_text(tool).clicked() {
-                    setup.finishing.holder = n;
-                    setup.knife = Knife::Standard;
-                    // No suporte 1 volta a AutoBlade, para a profundidade não ficar de fora.
-                    setup.auto = n == 1;
-                }
-            }
-        });
-    }
     fn brief_settings(&mut self, ui: &mut Ui) {
         self.marks_notice(ui);
-        self.holder_cards(ui);
+        if self.area_settings(ui) {
+            return;
+        }
+        let setup = &mut self.fleet.setup;
+        // No outro suporte vale a ferramenta comum, a não ser que uma etapa diga outra.
+        let tools = (tool_name(setup), plain(setup.action));
+        if let Some(n) = holder_cards(ui, setup.finishing.holder, tools) {
+            setup.finishing.holder = n;
+            setup.knife = Knife::Standard;
+            // No suporte 1 volta a AutoBlade, para a profundidade não ficar de fora.
+            setup.auto = n == 1;
+        }
         let current = self.doc.material.clone();
         let mut selected = None;
         dropdown(ui, "Material", &current, |ui| {
@@ -266,49 +228,24 @@ impl App {
         });
         let tool = tool_name(setup);
         if setup.action == Action::Cut {
-            dropdown(ui, "Lâmina", tool, |ui| {
-                let holder = setup.finishing.holder;
-                for knife in [Knife::Standard, Knife::Rotary, Knife::Kraft] {
-                    if knife.fits(&setup.model, holder)
-                        && ui
-                            .selectable_label(
-                                !setup.auto && setup.knife == knife,
-                                knife.name(holder),
-                            )
-                            .clicked()
-                    {
-                        (setup.auto, setup.knife) = (false, knife);
-                    }
-                }
-                if holder == 1
-                    && autoblade(&setup.model)
-                    && ui.selectable_label(setup.auto, AUTO).clicked()
-                {
-                    (setup.auto, setup.knife) = (true, Knife::Standard);
-                }
-            });
+            let mut chosen = (setup.auto, setup.knife);
+            blades(ui, &setup.model, setup.finishing.holder, tool, &mut chosen);
+            (setup.auto, setup.knife) = chosen;
         } else {
             row(ui, "Uso", |ui| ui.label(RichText::new(tool).size(12.5)));
         }
         if self.fleet.setup.knife.special() {
-            self.smart_settings(ui);
+            let tight = self.smart_view().1;
+            let setup = &mut self.fleet.setup;
+            smart_settings(ui, setup.knife, &mut setup.smart, tight);
         }
         self.numbers(ui);
         if crate::speed::fine(self.doc.speed) {
-            note(
-                ui,
-                "Velocidade com vírgula ainda não foi confirmada em máquina. Se ela não aceitar, corta no número inteiro mais perto, para baixo, e nunca abaixo de 1. Compare com o Teste.",
-            );
+            note(ui, FINE);
         }
         let setup = &self.fleet.setup;
         if setup.action == Action::Cut && tool_name(setup) == Knife::Standard.name(1) {
-            note(
-                ui,
-                &format!(
-                    "Em lâmina manual, gire a tampa até {}. A máquina não faz esse ajuste.",
-                    self.doc.blade
-                ),
-            );
+            note(ui, &by_hand(self.doc.blade));
         }
         if crate::looks::any_dashed(&self.doc) {
             let mut on = self.doc.follow_dash;
@@ -351,107 +288,13 @@ impl App {
     }
     /// Os quatro valores do material, editáveis ali mesmo.
     fn numbers(&mut self, ui: &mut Ui) {
-        let model = &self.fleet.setup.model;
-        let (force, speed) = (force_max(model), speed_max(model));
         let d = &self.doc;
-        let whole = [d.blade, d.pressure, d.passes].map(f64::from);
-        let mut now = [whole[0], whole[1], d.speed, whole[2]];
-        let was = now;
-        ui.horizontal(|ui| {
-            let size = share(ui, 4, 52.);
-            for ((name, range), value) in [
-                ("Lâmina", 0. ..=10.),
-                ("Força", 1. ..=f64::from(force)),
-                ("Velocidade", crate::speed::MIN..=speed),
-                ("Passadas", 1. ..=10.),
-            ]
-            .into_iter()
-            .zip(&mut now)
-            {
-                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
-                let c = t(ui);
-                let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r));
-                let style = inner.style_mut();
-                style
-                    .text_styles
-                    .insert(egui::TextStyle::Button, theme::titulo(17.));
-                style.override_text_style = Some(egui::TextStyle::Button);
-                for w in [
-                    &mut style.visuals.widgets.inactive,
-                    &mut style.visuals.widgets.hovered,
-                    &mut style.visuals.widgets.active,
-                ] {
-                    w.expansion = 0.;
-                }
-                let [low, high] = [range.start(), range.end()].map(|v| crate::speed::show(*v));
-                let tip = format!("{name}, de {low} a {high}");
-                let tenths = *range.start() == crate::speed::MIN;
-                // Abaixo de 1 o arraste anda mais devagar, para dar para parar em cada décimo.
-                let pace = if tenths && *value < 1. { 0.01 } else { 0.08 };
-                let field = egui::DragValue::new(value)
-                    .range(range)
-                    .speed(pace)
-                    .max_decimals(tenths.into())
-                    .custom_formatter(|v, _| crate::speed::show(v))
-                    .custom_parser(|t| t.trim().replace(',', ".").parse().ok());
-                let res = inner.put(r, field).on_hover_text(tip);
-                #[cfg(test)]
-                crate::ui::marca(ui, &format!("número {name}"), res.rect);
-                // O número sobe um pouco para o nome caber embaixo.
-                let p = ui.painter();
-                let edge = if res.hovered() || res.has_focus() {
-                    c.primaria
-                } else {
-                    c.borda
-                };
-                let line = Stroke::new(1_f32, edge);
-                p.rect(r, RAIO, c.elevado, line, egui::StrokeKind::Inside);
-                for (dy, text, font, ink) in [
-                    (-8., crate::speed::show(*value), theme::titulo(17.), c.tinta),
-                    (14., name.to_owned(), FontId::proportional(11.5), c.apoio),
-                ] {
-                    if dy < 0. && res.has_focus() {
-                        continue;
-                    }
-                    let at = r.center() + vec2(0., dy);
-                    p.text(at, Align2::CENTER_CENTER, text, font, ink);
-                }
-            }
-        });
-        if now != was {
+        let mut now = (d.blade, d.pressure, d.speed, d.passes);
+        if number_row(ui, &self.fleet.setup.model, &mut now) {
             self.checkpoint();
             let d = &mut self.doc;
-            [d.blade, d.pressure, d.passes] = [now[0], now[1], now[3]].map(|v| v.round() as u8);
-            d.speed = (now[2] * 10.).round() / 10.;
+            (d.blade, d.pressure, d.speed, d.passes) = now;
         }
-    }
-    fn smart_settings(&mut self, ui: &mut Ui) {
-        let tight = self.smart_view().1;
-        let setup = &mut self.fleet.setup;
-        ui.check(&mut setup.smart.on, "Laços nos cantos")
-            .on_hover_text("Acrescenta laços e ganchos na sobra do material. A lâmina usa esses traços para virar nos cantos.");
-        if setup.smart.on {
-            let smart = &mut setup.smart;
-            entry(ui, "Tamanho do laço", &mut smart.size, 1. ..=15., "mm", 2);
-            entry(ui, "Passar do ponto", &mut smart.overcut, 0. ..=5., "mm", 2);
-        }
-        if tight > 0 {
-            ui.colored_label(
-                t(ui).aviso,
-                format!(
-                    "{} sem espaço para virar a lâmina. Afaste as peças ou diminua o laço.",
-                    crate::ui::count(tight, "canto", "cantos")
-                ),
-            );
-        }
-        note(
-            ui,
-            if setup.knife == Knife::Rotary {
-                "Exponha a lâmina girando a tampa e use formas simples. O fabricante sugere começar com força 10. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte."
-            } else {
-                "Ajuste a profundidade na própria lâmina e use formas simples e grandes. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte com força baixa."
-            },
-        );
     }
 }
 impl Fleet {
@@ -508,8 +351,172 @@ impl Fleet {
         }
     }
 }
+/// Os dois suportes, com a ferramenta do que está em uso e a do outro. Devolve o clicado.
+pub(super) fn holder_cards(ui: &mut Ui, holder: u8, tools: (&str, &str)) -> Option<u8> {
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        let size = share(ui, 2, 52.);
+        for n in [1, 2] {
+            let on = holder == n;
+            let tool = if on { tools.0 } else { tools.1 };
+            let (r, res) = ui.allocate_exact_size(size, Sense::click());
+            let name = format!("Suporte {n}");
+            crate::help::info(&res, || {
+                egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &name)
+            });
+            let c = t(ui);
+            let (fill, width, edge) = match (on, res.hovered()) {
+                (true, _) => (c.tinta_ativa, 2_f32, c.primaria),
+                (_, true) => (c.elevado, 1., c.primaria),
+                _ => (c.elevado, 1., c.borda),
+            };
+            ui.painter().rect(
+                r,
+                RAIO,
+                fill,
+                Stroke::new(width, edge),
+                egui::StrokeKind::Inside,
+            );
+            theme::holder_badge(ui, r.left_center() + vec2(18., -10.), n, true);
+            let p = ui.painter_at(r.shrink(4.));
+            for (at, text, size, ink) in [
+                (vec2(32., -10.), name.as_str(), 13., c.tinta),
+                (vec2(10., 12.), tool, 11.5, c.apoio),
+            ] {
+                let at = r.left_center() + at;
+                p.text(
+                    at,
+                    Align2::LEFT_CENTER,
+                    text,
+                    FontId::proportional(size),
+                    ink,
+                );
+            }
+            if res.on_hover_text(tool).clicked() {
+                chosen = Some(n);
+            }
+        }
+    });
+    chosen
+}
+/// Lâminas que servem no suporte e no modelo. `chosen` é a AutoBlade ligada e a lâmina.
+pub(super) fn blades(ui: &mut Ui, model: &str, holder: u8, tool: &str, chosen: &mut (bool, Knife)) {
+    dropdown(ui, "Lâmina", tool, |ui| {
+        let (auto, now) = *chosen;
+        for knife in [Knife::Standard, Knife::Rotary, Knife::Kraft] {
+            if knife.fits(model, holder)
+                && ui
+                    .selectable_label(!auto && now == knife, knife.name(holder))
+                    .clicked()
+            {
+                *chosen = (false, knife);
+            }
+        }
+        if holder == 1 && autoblade(model) && ui.selectable_label(auto, AUTO).clicked() {
+            *chosen = (true, Knife::Standard);
+        }
+    });
+}
+/// Lâmina, força, velocidade e passadas, editáveis ali mesmo.
+pub(super) fn number_row(ui: &mut Ui, model: &str, values: &mut (u8, u8, f64, u8)) -> bool {
+    let (force, speed) = (force_max(model), speed_max(model));
+    let whole = [values.0, values.1, values.3].map(f64::from);
+    let mut now = [whole[0], whole[1], values.2, whole[2]];
+    let was = now;
+    ui.horizontal(|ui| {
+        let size = share(ui, 4, 52.);
+        for ((name, range), value) in [
+            ("Lâmina", 0. ..=10.),
+            ("Força", 1. ..=f64::from(force)),
+            ("Velocidade", crate::speed::MIN..=speed),
+            ("Passadas", 1. ..=10.),
+        ]
+        .into_iter()
+        .zip(&mut now)
+        {
+            let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+            let c = t(ui);
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r));
+            let style = inner.style_mut();
+            style
+                .text_styles
+                .insert(egui::TextStyle::Button, theme::titulo(17.));
+            style.override_text_style = Some(egui::TextStyle::Button);
+            for w in [
+                &mut style.visuals.widgets.inactive,
+                &mut style.visuals.widgets.hovered,
+                &mut style.visuals.widgets.active,
+            ] {
+                w.expansion = 0.;
+            }
+            let [low, high] = [range.start(), range.end()].map(|v| crate::speed::show(*v));
+            let tip = format!("{name}, de {low} a {high}");
+            let tenths = *range.start() == crate::speed::MIN;
+            // Abaixo de 1 o arraste anda mais devagar, para dar para parar em cada décimo.
+            let pace = if tenths && *value < 1. { 0.01 } else { 0.08 };
+            let field = egui::DragValue::new(value)
+                .range(range)
+                .speed(pace)
+                .max_decimals(tenths.into())
+                .custom_formatter(|v, _| crate::speed::show(v))
+                .custom_parser(|t| t.trim().replace(',', ".").parse().ok());
+            let res = inner.put(r, field).on_hover_text(tip);
+            #[cfg(test)]
+            crate::ui::marca(ui, &format!("número {name}"), res.rect);
+            // O número sobe um pouco para o nome caber embaixo.
+            let p = ui.painter();
+            let edge = if res.hovered() || res.has_focus() {
+                c.primaria
+            } else {
+                c.borda
+            };
+            let line = Stroke::new(1_f32, edge);
+            p.rect(r, RAIO, c.elevado, line, egui::StrokeKind::Inside);
+            for (dy, text, font, ink) in [
+                (-8., crate::speed::show(*value), theme::titulo(17.), c.tinta),
+                (14., name.to_owned(), FontId::proportional(11.5), c.apoio),
+            ] {
+                if dy < 0. && res.has_focus() {
+                    continue;
+                }
+                let at = r.center() + vec2(0., dy);
+                p.text(at, Align2::CENTER_CENTER, text, font, ink);
+            }
+        }
+    });
+    if now != was {
+        let [blade, force, passes] = [now[0], now[1], now[3]].map(|v| v.round() as u8);
+        *values = (blade, force, (now[2] * 10.).round() / 10., passes);
+    }
+    now != was
+}
+pub(super) fn smart_settings(ui: &mut Ui, knife: Knife, smart: &mut Smart, tight: usize) {
+    ui.check(&mut smart.on, "Laços nos cantos")
+            .on_hover_text("Acrescenta laços e ganchos na sobra do material. A lâmina usa esses traços para virar nos cantos.");
+    if smart.on {
+        entry(ui, "Tamanho do laço", &mut smart.size, 1. ..=15., "mm", 2);
+        entry(ui, "Passar do ponto", &mut smart.overcut, 0. ..=5., "mm", 2);
+    }
+    if tight > 0 {
+        ui.colored_label(
+            t(ui).aviso,
+            format!(
+                "{} sem espaço para virar a lâmina. Afaste as peças ou diminua o laço.",
+                crate::ui::count(tight, "canto", "cantos")
+            ),
+        );
+    }
+    note(
+        ui,
+        if knife == Knife::Rotary {
+            "Exponha a lâmina girando a tampa e use formas simples. O fabricante sugere começar com força 10. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte."
+        } else {
+            "Ajuste a profundidade na própria lâmina e use formas simples e grandes. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte com força baixa."
+        },
+    );
+}
 /// Ferramenta comum de cada ação.
-fn plain(action: Action) -> &'static str {
+pub(super) fn plain(action: Action) -> &'static str {
     match action {
         Action::Cut => Knife::Standard.name(1),
         Action::Draw => "Caneta",
@@ -518,14 +525,29 @@ fn plain(action: Action) -> &'static str {
     }
 }
 fn tool_name(setup: &Setup) -> &'static str {
-    match setup.action {
-        Action::Cut if setup.auto && setup.finishing.holder == 1 && autoblade(&setup.model) => AUTO,
-        Action::Cut => setup.knife.name(setup.finishing.holder),
+    tool_in(
+        &setup.model,
+        setup.action,
+        setup.finishing.holder,
+        setup.auto,
+        setup.knife,
+    )
+}
+pub(super) fn tool_in(
+    model: &str,
+    action: Action,
+    holder: u8,
+    auto: bool,
+    knife: Knife,
+) -> &'static str {
+    match action {
+        Action::Cut if auto && holder == 1 && autoblade(model) => AUTO,
+        Action::Cut => knife.name(holder),
         action => plain(action),
     }
 }
 /// Nome na frente e o controle no resto da linha, no mesmo recuo das listas.
-fn row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal(|ui| {
         let (area, _) = ui.allocate_exact_size(vec2(62., 32.), Sense::hover());
         let font = FontId::proportional(12.5);
