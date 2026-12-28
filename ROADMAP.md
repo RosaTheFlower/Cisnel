@@ -2,9 +2,10 @@
 
 | Assunto | Estado | Como verificar |
 |---|---|---|
-| Corte físico | Só simulado | Cortar um quadrado de 50 mm e medir. Repetir com cada suporte, lâmina e material |
+| Corte físico | Na Cameo 5 Alpha, a 0.16.0 cortou com as passadas certas e sem ajustar a lâmina. A 0.17.0 manda a profundidade, e falta cortar com ela | Ligar a AutoBlade, cortar um quadrado de 50 mm e medir. Comparar com a lâmina 1 e a 5 na mesma sobra. Repetir com cada suporte e material |
+| Força acima de 33 e velocidade acima de 10 | Os comandos foram conferidos com uma máquina simulada. O limite de 40 da linha Alpha vem do driver, e o fabricante só publica 33 | Fazer o Teste em uma sobra, subindo aos poucos |
 | Lâminas rotativa e kraft | Só simuladas | Conferir laços, ganchos e cantos em sobra de material |
-| Marcas de registro | Leitura óptica não testada | Imprimir em 100%, cortar e medir o desvio nos quatro cantos |
+| Marcas de registro | O programa só deixa imprimir as medidas que informa à máquina: 20 mm por 0,5 mm. Outras medidas pedem teste. O desvio não foi medido | Imprimir em 100%, cortar e medir o desvio nos quatro cantos |
 | USB | Uma Cameo 5 Alpha respondeu à consulta de estado na versão anterior. A busca foi trocada e precisa de novo teste | Procurar a máquina e consultar o estado, sem cortar |
 | Bluetooth em máquina | Não testado | Procurar, conectar, simular e fazer um corte de teste |
 | Várias máquinas ao mesmo tempo | Só simulado | Enviar uma fila para duas máquinas com folhas de teste |

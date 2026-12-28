@@ -57,7 +57,7 @@ Quem distribuir uma versão mudada deve definir `$env:CISNEL_FONTE` com o endere
 O `Cisnel-Instalador.exe` leva o mesmo `Cisnel.exe` e é feito com o [Inno Setup 7](https://jrsoftware.org/isinfo.php), pelo roteiro [`instalador/cisnel.iss`](../instalador/cisnel.iss). O teste `windows_release_icon`, com `$env:CISNEL_WINDOWS_ICON = "1"`, grava em `target` os ícones que ele usa.
 
 ```powershell
-ISCC.exe /DVersao=0.16.0 /DExe=C:\pasta\Cisnel.exe /DSaida=C:\pasta /DArte=C:\projeto\target instalador\cisnel.iss
+ISCC.exe /DVersao=0.17.0 /DExe=C:\pasta\Cisnel.exe /DSaida=C:\pasta /DArte=C:\projeto\target instalador\cisnel.iss
 ```
 
 A instalação é por usuário, em `%LOCALAPPDATA%\Programs\Cisnel`. Assim o programa consegue trocar o próprio arquivo ao se atualizar.
@@ -67,7 +67,7 @@ A instalação é por usuário, em `%LOCALAPPDATA%\Programs\Cisnel`. Assim o pro
 O aviso de atualização lê a última versão da página de Releases. Para ele funcionar:
 
 1. O repositório precisa ser público. Em um repositório privado, o programa não enxerga as versões.
-2. A tag segue o número do `Cargo.toml`, como `v0.16.0`. Rascunho e pré-lançamento não são oferecidos.
+2. A tag segue o número do `Cargo.toml`, como `v0.17.0`. Rascunho e pré-lançamento não são oferecidos.
 3. O arquivo que a atualização procura se chama `Cisnel.exe`, também para quem instalou. O `Cisnel-Instalador.exe` vai ao lado, para quem baixa pela primeira vez. Uma cópia com Inkscape e Ghostscript vai junto como `Cisnel-completo.exe` e é oferecida a quem já usa a completa.
 4. O texto da versão aparece no aviso, em **O que mudou**.
 

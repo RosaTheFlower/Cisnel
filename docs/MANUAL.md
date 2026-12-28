@@ -1,6 +1,6 @@
 # Manual do Cisnel
 
-Versão 0.16.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
+Versão 0.17.0. A lista completa de atalhos está em **Ajuda → Atalhos de teclado…**, e cada um pode ser trocado em **Preferências → Atalhos**.
 
 ## Compatibilidade
 
@@ -79,10 +79,10 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 ## Imprimir e cortar
 
 1. Em **Folha e base**, escolha a máquina, a base e o tamanho.
-2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo.
-3. Imprima pelo Cisnel ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o preenchimento impresso, nunca o corte.
+2. Em **Marcas e impressão**, ative as marcas de registro. Modelos que leem quatro marcas usam **4 marcas**. Os outros usam **3 marcas**. Trocar o tipo exige imprimir de novo. **Só medidas que a máquina lê** vem ligado e prende o tipo, o comprimento, a espessura e a distância da borda ao que a máquina escolhida lê. Antes de imprimir, salvar em PDF, abrir o Enviar e cortar, o programa confere as marcas. Se a máquina não for ler, ele diz por quê e oferece o ajuste.
+3. Imprima pelo Cisnel ou pelo PDF, sempre em 100%. **Sangria na impressão** alarga só o que é impresso, nunca o corte, e aparece na folha como vai sair. A linha branca mostra onde a peça acaba. Em peças com contorno, a sangria usa a cor do contorno. **Sangria em formas** vale para formas e textos; sem ela, só as imagens são alargadas. Os ajustes ficam guardados com a sangria desligada.
 4. Em **Enviar → Conexão**, escolha USB ou Bluetooth e conecte. Sem máquina, use a simulação.
-5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. Lâmina, força, velocidade e passadas mudam ali mesmo: clique no número e digite. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas. Se houver linhas tracejadas, **Seguir o tracejado das linhas** faz a máquina parar nos espaços, para picote e dobra. Sem essa opção, ela faz a linha inteira.
+5. Em **Enviar → Corte**, escolha para cada suporte o material, a ação e a lâmina. Lâmina, força, velocidade e passadas mudam ali mesmo: clique no número e digite. Com **Lâmina automática (AutoBlade)** no suporte 1, a máquina ajusta a profundidade. Em lâmina manual, gire a tampa até o número. A força vai até 33, ou 40 na linha Cameo 5 Alpha, e a velocidade até 30 na linha Cameo 4 em diante, ou 10 nos outros. No fim do envio, o programa mostra os valores que mandou. **Todas**, **Só a borda** e **Não cortar** valem para as peças selecionadas. Se houver linhas tracejadas, **Seguir o tracejado das linhas** faz a máquina parar nos espaços, para picote e dobra. Sem essa opção, ela faz a linha inteira.
 6. Use os botões no alto da prévia para tocar, pausar e repetir o caminho da lâmina. Arraste uma peça na prévia para mudá-la de lugar.
 7. Clique em **Teste**, escolha uma forma e o tamanho e arraste-a até uma sobra do material. **Enviar o teste** corta só essa forma, com os ajustes escolhidos e sem marcas de registro. Depois, envie o trabalho.
 
