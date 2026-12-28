@@ -84,7 +84,10 @@ impl Picture {
         img.apply_orientation(turn);
         ensure!(img.width() > 0 && img.height() > 0, "Imagem vazia");
         let p = Self::from_pixels(img.into_rgba8());
-        if png && turn == Orientation::NoTransforms {
+        // Um PNG com dados da câmera pode trazer o lugar da foto. Ele é regravado só com os pontos.
+        let private = [&b"eXIf"[..], b"XML:com.adobe.xmp"];
+        let private = (private.iter()).any(|k| data.windows(k.len()).any(|w| w == *k));
+        if png && !private && turn == Orientation::NoTransforms {
             let _ = p.code.set(STANDARD.encode(data));
         }
         Ok(p)
@@ -268,6 +271,17 @@ fn pictures_are_only_encoded_when_someone_saves() -> Result<()> {
     // Um PNG aberto é guardado como veio.
     let png = STANDARD.decode(a.code())?;
     assert_eq!(Picture::read(&png)?.code(), a.code());
+    let mut spied = png[..33].to_vec();
+    spied.extend([&[0, 0, 0, 4][..], b"eXIfMM\0*", &[0x19, 0xb1, 0x58, 0x8a]].concat());
+    spied.extend(&png[33..]);
+    let clean = Picture::read(&spied)?;
+    assert_eq!(clean.image()?, a.image()?);
+    assert!(
+        !STANDARD
+            .decode(clean.code())?
+            .windows(4)
+            .any(|w| w == b"eXIf")
+    );
     assert!(!Picture::from_code("não é".into()).valid());
     Ok(())
 }

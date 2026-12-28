@@ -631,6 +631,13 @@ impl App {
 
     pub(crate) fn canvas_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(230.);
+        // Em janela baixa o menu rola, para o último item não ficar fora da tela.
+        egui::ScrollArea::vertical()
+            .max_height(ui.ctx().screen_rect().height() - 40.)
+            .show(ui, |ui| self.canvas_rows(ui));
+    }
+    fn canvas_rows(&mut self, ui: &mut Ui) {
+        ui.set_min_width(230.);
         ui.spacing_mut().interact_size.y = 21.;
         ui.spacing_mut().button_padding.y = 1.;
         ui.spacing_mut().item_spacing.y = 1.;

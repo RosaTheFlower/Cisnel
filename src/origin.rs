@@ -419,6 +419,20 @@ impl Tiff<'_> {
                         }
                         a / b
                     }
+                    11 => f64::from(f32::from_bits(self.long(f.at.checked_add(4 * i)?)? as u32)),
+                    12 => {
+                        let at = f.at.checked_add(8 * i)?;
+                        let (a, b) = (self.long(at)? as u64, self.long(at + 4)? as u64);
+                        let v = f64::from_bits(if self.little {
+                            a | b << 32
+                        } else {
+                            a << 32 | b
+                        });
+                        if !v.is_finite() {
+                            return None;
+                        }
+                        v
+                    }
                     1 | 7 => f64::from(*self.data.get(f.at.checked_add(i)?)?),
                     _ => return None,
                 })
@@ -566,7 +580,12 @@ mod tests {
         };
         let maker = put(b"Marca Boa\0".to_vec());
         let when = put(b"2026:12:24 18:05:09\0".to_vec());
-        let time = put(ratio(&[(1, 250)]));
+        // Alguns programas gravam o número inteiro em vez da fração.
+        let time = put(if little {
+            0.004f64.to_le_bytes().to_vec()
+        } else {
+            ratio(&[(1, 250)])
+        });
         let stop = put(ratio(&[(28, 10)]));
         let res = put(ratio(&[(240, 1)]));
         let lat = put(ratio(&[(23, 1), (30, 1), (0, 1)]));
@@ -599,7 +618,7 @@ mod tests {
         ]));
         data.resize(200, 0);
         data.extend(list(&[
-            (0x829a, 5, 1, l(time)),
+            (0x829a, if little { 12 } else { 5 }, 1, l(time)),
             (0x829d, 5, 1, l(stop)),
             (0x8827, 3, 1, small(400)),
             (0x9003, 2, 20, l(when)),
