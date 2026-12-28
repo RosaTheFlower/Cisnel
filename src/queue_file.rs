@@ -81,7 +81,7 @@ mod tests {
         let mut inactive = sample();
         let mut stage = inactive.setup.current(&inactive.doc);
         stage.disabled = true;
-        stage.pressure = 34;
+        stage.pressure = 41;
         inactive.setup.stages.push(stage);
         let mut holder = sample();
         let mut profile = HolderProfile::from(&holder.setup.current(&holder.doc));

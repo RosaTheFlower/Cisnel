@@ -221,9 +221,8 @@ impl App {
                 if res.on_hover_text(tool).clicked() {
                     setup.finishing.holder = n;
                     setup.knife = Knife::Standard;
-                    if n == 2 {
-                        setup.auto = false;
-                    }
+                    // No suporte 1 volta a AutoBlade, para a profundidade não ficar de fora.
+                    setup.auto = n == 1;
                 }
             }
         });
@@ -259,8 +258,8 @@ impl App {
         let setup = &mut self.fleet.setup;
         row(ui, "Ação", |ui| {
             let options = [Action::Cut, Action::Draw, Action::Score].map(|a| (a, a.name()));
-            if choice(ui, &mut setup.action, &options) && setup.action != Action::Cut {
-                setup.auto = false;
+            if choice(ui, &mut setup.action, &options) {
+                setup.auto = setup.action == Action::Cut && setup.finishing.holder == 1;
                 setup.knife = Knife::Standard;
             }
         });
@@ -280,7 +279,10 @@ impl App {
                         (setup.auto, setup.knife) = (false, knife);
                     }
                 }
-                if holder == 1 && ui.selectable_label(setup.auto, AUTO).clicked() {
+                if holder == 1
+                    && autoblade(&setup.model)
+                    && ui.selectable_label(setup.auto, AUTO).clicked()
+                {
                     (setup.auto, setup.knife) = (true, Knife::Standard);
                 }
             });
@@ -291,6 +293,16 @@ impl App {
             self.smart_settings(ui);
         }
         self.numbers(ui);
+        let setup = &self.fleet.setup;
+        if setup.action == Action::Cut && tool_name(setup) == Knife::Standard.name(1) {
+            note(
+                ui,
+                &format!(
+                    "Em lâmina manual, gire a tampa até {}. A máquina não faz esse ajuste.",
+                    self.doc.blade
+                ),
+            );
+        }
         if crate::looks::any_dashed(&self.doc) {
             let mut on = self.doc.follow_dash;
             if ui
@@ -332,6 +344,8 @@ impl App {
     }
     /// Os quatro valores do material, editáveis ali mesmo.
     fn numbers(&mut self, ui: &mut Ui) {
+        let model = &self.fleet.setup.model;
+        let (force, speed) = (force_max(model), speed_max(model));
         let d = &self.doc;
         let mut now = [d.blade, d.pressure, d.speed, d.passes];
         let was = now;
@@ -339,8 +353,8 @@ impl App {
             let size = share(ui, 4, 52.);
             for ((name, range), value) in [
                 ("Lâmina", 0..=10),
-                ("Força", 1..=33),
-                ("Velocidade", 1..=10),
+                ("Força", 1..=force),
+                ("Velocidade", 1..=speed),
                 ("Passadas", 1..=10),
             ]
             .into_iter()
@@ -433,7 +447,7 @@ fn plain(action: Action) -> &'static str {
 }
 fn tool_name(setup: &Setup) -> &'static str {
     match setup.action {
-        Action::Cut if setup.auto => AUTO,
+        Action::Cut if setup.auto && setup.finishing.holder == 1 && autoblade(&setup.model) => AUTO,
         Action::Cut => setup.knife.name(setup.finishing.holder),
         action => plain(action),
     }

@@ -4,6 +4,7 @@ use super::*;
 pub(super) fn editor(ui: &mut egui::Ui, setup: &mut Setup, doc: &Doc) {
     ui.collapsing("Ajustes de corte por suporte", |ui| {
         note(ui, "Ao ativar um suporte, os ajustes abaixo substituem os ajustes de corte de cada etapa que usa esse suporte. Desative para voltar aos valores da etapa.");
+        let (force, speed) = (force_max(&setup.model), speed_max(&setup.model));
         for index in 0..2 {
             ui.push_id(index, |ui| {
                 let mut enabled = setup.holder_profiles[index].is_some();
@@ -23,8 +24,8 @@ pub(super) fn editor(ui: &mut egui::Ui, setup: &mut Setup, doc: &Doc) {
                     ui.check(&mut profile.auto, "Lâmina automática (AutoBlade)");
                 }
                 amount(ui, "Lâmina", &mut profile.blade, 0. ..=10., "", 0);
-                amount(ui, "Força", &mut profile.pressure, 1. ..=33., "", 0);
-                amount(ui, "Velocidade", &mut profile.speed, 1. ..=10., "", 0);
+                amount(ui, "Força", &mut profile.pressure, 1. ..=f64::from(force), "", 0);
+                amount(ui, "Velocidade", &mut profile.speed, 1. ..=f64::from(speed), "", 0);
                 amount(ui, "Passadas", &mut profile.passes, 1. ..=10., "", 0);
                 ui.check(&mut profile.corners, "Levantar nos cantos");
                 if profile.corners {

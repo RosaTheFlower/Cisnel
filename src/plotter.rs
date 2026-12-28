@@ -72,6 +72,27 @@ pub fn four_marks(model: &str) -> bool {
         "Cameo5_Alpha" | "Cameo5_Alpha_Plus" | "Cameo_Pro_MK-II"
     )
 }
+/// Modelos em que a máquina ajusta sozinha a profundidade da AutoBlade.
+pub fn autoblade(model: &str) -> bool {
+    !matches!(model, "Cameo" | "Cameo2" | "Portrait")
+}
+/// Maior força que o modelo aceita.
+pub fn force_max(model: &str) -> u8 {
+    if model.starts_with("Cameo5_Alpha") {
+        40
+    } else {
+        33
+    }
+}
+/// Maior velocidade do modelo. Cada número vale perto de 1 cm por segundo.
+pub fn speed_max(model: &str) -> u8 {
+    let fast = ["Cameo4", "Cameo5", "Cameo_Pro"];
+    if fast.iter().any(|m| model.starts_with(m)) {
+        30
+    } else {
+        10
+    }
+}
 pub const MATS: &[(&str, &str)] = &[
     ("cameo_12x12", "Cameo • 12 × 12"),
     ("cameo_12x24", "Cameo • 12 × 24"),
@@ -128,7 +149,7 @@ impl Default for Setup {
             model: "Cameo4".into(),
             mat: MATS[0].0.into(),
             action: Action::Cut,
-            auto: false,
+            auto: true,
             corners: false,
             knife: Knife::Standard,
             smart: Smart::default(),
@@ -573,8 +594,8 @@ impl Stage {
             && self.overcut.iter().all(|v| (0. ..=2.).contains(v))
     }
     fn valid_settings(&self) -> bool {
-        (1..=10).contains(&self.speed)
-            && (1..=33).contains(&self.pressure)
+        (1..=30).contains(&self.speed)
+            && (1..=40).contains(&self.pressure)
             && self.blade <= 10
             && (1..=10).contains(&self.passes)
     }
@@ -766,6 +787,7 @@ fn source_groups<'a>(
     });
     let stages = config.plan(doc);
     let profiles = config.holder_profiles.clone();
+    let depth = autoblade(&config.model);
     stages
         .into_iter()
         .flat_map(move |stage| {
@@ -800,6 +822,7 @@ fn source_groups<'a>(
             {
                 profile.apply(&mut stage);
             }
+            stage.auto &= depth;
             (stage, paths)
         })
 }
@@ -1025,7 +1048,11 @@ impl Setup {
             by_line: self.by_line,
             layer: self.layer,
             holder: self.finishing.holder,
-            auto: self.auto && self.action == Action::Cut,
+            auto: self.auto
+                && self.action == Action::Cut
+                && self.finishing.holder == 1
+                && !self.knife.special()
+                && autoblade(&self.model),
             knife: if self.action == Action::Cut {
                 self.knife
             } else {
@@ -1239,6 +1266,13 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
             }
         }
         ensure!(stage.valid_settings(), "Ficha inválida na etapa {}", i + 1);
+        let (force, speed) = (force_max(&config.model), speed_max(&config.model));
+        ensure!(
+            stage.pressure <= force && stage.speed <= speed,
+            "A {} vai até força {force} e velocidade {speed}. Confira a etapa {}.",
+            model_name(&config.model),
+            i + 1
+        );
         stages.push(Operation { stage, paths });
     }
     Ok(Job {
@@ -1460,9 +1494,29 @@ fn simulate_job(payload: &mut Job) -> Result<String> {
 fn send_job(payload: &Job) -> Result<String> {
     let actual = driver(payload)?;
     Ok(format!(
-        "Equipamento pronto • {}",
-        crate::ui::count(paths(&actual), "caminho cortado", "caminhos cortados")
+        "Equipamento pronto • {} • {}",
+        crate::ui::count(paths(&actual), "caminho cortado", "caminhos cortados"),
+        sent_tools(&actual)
     ))
+}
+/// O que foi para a máquina em cada etapa, para comparar com o corte.
+fn sent_tools(answer: &serde_json::Value) -> String {
+    let tools = answer["tools"].as_array().map_or(&[][..], Vec::as_slice);
+    tools
+        .iter()
+        .map(|t| {
+            let depth = if t["sent"] == true {
+                format!("lâmina {} ajustada pela máquina", t["blade"])
+            } else {
+                "lâmina ajustada à mão".to_owned()
+            };
+            format!(
+                "Suporte {}: força {}, velocidade {}, {depth}",
+                t["holder"], t["force"], t["speed"]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" • ")
 }
 fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::borrow::Cow<'a, Doc> {
     if !only {
@@ -1754,7 +1808,7 @@ impl App {
             let f = &mut cfg.finishing;
             if choice(ui, &mut f.holder, &[(1, "Suporte 1"), (2, "Suporte 2")]) {
                 cfg.knife = Knife::Standard;
-                cfg.auto &= f.holder == 1;
+                cfg.auto = f.holder == 1;
             }
             if cfg.corners {
                 crate::ui::num(ui, "Início (mm)", &mut f.overcut[0], 0., 2.);
@@ -1833,6 +1887,7 @@ impl App {
             );
         }
         let mut up = None;
+        let (force, speed) = (force_max(&cfg.model), speed_max(&cfg.model));
         for (i, stage) in cfg.stages.iter_mut().enumerate() {
             ui.push_id(("stage", i), |ui| {
                 let mut active = !stage.disabled;
@@ -1860,10 +1915,27 @@ impl App {
                     }
                 });
                 ui.collapsing("Ajustar etapa", |ui| {
-                    choice(ui, &mut stage.holder, &[(1, "Suporte 1"), (2, "Suporte 2")]);
+                    let holders = [(1, "Suporte 1"), (2, "Suporte 2")];
+                    if choice(ui, &mut stage.holder, &holders) {
+                        stage.auto &= stage.holder == 1;
+                    }
                     amount(ui, "Lâmina", &mut stage.blade, 0. ..=10., "", 0);
-                    amount(ui, "Força", &mut stage.pressure, 1. ..=33., "", 0);
-                    amount(ui, "Velocidade", &mut stage.speed, 1. ..=10., "", 0);
+                    amount(
+                        ui,
+                        "Força",
+                        &mut stage.pressure,
+                        1. ..=f64::from(force),
+                        "",
+                        0,
+                    );
+                    amount(
+                        ui,
+                        "Velocidade",
+                        &mut stage.speed,
+                        1. ..=f64::from(speed),
+                        "",
+                        0,
+                    );
                     amount(ui, "Passadas", &mut stage.passes, 1. ..=10., "", 0);
                     if stage.action == Action::Cut
                         && ui
@@ -2535,6 +2607,45 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn force_speed_and_depth_follow_the_model() -> Result<()> {
+        let line = Shape::new("Linha", vec![vec![[20., 20.], [60., 20.]]], TEAL);
+        let mut doc = Doc {
+            size: [200.; 2],
+            shapes: vec![line],
+            blade: 4,
+            ..Default::default()
+        };
+        let mut setup = Setup::default();
+        for (model, force, speed, auto) in [
+            ("Cameo5_Alpha", 40, 30, true),
+            ("Cameo5_Alpha_Plus", 40, 30, true),
+            ("Cameo5", 33, 30, true),
+            ("Cameo4", 33, 30, true),
+            ("Cameo3", 33, 10, true),
+            ("Portrait4", 33, 10, true),
+            ("Cameo2", 33, 10, false),
+            ("Portrait", 33, 10, false),
+        ] {
+            setup.model = model.into();
+            setup.mat = auto_mat(model, doc.size).into();
+            (doc.pressure, doc.speed) = (force, speed);
+            let made = job(&doc, &setup, true)?;
+            assert_eq!(made.stages[0].stage.auto, auto, "{model}");
+            if std::path::Path::new("target/plotter-libs/usb").exists() {
+                run_job(made).with_context(|| model.to_owned())?;
+            }
+            doc.pressure = force + 1;
+            assert!(job(&doc, &setup, true).is_err(), "{model}");
+            (doc.pressure, doc.speed) = (force, speed + 1);
+            assert!(job(&doc, &setup, true).is_err(), "{model}");
+        }
+        // No suporte 2 e com caneta não há profundidade para a máquina ajustar.
+        (setup.model, doc.pressure, doc.speed) = ("Cameo5_Alpha".into(), 10, 5);
+        setup.finishing.holder = 2;
+        assert!(!job(&doc, &setup, true)?.stages[0].stage.auto);
+        Ok(())
+    }
+    #[test]
     fn auto_mat_follows_model_and_media() {
         for (model, size, mat) in [
             ("Cameo4", [210., 297.], "cameo_12x12"),
@@ -2629,6 +2740,7 @@ mod tests {
         };
         let mut second = setup.current(&doc);
         second.holder = 2;
+        second.auto = false;
         second.passes = 2;
         second.speed = 3;
         setup.action = Action::Draw;

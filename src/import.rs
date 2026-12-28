@@ -1603,8 +1603,8 @@ impl Material {
             name: Some(name).filter(|n| !n.is_empty())?.into(),
             machine: machine.into(),
             blade: within(blade, 0..=10)?,
-            pressure: within(pressure, 1..=33)?,
-            speed: within(speed, 1..=10)?,
+            pressure: within(pressure, 1..=40)?,
+            speed: within(speed, 1..=30)?,
             passes: within(passes, 1..=10)?,
         })
     }
@@ -1871,7 +1871,7 @@ fn own_materials_roundtrip_and_reject_bad_rows() -> Result<()> {
         (5, 20, 3, 2)
     );
     // Sem cabeçalho, vale a ordem das colunas. Linhas ruins não derrubam o resto.
-    let mixed = "Bom,,2,10,5,1\nLâmina,,11,10,5,1\nForça,,1,34,5,1\nVel,,1,10,0,1\nPassadas,,1,10,5,11\n,,1,10,5,1\ncurta,Cameo4\nletra,,x,10,5,1\n,,,,,\nFim,Cameo4,0,33,10,10\n";
+    let mixed = "Bom,,2,10,5,1\nLâmina,,11,10,5,1\nForça,,1,41,5,1\nVel,,1,10,0,1\nPassadas,,1,10,5,11\n,,1,10,5,1\ncurta,Cameo4\nletra,,x,10,5,1\n,,,,,\nFim,Cameo4,0,33,10,10\n";
     let (items, bad) = read_materials(mixed.into());
     assert_eq!(
         items.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),

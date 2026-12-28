@@ -143,8 +143,8 @@ impl Table {
                     continue;
                 }
                 1 => (&mut doc.blade, 0..=10),
-                2 => (&mut doc.pressure, 1..=33),
-                3 => (&mut doc.speed, 1..=10),
+                2 => (&mut doc.pressure, 1..=40),
+                3 => (&mut doc.speed, 1..=30),
                 _ => (&mut doc.passes, 1..=10),
             };
             *target = value
@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn mapped_cut_parameters_are_optional_and_atomic() -> Result<()> {
         let mut app = batch_example()?;
-        app.table=Table::read(b"material;lamina;forca;velocidade;passadas\nVinil;0;33;1;2\nPapel;;9;10;\nErro;8;34;1;2")?;
+        app.table=Table::read(b"material;lamina;forca;velocidade;passadas\nVinil;0;33;1;2\nPapel;;9;10;\nErro;8;41;1;2")?;
         assert!(app.merge_record(0).is_err());
         app.table.parameters = [Some(0), Some(1), Some(2), Some(3), Some(4)];
         app.table.last = 2;

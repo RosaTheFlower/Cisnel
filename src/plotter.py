@@ -134,6 +134,56 @@ def stage_blade_unavailable(device, knife, holder):
     return knife != "Kraft" or product not in PRODUCTS_WITH_AUTOBLADE_DEPTH
 
 
+MANUAL_TOOLS = {1: "uma lâmina de catraca", 3: "uma lâmina de corte profundo", 4: "uma lâmina kraft",
+                5: "uma lâmina rotativa", 7: "uma caneta"}
+
+
+def tool_in(device, holder):
+    """Code of the tool the machine sees in this holder, or None without a clear answer."""
+    try:
+        return int(device.get_tool_setup().split(",")[holder - 1])
+    except (ValueError, IndexError):
+        return None
+
+
+def sends_depth(device, stage, found):
+    """Only an AutoBlade takes its depth from the machine. The other blades are set by hand."""
+    if (stage["holder"] != 1 or stage["action"] != "Cut" or stage.get("knife", "Standard") != "Standard"
+            or device.product_id() not in PRODUCTS_WITH_AUTOBLADE_DEPTH):
+        return stage["auto"]
+    if stage["auto"] and found in MANUAL_TOOLS:
+        raise ValueError(f"O suporte 1 tem {MANUAL_TOOLS[found]}, e não a AutoBlade. Troque a ferramenta "
+                         f"ou escolha Lâmina manual e ajuste a profundidade {stage['blade']} nela.")
+    return stage["auto"] or found == SILHOUETTE_CAMEO4_TOOL_AUTOBLADE
+
+
+def configure(device, stage, depth, tool, **options):
+    """Tool settings. The pinned driver lowers the force to 33 on its second pass, even on machines
+    that take 40, and drops the depth without a word when it doesn't know the tool."""
+    holder, force = stage["holder"], stage["pressure"]
+    send, sent = device.send_command, []
+
+    def relay(command, *args, **kwargs):
+        if force > 33 and command == f"FX33,{holder}":
+            command = f"FX{force},{holder}"
+        sent.extend(command if isinstance(command, list) else [command])
+        return send(command, *args, **kwargs)
+
+    device.send_command = relay
+    if tool is None:
+        # The driver would stop at an answer that it can't read.
+        device.get_tool_setup = lambda: "none"
+    try:
+        device.setup(media=300, speed=stage["speed"], pressure=force, depth=stage["blade"], autoblade=depth,
+                     pen=stage["action"] == "Draw", toolholder=holder, sharpencorners=stage["corners"],
+                     sharpencorners_start=stage["overcut"][0], sharpencorners_end=stage["overcut"][1], **options)
+    finally:
+        del device.send_command
+        vars(device).pop("get_tool_setup", None)
+    if depth and (command := f"TF{stage['blade']},{holder}") not in sent:
+        device.send_command(command)
+
+
 def plot(job):
     link, address = job["link"], job["address"]
     offline = link == "Sim"
@@ -183,16 +233,17 @@ def plot(job):
                 check_knife(device, knife, holder, offline)
             if stage["auto"] and (holder != 1 or device.product_id() not in PRODUCTS_WITH_AUTOBLADE_DEPTH):
                 raise ValueError("AutoBlade indisponível para o suporte ou modelo.")
+            if stage["pressure"] > hardware.get("max_pressure", 33):
+                raise ValueError(f"Força acima do limite do modelo, que é {hardware.get('max_pressure', 33)}.")
+        # Everything is checked before the first command that moves the machine.
+        found = [None if offline else tool_in(device, stage["holder"]) for stage in stages]
+        depths = [sends_depth(device, stage, tool) for stage, tool in zip(stages, found)]
         path_count = point_count = 0
         bottom = max(point[1] for stage in stages for path in stage["paths"] for point in path)
         for index, stage in enumerate(stages):
             first, last = index == 0, index + 1 == len(stages)
-            device.setup(media=300, speed=stage["speed"], pressure=stage["pressure"],
-                         depth=stage["blade"], autoblade=stage["auto"], pen=stage["action"] == "Draw",
-                         cuttingmat=job["mat"], mediawidth=width, mediaheight=height,
-                         toolholder=stage["holder"], sharpencorners=stage["corners"],
-                         sharpencorners_start=stage["overcut"][0], sharpencorners_end=stage["overcut"][1],
-                         trackenhancing=job["track"] and first, skip_init=not first)
+            configure(device, stage, depths[index], found[index], cuttingmat=job["mat"], mediawidth=width, mediaheight=height,
+                      trackenhancing=job["track"] and first, skip_init=not first)
             paths = [path for path in stage["paths"] for _ in range(stage["passes"])]
             # The driver bases the final feed on the bottom of its last path list only.
             extra = bottom - max(point[1] for path in paths for point in path)
@@ -222,7 +273,15 @@ def plot(job):
                     expected = f"J{stage['holder']}".encode()
                     if expected not in commands:
                         raise ValueError("O driver não selecionou a ferramenta solicitada.")
-        return {"bytes":len(data), "paths":path_count, "points":point_count}
+                    wanted = [f"FX{stage['pressure']},{stage['holder']}", f"!{stage['speed']},{stage['holder']}"]
+                    if stage["auto"]:
+                        wanted.append(f"TF{stage['blade']},{stage['holder']}")
+                    if missing := [w for w in wanted if w.encode() not in commands]:
+                        raise ValueError(f"O driver não enviou os ajustes pedidos: {', '.join(missing)}.")
+        tools = [{"holder": stage["holder"], "force": stage["pressure"], "speed": stage["speed"],
+                  "blade": stage["blade"], "sent": depth, "found": tool}
+                 for stage, depth, tool in zip(stages, depths, found)]
+        return {"bytes":len(data), "paths":path_count, "points":point_count, "tools":tools}
     finally:
         if device.transport is not None:
             device.transport.close()
@@ -252,6 +311,9 @@ if __name__ == "__main__":
             answer = plot(request)
         print(json.dumps(answer))
     except Exception as exc:
+        if "Couldn't find registration marks" in str(exc):
+            exc = ValueError("A máquina não encontrou as marcas de registro. Confira se a folha foi impressa em "
+                             "100%, com as marcas deste modelo, e se está no canto da base como na tela.")
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
 
