@@ -881,13 +881,13 @@ Recorta a figura de uma foto ou limpa o fundo de um logotipo. Tudo roda no seu c
 == Mapa de Pranchetas
 ! Board
 Cria e arruma as páginas de um projeto. Cada prancheta é uma folha, com a própria medida.
-- Escolha se a nova entra ao lado ou embaixo.
-- Clique em + Nova prancheta.
+- Clique em uma prancheta no mapa para escolher.
+- Use o + do lado em que a nova deve entrar.
 - Arraste as miniaturas para mudar de lugar.
 > Frente de um convite em uma prancheta e verso na outra: na hora de enviar, o programa pergunta qual.
 * Prancheta 1; Prancheta 2: Clique para trabalhar nela.
-* Ao lado; Embaixo: Onde a próxima prancheta entra.
-* + Nova prancheta: Em branco, do tamanho da atual.
+* Nova prancheta à esquerda; Nova prancheta à direita; Nova prancheta acima; Nova prancheta abaixo: Em branco, do tamanho da escolhida e desse lado dela.
+* Duplicar: Uma cópia com as mesmas peças, à direita.
 * Subir na lista; Descer na lista: Muda a ordem, sem mudar o lugar.
 * Excluir a prancheta e manter as peças: Tira só a folha.
 * Posição horizontal; Posição vertical: O lugar no mapa, em números.

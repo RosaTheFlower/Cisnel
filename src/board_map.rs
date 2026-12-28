@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Mapa de Pranchetas e a pergunta de qual prancheta usar.
 use super::*;
-use crate::boards::{GAP, Sheet};
+use crate::boards::{GAP, Sheet, Side};
 use crate::icons::Icon;
-use crate::shell::edit_sections::{amount, bar, choice, icon_tile, pair, push, share, title};
+use crate::shell::edit_sections::{amount, bar, icon_tile, pair, push, share, title};
 use crate::theme::{self, t};
 use crate::ui::note;
 use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, vec2};
@@ -28,8 +28,6 @@ pub(crate) struct Pages {
     /// Peças arrastadas na lista de camadas do Desenhar.
     pub held: Option<Vec<usize>>,
     gap: f64,
-    /// Onde entra a próxima: ao lado ou embaixo.
-    below: bool,
     /// A vista do último quadro, para ela não pular quando a folha muda de tamanho.
     seen: Option<Seen>,
     cols: usize,
@@ -45,7 +43,6 @@ impl Default for Pages {
             show_all: false,
             held: None,
             gap: GAP,
-            below: false,
             seen: None,
             cols: 3,
             format: 0,
@@ -172,21 +169,22 @@ impl App {
     fn board_map(&mut self, ctx: &egui::Context) {
         let screen = ctx.screen_rect();
         let mut open = true;
+        let width = (screen.width() * 0.34).clamp(330., 440.);
         // Janela solta: dá para mexer no desenho com o mapa aberto.
         egui::Window::new("Mapa de Pranchetas")
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
-            .default_pos(egui::pos2(screen.right() - 420., 120.))
+            .default_pos(egui::pos2(screen.right() - width - 90., 120.))
             .show(ctx, |ui| {
-                ui.set_width(330.);
+                ui.set_width(width);
                 open = !dialog::header(ui, "Mapa de Pranchetas");
                 crate::shell::chrome(ui);
                 egui::ScrollArea::vertical()
                     .max_height((screen.height() - 210.).clamp(160., 640.))
                     .min_scrolled_height((screen.height() - 210.).clamp(160., 640.))
                     .show(ui, |ui| {
-                        ui.set_width(316.);
+                        ui.set_width(width - 14.);
                         self.map_body(ui);
                         theme::follow_focus(ui);
                     });
@@ -196,31 +194,6 @@ impl App {
     fn map_body(&mut self, ui: &mut Ui) {
         self.map_view(ui);
         let count = self.doc.board_count();
-        let active = self.doc.board();
-        title(ui, "Onde entra a nova");
-        choice(
-            ui,
-            &mut self.pages.below,
-            &[(false, "Ao lado"), (true, "Embaixo")],
-        );
-        ui.horizontal(|ui| {
-            let size = share(ui, 2, 32.);
-            if push(ui, "+ Nova prancheta", true, size)
-                .on_hover_text("Do tamanho da atual, em branco")
-                .clicked()
-            {
-                self.run(App::new_board);
-            }
-            if push(ui, "Duplicar", true, size).clicked() {
-                self.run(|a| {
-                    a.checkpoint();
-                    let i = a.doc.copy_board(active, a.pages.below, a.pages.gap)?;
-                    a.go_board(i);
-                    a.fit_boards();
-                    Ok(())
-                });
-            }
-        });
         title(ui, "Pranchetas");
         for i in 0..count {
             self.board_row(ui, i);
@@ -360,10 +333,10 @@ impl App {
         self.pan += canvas::turn(grown, self.desktop.view_turns) * k / 2.;
         self.glide.jump(self.pan, self.zoom);
     }
-    fn new_board(&mut self) -> Result<()> {
+    fn new_board(&mut self, side: Side) -> Result<()> {
         self.checkpoint();
         let sheet = Sheet::blank(self.doc.size);
-        let i = (self.doc).add_board_to(sheet, String::new(), self.pages.below, self.pages.gap)?;
+        let i = (self.doc).add_board_to(sheet, String::new(), side, self.pages.gap)?;
         self.go_board(i);
         self.fit_boards();
         Ok(())
@@ -397,7 +370,8 @@ impl App {
     /// Todas as pranchetas no lugar delas. Arrastar move, clicar escolhe.
     fn map_view(&mut self, ui: &mut Ui) {
         let c = t(ui);
-        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.), Sense::hover());
+        let height = (ui.ctx().screen_rect().height() * 0.36).clamp(190., 340.);
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let edge = Stroke::new(1_f32, c.borda);
         let inside = egui::StrokeKind::Inside;
         ui.painter().rect(area, theme::RAIO, c.area, edge, inside);
@@ -416,7 +390,8 @@ impl App {
             _ => fresh,
         };
         ui.data_mut(|d| d.insert_temp(slot, (min, max)));
-        let inner = area.shrink(14.);
+        // Sobra para os botões dos quatro lados.
+        let inner = area.shrink(44.);
         let k = (f64::from(inner.width()) / (max[0] - min[0]).max(1.))
             .min(f64::from(inner.height()) / (max[1] - min[1]).max(1.));
         let start = inner.center()
@@ -425,7 +400,7 @@ impl App {
                 ((max[1] - min[1]) * k / 2.) as f32,
             );
         let p = ui.painter_at(area.shrink(1.));
-        let (mut go, mut drag) = (None, None);
+        let (mut go, mut drag, mut chosen) = (None, None, None);
         for i in 0..count {
             let a = self.doc.board_area(i);
             let to =
@@ -440,6 +415,9 @@ impl App {
             });
             self.board_picture(&p, r, i);
             let on = i == self.doc.board();
+            if on {
+                chosen = Some(r);
+            }
             let line = if on {
                 Stroke::new(2.5_f32, c.primaria)
             } else {
@@ -474,6 +452,52 @@ impl App {
         if let Some(i) = go {
             self.go_board(i);
         }
+        if let Some(r) = chosen.filter(|_| drag.is_none()) {
+            self.side_buttons(ui, &p, r, area);
+        }
+    }
+    /// Um + em cada lado da prancheta escolhida. A nova entra ali, do mesmo tamanho.
+    fn side_buttons(&mut self, ui: &mut Ui, p: &egui::Painter, board: Rect, area: Rect) {
+        let c = t(ui);
+        let mut add = None;
+        for (side, at, tip) in [
+            (
+                Side::Left,
+                board.left_center() - vec2(23., 0.),
+                "à esquerda",
+            ),
+            (
+                Side::Right,
+                board.right_center() + vec2(23., 0.),
+                "à direita",
+            ),
+            (Side::Above, board.center_top() - vec2(0., 23.), "acima"),
+            (Side::Below, board.center_bottom() + vec2(0., 23.), "abaixo"),
+        ] {
+            let r = Rect::from_center_size(at, vec2(26., 26.));
+            if !area.contains_rect(r) {
+                continue;
+            }
+            let res = ui.interact(r, ui.id().with(("nova prancheta", tip)), Sense::click());
+            let tip = format!("Nova prancheta {tip}");
+            crate::help::info(&res, || {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &tip)
+            });
+            #[cfg(test)]
+            crate::ui::marca(ui, &tip, r);
+            let near = res.hovered() || res.has_focus();
+            let hot = motion::fade(ui.ctx(), res.id, near);
+            let fill = c.elevado.lerp_to_gamma(c.primaria, hot);
+            let ink = c.tinta.lerp_to_gamma(c.sobre_primaria, hot);
+            p.circle(at, 12., fill, Stroke::new(1.5_f32, c.primaria));
+            crate::icons::paint(p, at, 14., Icon::Plus, ink);
+            if res.on_hover_text(tip).clicked() {
+                add = Some(side);
+            }
+        }
+        if let Some(side) = add {
+            self.run(|a| a.new_board(side));
+        }
     }
     fn board_row(&mut self, ui: &mut Ui, i: usize) {
         let count = self.doc.board_count();
@@ -482,12 +506,22 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 3.;
                 let on = i == self.doc.board();
                 let label = format!("{}. {}", i + 1, self.doc.board_name(i));
-                let width = ui.available_width() - 3. * 29.;
+                let width = ui.available_width() - 4. * 29.;
                 let button = crate::ui::option(ui, label, on).truncate();
                 if crate::ui::name_row(ui, width, button).clicked() {
                     self.go_board(i);
                 }
                 let key = vec2(26., 26.);
+                if icon_tile(ui, Icon::Copy, "Duplicar", true, false, key) {
+                    self.run(|a| {
+                        a.checkpoint();
+                        a.go_board(i);
+                        let made = a.doc.copy_board(i, Side::Right, a.pages.gap)?;
+                        a.go_board(made);
+                        a.fit_boards();
+                        Ok(())
+                    });
+                }
                 if icon_tile(ui, Icon::ArrowUp, "Subir na lista", i > 0, false, key) {
                     self.checkpoint();
                     self.doc.shift_board(i, false);
@@ -561,6 +595,56 @@ mod tests {
         a.pages.asking = None;
         a.panel_to(Panel::Cut);
         assert_eq!(a.pages.asking, None);
+    }
+    #[test]
+    fn each_side_of_the_chosen_board_adds_one() {
+        use egui::{Event, Modifiers, PointerButton, RawInput};
+        for size in [[780., 480.], [1366., 768.]] {
+            for (tip, axis, sign) in [
+                ("à esquerda", 0, -1.),
+                ("à direita", 0, 1.),
+                ("acima", 1, -1.),
+                ("abaixo", 1, 1.),
+            ] {
+                let ctx = egui::Context::default();
+                crate::ui::style(&ctx);
+                let mut a = app();
+                a.pages.map = true;
+                let frame = |a: &mut App, events: Vec<Event>| {
+                    let screen_rect = Some(Rect::from_min_size(Default::default(), size.into()));
+                    let input = RawInput {
+                        screen_rect,
+                        events,
+                        ..Default::default()
+                    };
+                    let _ = ctx.run(input, |ctx| a.render(ctx));
+                };
+                (0..3).for_each(|_| frame(&mut a, vec![]));
+                let name = format!("Nova prancheta {tip}");
+                let pos = crate::ui::marcado(&ctx, &name).expect(&name).center();
+                let button = |pressed| Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                frame(&mut a, vec![Event::PointerMoved(pos)]);
+                // A dica nasce em cima do ponteiro e só no quadro seguinte sai de lado.
+                frame(&mut a, vec![]);
+                frame(&mut a, vec![button(true)]);
+                frame(&mut a, vec![button(false)]);
+                assert_eq!(
+                    (a.doc.board_count(), a.doc.board()),
+                    (3, 2),
+                    "{size:?} {tip}"
+                );
+                assert_eq!(a.doc.board_size(2), [100.; 2]);
+                let gone = a.doc.board_at(2)[axis] - a.doc.board_at(0)[axis];
+                assert!(gone * sign > 99., "{tip} {gone}");
+                a.history(true);
+                assert_eq!(a.doc.board_count(), 2);
+            }
+        }
     }
     #[test]
     fn the_view_stays_still_when_the_board_changes() {

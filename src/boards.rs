@@ -135,6 +135,14 @@ impl PartialEq for Doc {
             })
     }
 }
+/// Lado da prancheta em uso em que entra a nova.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Left,
+    Right,
+    Above,
+    Below,
+}
 impl Doc {
     fn face(&self, i: usize) -> Face<'_> {
         if let Some(s) = self.boards.list.get(i).and_then(|b| b.sheet.as_ref()) {
@@ -276,14 +284,14 @@ impl Doc {
     }
     /// Acrescenta uma prancheta à direita da última. Devolve o número dela.
     pub fn add_board(&mut self, sheet: Sheet, name: String) -> Result<usize> {
-        self.add_board_to(sheet, name, false, GAP)
+        self.add_board_to(sheet, name, Side::Right, GAP)
     }
-    /// Acrescenta uma prancheta ao lado ou embaixo da ativa, depois das que já estão lá.
+    /// Acrescenta uma prancheta em um dos lados da ativa, depois das que já estão lá.
     pub fn add_board_to(
         &mut self,
         sheet: Sheet,
         name: String,
-        below: bool,
+        to: Side,
         gap: f64,
     ) -> Result<usize> {
         ensure!(
@@ -294,13 +302,19 @@ impl Doc {
         let id = self.boards.list.iter().map(|b| b.id).max().unwrap_or(0) + 1;
         let mut at = self.board_at(self.board());
         // Só a fileira ou a coluna da ativa empurra a nova.
-        let (go, side) = if below { (1, 0) } else { (0, 1) };
-        at[go] = (0..self.board_count())
+        let (go, side) = match to {
+            Side::Left | Side::Right => (0, 1),
+            Side::Above | Side::Below => (1, 0),
+        };
+        let back = matches!(to, Side::Left | Side::Above);
+        let lane = (0..self.board_count())
             .map(|i| self.board_area(i))
-            .filter(|a| a.min[side] < at[side] + sheet.size[side] && a.max[side] > at[side])
-            .map(|a| a.max[go])
-            .fold(f64::NEG_INFINITY, f64::max)
-            + gap;
+            .filter(|a| a.min[side] < at[side] + sheet.size[side] && a.max[side] > at[side]);
+        at[go] = if back {
+            lane.map(|a| a.min[go]).fold(f64::INFINITY, f64::min) - gap - sheet.size[go]
+        } else {
+            lane.map(|a| a.max[go]).fold(f64::NEG_INFINITY, f64::max) + gap
+        };
         self.boards.list.push(Board {
             id,
             name,
@@ -326,9 +340,9 @@ impl Doc {
             group_names: d.group_names,
         }
     }
-    pub fn copy_board(&mut self, i: usize, below: bool, gap: f64) -> Result<usize> {
+    pub fn copy_board(&mut self, i: usize, to: Side, gap: f64) -> Result<usize> {
         let name = format!("{} (cópia)", self.board_name(i));
-        self.add_board_to(self.board_sheet(i), name, below, gap)
+        self.add_board_to(self.board_sheet(i), name, to, gap)
     }
     /// Tira só a folha. As peças ficam no mesmo ponto do mapa e passam para a prancheta em
     /// uso. Devolve quantas ficaram.
@@ -706,19 +720,33 @@ mod tests {
     fn a_new_board_goes_beside_or_below() {
         let mut d = three();
         let blank = || Sheet::blank([50., 50.]);
-        let i = d.add_board_to(blank(), String::new(), true, 20.).unwrap();
+        let i = d
+            .add_board_to(blank(), String::new(), Side::Below, 20.)
+            .unwrap();
         assert_eq!(d.board_at(i), [0., 120.]);
         // Outra embaixo passa da que já está lá.
-        let i = d.add_board_to(blank(), String::new(), true, 20.).unwrap();
+        let i = d
+            .add_board_to(blank(), String::new(), Side::Below, 20.)
+            .unwrap();
         assert_eq!(d.board_at(i), [0., 190.]);
         d.use_board(3);
-        let i = d.copy_board(3, false, 20.).unwrap();
+        let i = d.copy_board(3, Side::Right, 20.).unwrap();
         assert_eq!(d.board_at(i), [70., 120.]);
+        // Para trás a folha nova termina antes da vizinha.
+        d.use_board(0);
+        let i = d
+            .add_board_to(blank(), String::new(), Side::Left, 20.)
+            .unwrap();
+        assert_eq!(d.board_at(i), [-70., 0.]);
+        let i = d
+            .add_board_to(blank(), String::new(), Side::Above, 20.)
+            .unwrap();
+        assert_eq!(d.board_at(i), [0., -70.]);
     }
     #[test]
     fn the_neighbours_follow_a_new_size() {
         let mut d = three();
-        d.add_board_to(Sheet::blank([100.; 2]), String::new(), true, 60.)
+        d.add_board_to(Sheet::blank([100.; 2]), String::new(), Side::Below, 60.)
             .unwrap();
         d.grid_boards(3, 30.);
         let at = |d: &Doc| (0..4).map(|i| d.board_at(i)).collect::<Vec<_>>();
