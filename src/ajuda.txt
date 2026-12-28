@@ -964,7 +964,7 @@ Onde se escolhe a máquina, a lâmina e o que cada linha faz, antes de mandar co
 * Cortar; Desenhar; Vincar: O que o suporte faz.
 * Lâmina: Quanto a ponta sai. Um número maior corta mais fundo. Com a AutoBlade no suporte 1, a máquina ajusta sozinha. Em lâmina manual, gire a tampa até o número.
 * Força: Quanto a lâmina aperta. Vai até 33, ou 40 na linha Cameo 5 Alpha.
-* Velocidade: Devagar corta melhor curvas pequenas. Cada número vale perto de 1 cm por segundo.
+* Velocidade: Devagar corta melhor curvas pequenas. Cada número vale perto de 1 cm por segundo, e vai de 0,1 em 0,1.
 * Passadas: Quantas vezes a lâmina repete o caminho.
 * Suporte 1: cortar todas as linhas escolhidas; Suporte 2: cortar todas as linhas escolhidas; Todas :: Corta todas as linhas das peças selecionadas.
 * Suporte 1: cortar só a borda das peças escolhidas; Suporte 2: cortar só a borda das peças escolhidas; Só a borda :: Ignora as linhas de dentro.

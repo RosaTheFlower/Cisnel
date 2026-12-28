@@ -215,7 +215,11 @@ impl Step<'_> {
             #[cfg(test)]
             crate::ui::marca(ui, &format!("{} {tip}", self.label), r);
             if res.clicked() {
-                *value = (*value + sign * self.step).clamp(lo, hi);
+                // Perto de um mínimo como 0,1, o passo inteiro pularia tudo o que há embaixo.
+                let small = lo > 0. && lo < 1. && (*value < 1. || *value == 1. && sign < 0.);
+                let step = if small { self.step.min(0.1) } else { self.step };
+                *value = ((*value + sign * step) * 1e6).round() / 1e6;
+                *value = value.clamp(lo, hi);
                 ui.ctx().request_repaint();
             }
         }

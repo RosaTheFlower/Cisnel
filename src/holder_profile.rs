@@ -25,7 +25,7 @@ pub(super) fn editor(ui: &mut egui::Ui, setup: &mut Setup, doc: &Doc) {
                 }
                 amount(ui, "Lâmina", &mut profile.blade, 0. ..=10., "", 0);
                 amount(ui, "Força", &mut profile.pressure, 1. ..=f64::from(force), "", 0);
-                amount(ui, "Velocidade", &mut profile.speed, 1. ..=f64::from(speed), "", 0);
+                amount(ui, "Velocidade", &mut profile.speed, crate::speed::MIN..=speed, "", 1);
                 amount(ui, "Passadas", &mut profile.passes, 1. ..=10., "", 0);
                 ui.check(&mut profile.corners, "Levantar nos cantos");
                 if profile.corners {

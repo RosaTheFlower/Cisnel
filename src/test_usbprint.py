@@ -165,6 +165,15 @@ class CutSettings(unittest.TestCase):
                 cut = next(i for i, c in enumerate(got) if c.startswith(b"D"))
                 self.assertLess(got.index(b"TF%d,1" % blade), cut)
 
+    def test_slow_speed_follows_a_whole_one(self):
+        for speed, whole in [(0.1, 1), (0.9, 1), (2.5, 2), (29.9, 29)]:
+            with self.subTest(speed=speed):
+                code, got, err, _ = self.cut(speed=speed)
+                self.assertEqual((code, err), (0, ""))
+                sent = [c for c in got if c.startswith(b"!")]
+                self.assertEqual(sent, [b"!%d,1" % whole, b"!%g,1" % speed])
+        self.assertEqual([c for c in self.cut(speed=5)[1] if c.startswith(b"!")], [b"!5,1"])
+
     def test_autoblade_found(self):
         # The person left "Lâmina manual" chosen, but the machine sees an AutoBlade.
         self.assertIn(b"TF3,1", self.cut(b"2,0")[1])

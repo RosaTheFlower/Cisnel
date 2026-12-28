@@ -460,9 +460,19 @@ impl App {
         }
         amount(ui, "Lâmina", &mut blade, 0. ..=10., "", 0);
         let model = &self.fleet.setup.model;
-        let most = [plotter::force_max(model), plotter::speed_max(model)].map(f64::from);
+        let most = [
+            f64::from(plotter::force_max(model)),
+            plotter::speed_max(model),
+        ];
         amount(ui, "Força", &mut pressure, 1. ..=most[0], "", 0);
-        amount(ui, "Velocidade", &mut speed, 1. ..=most[1], "", 0);
+        amount(
+            ui,
+            "Velocidade",
+            &mut speed,
+            crate::speed::MIN..=most[1],
+            "",
+            1,
+        );
         amount(ui, "Passadas", &mut passes, 1. ..=10., "", 0);
         if (blade, pressure, speed, passes)
             != (

@@ -344,7 +344,8 @@ pub struct Doc {
     pub bleed_keep: Bleed,
     pub material: String,
     pub pressure: u8,
-    pub speed: u8,
+    #[serde(serialize_with = "crate::speed::save")]
+    pub speed: f64,
     pub passes: u8,
     pub blade: u8,
 }
@@ -383,7 +384,7 @@ impl Default for Doc {
             marks: false,
             material: "Vinil".into(),
             pressure: 10,
-            speed: 5,
+            speed: 5.,
             passes: 1,
             blade: 1,
         }

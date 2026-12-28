@@ -85,12 +85,12 @@ pub fn force_max(model: &str) -> u8 {
     }
 }
 /// Maior velocidade do modelo. Cada número vale perto de 1 cm por segundo.
-pub fn speed_max(model: &str) -> u8 {
+pub fn speed_max(model: &str) -> f64 {
     let fast = ["Cameo4", "Cameo5", "Cameo_Pro"];
     if fast.iter().any(|m| model.starts_with(m)) {
-        30
+        crate::speed::MOST
     } else {
-        10
+        10.
     }
 }
 /// Largura em que o carro da máquina alcança, em mm.
@@ -474,7 +474,8 @@ struct Stage {
     corners: bool,
     overcut: Pt,
     blade: u8,
-    speed: u8,
+    #[serde(serialize_with = "crate::speed::save")]
+    speed: f64,
     pressure: u8,
     passes: u8,
 }
@@ -482,7 +483,8 @@ struct Stage {
 struct HolderProfile {
     blade: u8,
     pressure: u8,
-    speed: u8,
+    #[serde(serialize_with = "crate::speed::save")]
+    speed: f64,
     passes: u8,
     auto: bool,
     corners: bool,
@@ -643,7 +645,7 @@ impl Stage {
             && self.overcut.iter().all(|v| (0. ..=2.).contains(v))
     }
     fn valid_settings(&self) -> bool {
-        (1..=30).contains(&self.speed)
+        crate::speed::valid(self.speed)
             && (1..=40).contains(&self.pressure)
             && self.blade <= 10
             && (1..=10).contains(&self.passes)
@@ -681,7 +683,7 @@ impl Stage {
                 String::new()
             },
             self.pressure,
-            self.speed,
+            crate::speed::show(self.speed),
             self.blade,
             self.passes
         )
@@ -995,7 +997,7 @@ pub fn preview_seconds(doc: &Doc, config: &Setup) -> f64 {
                 .flat_map(|(_, path)| path.windows(2))
                 .map(|pair| distance(pair[0], pair[1]))
                 .sum();
-            length * f64::from(stage.passes) / (10. * f64::from(stage.speed.max(1)))
+            length * f64::from(stage.passes) / (10. * stage.speed.max(crate::speed::MIN))
         })
         .sum()
 }
@@ -1013,7 +1015,7 @@ fn preview_repeats_each_path_before_advancing() {
     let mut setup = Setup::default();
     let mut stage = setup.current(&doc);
     stage.passes = 2;
-    stage.speed = 4;
+    stage.speed = 4.;
     setup.stages = vec![stage];
     let passes = preview_passes(&doc, &setup);
     assert_eq!(passes.len(), 4);
@@ -1021,7 +1023,7 @@ fn preview_repeats_each_path_before_advancing() {
     assert!(std::ptr::eq(passes[2].2, passes[3].2));
     assert!(!std::ptr::eq(passes[1].2, passes[2].2));
     assert_eq!(preview_seconds(&doc, &setup), 2.);
-    setup.stages[0].speed = 2;
+    setup.stages[0].speed = 2.;
     assert_eq!(preview_seconds(&doc, &setup), 4.);
     setup.stages[0].disabled = true;
     assert_eq!(preview_seconds(&doc, &setup), 0.);
@@ -1589,7 +1591,9 @@ fn sent_tools(answer: &serde_json::Value) -> String {
             };
             format!(
                 "Suporte {}: força {}, velocidade {}, {depth}",
-                t["holder"], t["force"], t["speed"]
+                t["holder"],
+                t["force"],
+                crate::speed::show(t["speed"].as_f64().unwrap_or_default())
             )
         })
         .collect::<Vec<_>>()
@@ -1994,9 +1998,9 @@ impl App {
                         ui,
                         "Velocidade",
                         &mut stage.speed,
-                        1. ..=f64::from(speed),
+                        crate::speed::MIN..=speed,
                         "",
-                        0,
+                        1,
                     );
                     amount(ui, "Passadas", &mut stage.passes, 1. ..=10., "", 0);
                     if stage.action == Action::Cut
@@ -2174,7 +2178,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("corte.srcut");
         let mut doc = Doc {
-            speed: 7,
+            speed: 7.,
             passes: 3,
             ..Default::default()
         };
@@ -2192,7 +2196,7 @@ mod tests {
         setup.stages.push(stage.clone());
         stage.pause_before = true;
         stage.layer = Some(5);
-        stage.speed = 2;
+        stage.speed = 2.;
         setup.stages.push(stage);
         let preset = CutPreset::capture(&doc, &setup);
         preset.save(&path)?;
@@ -2206,7 +2210,7 @@ mod tests {
             model: "Cameo5".into(),
             ..Default::default()
         };
-        doc.speed = 1;
+        doc.speed = 1.;
         CutPreset::load(&path)?.apply(&mut doc, &mut target);
         assert_eq!(target.link, "USB");
         assert_eq!(target.address, "local");
@@ -2296,10 +2300,10 @@ mod tests {
         assert_eq!(queue[0].name, "A");
         QueueEdit::Duplicate.apply(&mut queue, 0);
         assert_eq!(queue[1].name, "A (cópia)");
-        queue[1].doc.speed = 9;
-        queue[0].doc.speed = 2;
+        queue[1].doc.speed = 9.;
+        queue[0].doc.speed = 2.;
         QueueEdit::Down.apply(&mut queue, 1);
-        assert_eq!(queue[2].doc.speed, 9);
+        assert_eq!(queue[2].doc.speed, 9.);
         QueueEdit::Up.apply(&mut queue, 1);
         assert_eq!(queue[0].name, "B");
         QueueEdit::Remove.apply(&mut queue, 1);
@@ -2357,7 +2361,7 @@ mod tests {
     fn coincident_cuts_are_opt_in_and_preserve_passes() -> Result<()> {
         let mut doc = Doc {
             size: [100., 100.],
-            speed: 2,
+            speed: 2.,
             passes: 3,
             ..Default::default()
         };
@@ -2543,13 +2547,13 @@ mod tests {
         let mut first = HolderProfile::from(&cfg.current(&doc));
         first.passes = 2;
         first.pressure = 11;
-        first.speed = 4;
+        first.speed = 4.;
         first.auto = true;
         let second = HolderProfile {
             auto: false,
             passes: 3,
             pressure: 20,
-            speed: 2,
+            speed: 2.,
             ..first.clone()
         };
         cfg.holder_profiles = [Some(first), Some(second)];
@@ -2570,7 +2574,7 @@ mod tests {
                     op.stage.auto
                 ))
                 .collect::<Vec<_>>(),
-            [(1, 11, 4, 2, true), (2, 20, 2, 3, false)]
+            [(1, 11, 4., 2, true), (2, 20, 2., 3, false)]
         );
         assert_eq!(travel_mm(&doc, &restored), 100.);
         assert_eq!(preview_seconds(&doc, &restored), 4.);
@@ -2680,14 +2684,14 @@ mod tests {
         };
         let mut setup = Setup::default();
         for (model, force, speed, auto) in [
-            ("Cameo5_Alpha", 40, 30, true),
-            ("Cameo5_Alpha_Plus", 40, 30, true),
-            ("Cameo5", 33, 30, true),
-            ("Cameo4", 33, 30, true),
-            ("Cameo3", 33, 10, true),
-            ("Portrait4", 33, 10, true),
-            ("Cameo2", 33, 10, false),
-            ("Portrait", 33, 10, false),
+            ("Cameo5_Alpha", 40, 30., true),
+            ("Cameo5_Alpha_Plus", 40, 30., true),
+            ("Cameo5", 33, 30., true),
+            ("Cameo4", 33, 30., true),
+            ("Cameo3", 33, 10., true),
+            ("Portrait4", 33, 10., true),
+            ("Cameo2", 33, 10., false),
+            ("Portrait", 33, 10., false),
         ] {
             setup.model = model.into();
             setup.mat = auto_mat(model, doc.size).into();
@@ -2699,11 +2703,11 @@ mod tests {
             }
             doc.pressure = force + 1;
             assert!(job(&doc, &setup, true).is_err(), "{model}");
-            (doc.pressure, doc.speed) = (force, speed + 1);
+            (doc.pressure, doc.speed) = (force, speed + 0.1);
             assert!(job(&doc, &setup, true).is_err(), "{model}");
         }
         // No suporte 2 e com caneta não há profundidade para a máquina ajustar.
-        (setup.model, doc.pressure, doc.speed) = ("Cameo5_Alpha".into(), 10, 5);
+        (setup.model, doc.pressure, doc.speed) = ("Cameo5_Alpha".into(), 10, 0.1);
         setup.finishing.holder = 2;
         assert!(!job(&doc, &setup, true)?.stages[0].stage.auto);
         Ok(())
@@ -2805,17 +2809,17 @@ mod tests {
         second.holder = 2;
         second.auto = false;
         second.passes = 2;
-        second.speed = 3;
+        second.speed = 3.;
         setup.action = Action::Draw;
         setup.layer = None;
         setup.color = Some(TEAL);
         let mut first = setup.current(&doc);
         first.passes = 1;
-        first.speed = 6;
+        first.speed = 6.;
         setup.stages = vec![first.clone(), second];
         assert_eq!(travel_mm(&doc, &setup), 50.);
         let payload = job(&doc, &setup, true)?;
-        assert_eq!(payload.stages[1].stage.speed, 3);
+        assert_eq!(payload.stages[1].stage.speed, 3.);
         assert_eq!(
             payload
                 .passes()

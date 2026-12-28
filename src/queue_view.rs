@@ -45,7 +45,7 @@ fn summarize(batches: &[Batch]) -> BTreeMap<String, Destination> {
                     let (work, _) = op.distances_mm();
                     entry.paths += op.paths.len();
                     entry.mm += work;
-                    entry.seconds += work / (10. * f64::from(op.stage.speed.max(1)));
+                    entry.seconds += work / (10. * op.stage.speed.max(crate::speed::MIN));
                 }
             }
             Err(err) => entry.errors.push(format!(
@@ -100,7 +100,7 @@ mod tests {
             vec![vec![[20., 20.], [40., 20.]]],
             TEAL,
         ));
-        doc.speed = 2;
+        doc.speed = 2.;
         doc.passes = 2;
         Batch {
             name: "Teste".into(),

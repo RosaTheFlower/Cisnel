@@ -294,6 +294,12 @@ impl App {
             self.smart_settings(ui);
         }
         self.numbers(ui);
+        if crate::speed::fine(self.doc.speed) {
+            note(
+                ui,
+                "Velocidade com vírgula ainda não foi confirmada em máquina. Se ela não aceitar, corta no número inteiro mais perto, para baixo, e nunca abaixo de 1. Compare com o Teste.",
+            );
+        }
         let setup = &self.fleet.setup;
         if setup.action == Action::Cut && tool_name(setup) == Knife::Standard.name(1) {
             note(
@@ -348,15 +354,16 @@ impl App {
         let model = &self.fleet.setup.model;
         let (force, speed) = (force_max(model), speed_max(model));
         let d = &self.doc;
-        let mut now = [d.blade, d.pressure, d.speed, d.passes];
+        let whole = [d.blade, d.pressure, d.passes].map(f64::from);
+        let mut now = [whole[0], whole[1], d.speed, whole[2]];
         let was = now;
         ui.horizontal(|ui| {
             let size = share(ui, 4, 52.);
             for ((name, range), value) in [
-                ("Lâmina", 0..=10),
-                ("Força", 1..=force),
-                ("Velocidade", 1..=speed),
-                ("Passadas", 1..=10),
+                ("Lâmina", 0. ..=10.),
+                ("Força", 1. ..=f64::from(force)),
+                ("Velocidade", crate::speed::MIN..=speed),
+                ("Passadas", 1. ..=10.),
             ]
             .into_iter()
             .zip(&mut now)
@@ -376,8 +383,17 @@ impl App {
                 ] {
                     w.expansion = 0.;
                 }
-                let tip = format!("{name}, de {} a {}", range.start(), range.end());
-                let field = egui::DragValue::new(value).range(range).speed(0.08);
+                let [low, high] = [range.start(), range.end()].map(|v| crate::speed::show(*v));
+                let tip = format!("{name}, de {low} a {high}");
+                let tenths = *range.start() == crate::speed::MIN;
+                // Abaixo de 1 o arraste anda mais devagar, para dar para parar em cada décimo.
+                let pace = if tenths && *value < 1. { 0.01 } else { 0.08 };
+                let field = egui::DragValue::new(value)
+                    .range(range)
+                    .speed(pace)
+                    .max_decimals(tenths.into())
+                    .custom_formatter(|v, _| crate::speed::show(v))
+                    .custom_parser(|t| t.trim().replace(',', ".").parse().ok());
                 let res = inner.put(r, field).on_hover_text(tip);
                 #[cfg(test)]
                 crate::ui::marca(ui, &format!("número {name}"), res.rect);
@@ -391,7 +407,7 @@ impl App {
                 let line = Stroke::new(1_f32, edge);
                 p.rect(r, RAIO, c.elevado, line, egui::StrokeKind::Inside);
                 for (dy, text, font, ink) in [
-                    (-8., value.to_string(), theme::titulo(17.), c.tinta),
+                    (-8., crate::speed::show(*value), theme::titulo(17.), c.tinta),
                     (14., name.to_owned(), FontId::proportional(11.5), c.apoio),
                 ] {
                     if dy < 0. && res.has_focus() {
@@ -405,7 +421,8 @@ impl App {
         if now != was {
             self.checkpoint();
             let d = &mut self.doc;
-            [d.blade, d.pressure, d.speed, d.passes] = now;
+            [d.blade, d.pressure, d.passes] = [now[0], now[1], now[3]].map(|v| v.round() as u8);
+            d.speed = (now[2] * 10.).round() / 10.;
         }
     }
     fn smart_settings(&mut self, ui: &mut Ui) {

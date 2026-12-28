@@ -1200,7 +1200,7 @@ fn legacy_project_opens() -> Result<()> {
     assert_eq!(doc.layer_names[&2], "Vinil");
     assert_eq!(
         (doc.pressure, doc.speed, doc.passes, doc.blade),
-        (12, 4, 2, 3)
+        (12, 4., 2, 3)
     );
     let [text, quad] = &doc.shapes[..] else {
         panic!("{} peças", doc.shapes.len())

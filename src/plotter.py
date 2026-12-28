@@ -172,7 +172,16 @@ def configure(device, stage, depth, tool, **options):
     holder, force = stage["holder"], stage["pressure"]
     send, sent = device.send_command, []
 
+    # Only whole speeds are documented. The whole one goes first, so that a machine that refuses the
+    # fraction stays slow instead of keeping whatever speed it had.
+    speed, whole = stage["speed"], max(1, int(stage["speed"]))
+    plain = [f"!{whole}", f"!{whole},{holder}"] if speed != whole else []
+
     def relay(command, *args, **kwargs):
+        if command in plain:
+            send(command, *args, **kwargs)
+            sent.append(command)
+            command = command.replace(f"!{whole}", f"!{speed:g}", 1)
         if force > 33 and command == f"FX33,{holder}":
             command = f"FX{force},{holder}"
         sent.extend(command if isinstance(command, list) else [command])
@@ -183,7 +192,7 @@ def configure(device, stage, depth, tool, **options):
         # The driver would stop at an answer that it can't read.
         device.get_tool_setup = lambda: "none"
     try:
-        device.setup(media=300, speed=stage["speed"], pressure=force, depth=stage["blade"], autoblade=depth,
+        device.setup(media=300, speed=whole, pressure=force, depth=stage["blade"], autoblade=depth,
                      pen=stage["action"] == "Draw", toolholder=holder, sharpencorners=stage["corners"],
                      sharpencorners_start=stage["overcut"][0], sharpencorners_end=stage["overcut"][1], **options)
     finally:
@@ -283,7 +292,7 @@ def plot(job):
                     expected = f"J{stage['holder']}".encode()
                     if expected not in commands:
                         raise ValueError("A simulação falhou ao escolher o suporte. Nada foi enviado à máquina.")
-                    wanted = [f"FX{stage['pressure']},{stage['holder']}", f"!{stage['speed']},{stage['holder']}"]
+                    wanted = [f"FX{stage['pressure']},{stage['holder']}", f"!{stage['speed']:g},{stage['holder']}"]
                     if stage["auto"]:
                         wanted.append(f"TF{stage['blade']},{stage['holder']}")
                     if missing := [w for w in wanted if w.encode() not in commands]:

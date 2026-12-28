@@ -1584,7 +1584,7 @@ pub struct Material {
     pub name: String,
     pub machine: String,
     pub pressure: u8,
-    pub speed: u8,
+    pub speed: f64,
     pub blade: u8,
     pub passes: u8,
 }
@@ -1609,7 +1609,7 @@ impl Material {
             machine: machine.into(),
             blade: within(blade, 0..=10)?,
             pressure: within(pressure, 1..=40)?,
-            speed: within(speed, 1..=30)?,
+            speed: crate::speed::read(speed)?,
             passes: within(passes, 1..=10)?,
         })
     }
@@ -1619,10 +1619,10 @@ impl Material {
 // identifies a generic profile independent of the installed device catalog.
 fn generic_materials() -> Vec<Material> {
     [
-        ("Adesivo de papel", 1, 6, 3),
-        ("Cartolina leve", 2, 12, 3),
-        ("Papel comum", 1, 8, 4),
-        ("Vinil adesivo", 1, 5, 3),
+        ("Adesivo de papel", 1, 6, 3.),
+        ("Cartolina leve", 2, 12, 3.),
+        ("Papel comum", 1, 8, 4.),
+        ("Vinil adesivo", 1, 5, 3.),
     ]
     .into_iter()
     .map(|(name, blade, pressure, speed)| Material {
@@ -1693,7 +1693,12 @@ fn write_materials(items: &[Material]) -> Result<Vec<u8>> {
         .from_writer(Vec::new());
     out.write_record(COLUMNS)?;
     for m in items {
-        let numbers = [m.blade, m.pressure, m.speed, m.passes].map(|v| v.to_string());
+        let numbers = [
+            m.blade.to_string(),
+            m.pressure.to_string(),
+            crate::speed::show(m.speed),
+            m.passes.to_string(),
+        ];
         out.write_record([&m.name, &m.machine].into_iter().chain(&numbers))?;
     }
     Ok(out.into_inner()?)
@@ -1838,7 +1843,7 @@ fn standalone_materials() {
     for m in &profiles {
         assert!(m.applies_to("cameo") && m.applies_to("portrait"));
         assert!((1..=33).contains(&m.pressure));
-        assert!((1..=10).contains(&m.speed));
+        assert!((1. ..=10.).contains(&m.speed));
         assert!((1..=10).contains(&m.blade));
         assert_eq!(m.passes, 1);
     }
@@ -1853,7 +1858,7 @@ fn own_materials_roundtrip_and_reject_bad_rows() -> Result<()> {
         name: "Vinil; fosco \"A\"".into(),
         machine: "Cameo4".into(),
         pressure: 9,
-        speed: 4,
+        speed: 2.5,
         blade: 0,
         passes: 2,
     };
@@ -1873,7 +1878,7 @@ fn own_materials_roundtrip_and_reject_bad_rows() -> Result<()> {
             items[0].speed,
             items[0].passes
         ),
-        (5, 20, 3, 2)
+        (5, 20, 3., 2)
     );
     // Sem cabeçalho, vale a ordem das colunas. Linhas ruins não derrubam o resto.
     let mixed = "Bom,,2,10,5,1\nLâmina,,11,10,5,1\nForça,,1,41,5,1\nVel,,1,10,0,1\nPassadas,,1,10,5,11\n,,1,10,5,1\ncurta,Cameo4\nletra,,x,10,5,1\n,,,,,\nFim,Cameo4,0,33,10,10\n";

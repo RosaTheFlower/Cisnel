@@ -506,10 +506,10 @@ mod tests {
     #[test]
     fn a_new_machine_keeps_the_page_inside_its_limits() {
         let mut a = app("Cameo5_Alpha");
-        (a.doc.pressure, a.doc.speed) = (38, 25);
+        (a.doc.pressure, a.doc.speed) = (38, 25.);
         a.fleet.setup.model = "Cameo3".into();
         a.machine_changed();
-        assert_eq!((a.doc.pressure, a.doc.speed), (33, 10));
+        assert_eq!((a.doc.pressure, a.doc.speed), (33, 10.));
         assert!(!a.doc.registration_settings.four && a.undo.len() == 1);
         assert!(a.message.contains("imprima de novo"));
         // Sem a trava, as marcas ficam como a pessoa pôs.

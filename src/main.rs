@@ -75,6 +75,7 @@ mod shell;
 mod silhouette;
 mod sketch_fx;
 mod smart_cut;
+mod speed;
 mod spelling;
 mod stroke_mesh;
 #[cfg(test)]
