@@ -3,7 +3,9 @@
 //! A prancheta ativa mora no próprio [`Doc`], então desenho, corte e exportação
 //! trabalham com ela sem saber das outras. As demais ficam guardadas em [`Board`].
 use crate::arte::Art;
-use crate::model::{Bounds, Doc, Guides, Pt, Registration, Shape, bounds, load_project_shapes};
+use crate::model::{
+    Bleed, Bounds, Doc, Guides, Pt, Registration, Shape, bounds, load_project_shapes,
+};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
@@ -28,6 +30,8 @@ pub struct Sheet {
     pub marks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bleed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Bleed::plain")]
+    pub bleed_keep: Bleed,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<Arc<Art>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -46,6 +50,7 @@ impl Sheet {
             registration_settings: doc.registration_settings,
             marks: false,
             bleed: None,
+            bleed_keep: doc.bleed_keep,
             art: None,
             art_dpi: None,
             group_names: BTreeMap::new(),
@@ -91,6 +96,7 @@ struct Face<'a> {
     registration_settings: Registration,
     marks: bool,
     bleed: Option<f64>,
+    bleed_keep: Bleed,
     art: &'a Option<Arc<Art>>,
     art_dpi: Option<u32>,
     group_names: &'a BTreeMap<String, String>,
@@ -100,6 +106,7 @@ impl PartialEq for Face<'_> {
         self.size == o.size
             && self.marks == o.marks
             && self.bleed == o.bleed
+            && self.bleed_keep == o.bleed_keep
             && self.registration_settings == o.registration_settings
             && self.guides == o.guides
             && self.layer_names == o.layer_names
@@ -139,6 +146,7 @@ impl Doc {
                 registration_settings: s.registration_settings,
                 marks: s.marks,
                 bleed: s.bleed,
+                bleed_keep: s.bleed_keep,
                 art: &s.art,
                 art_dpi: s.art_dpi,
                 group_names: &s.group_names,
@@ -152,6 +160,7 @@ impl Doc {
             registration_settings: self.registration_settings,
             marks: self.marks,
             bleed: self.bleed,
+            bleed_keep: self.bleed_keep,
             art: &self.art,
             art_dpi: self.art_dpi,
             group_names: &self.group_names,
@@ -211,6 +220,7 @@ impl Doc {
             registration_settings: f.registration_settings,
             marks: f.marks,
             bleed: f.bleed,
+            bleed_keep: f.bleed_keep,
             art: f.art.clone(),
             art_dpi: f.art_dpi,
             group_names: f.group_names.clone(),
@@ -236,6 +246,7 @@ impl Doc {
         );
         swap(&mut self.marks, &mut s.marks);
         swap(&mut self.bleed, &mut s.bleed);
+        swap(&mut self.bleed_keep, &mut s.bleed_keep);
         swap(&mut self.art, &mut s.art);
         swap(&mut self.art_dpi, &mut s.art_dpi);
         swap(&mut self.group_names, &mut s.group_names);
@@ -309,6 +320,7 @@ impl Doc {
             registration_settings: d.registration_settings,
             marks: d.marks,
             bleed: d.bleed,
+            bleed_keep: d.bleed_keep,
             art: d.art,
             art_dpi: d.art_dpi,
             group_names: d.group_names,

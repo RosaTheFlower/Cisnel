@@ -123,6 +123,8 @@ pub struct Settings {
     pub(crate) updates: Option<bool>,
     /// Projetos com o ícone do Cisnel e abertos por ele com dois cliques. Sem escolha, sim.
     pub(crate) open_projects: Option<bool>,
+    /// Última sangria usada, para os projetos novos.
+    pub(crate) bleed_keep: crate::model::Bleed,
     pub(super) panels: std::collections::BTreeMap<String, [f32; 4]>,
     /// Inspetor em janela solta, e a largura dele quando acoplado.
     pub(super) inspector_loose: bool,
@@ -950,6 +952,7 @@ impl App {
         }
         d.registration_settings.four =
             self.settings.default_marks && crate::plotter::four_marks(&self.fleet.setup.model);
+        d.bleed_keep = self.settings.bleed_keep.safe();
         d.marks = self.settings.default_marks && d.registration_valid();
         d
     }
@@ -1120,6 +1123,7 @@ fn old_settings_keep_every_field() -> Result<()> {
     let ours = [
         "animations",
         "aparencia",
+        "bleed_keep",
         "copy_with",
         "cut_limits",
         "glass",

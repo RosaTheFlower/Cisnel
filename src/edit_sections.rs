@@ -21,6 +21,14 @@ pub(crate) struct Ghost {
     pub shapes: Vec<Shape>,
     yellow: bool,
 }
+/// A sangria na tela e o desenho de que ela saiu.
+#[derive(Default)]
+struct BleedView {
+    rule: (Option<f64>, bool),
+    shapes: Vec<Shape>,
+    made: Arc<Vec<Shape>>,
+    task: Option<std::thread::JoinHandle<Vec<Shape>>>,
+}
 
 pub(crate) struct State {
     transform: usize,
@@ -59,8 +67,7 @@ pub(crate) struct State {
     /// Desvio aceito ao simplificar, em mm, e quantos pontos havia e ficaram.
     pub slack: f64,
     pub trimmed: [usize; 2],
-    /// Raio, peças de origem e sangria já calculada.
-    bleed: (Option<f64>, Vec<Shape>, Vec<Shape>),
+    bleed: BleedView,
 }
 impl Default for State {
     fn default() -> Self {
@@ -700,15 +707,44 @@ impl App {
     pub(crate) fn drop_ghost(&mut self) {
         self.edit.ghost = Default::default();
     }
-    pub(crate) fn bleed_preview(&mut self) -> &[Shape] {
-        let cache = &mut self.edit.bleed;
+    /// A sangria como sai na impressão. A conta roda fora da tela, porque alargar uma foto
+    /// grande demora, e só volta a ser feita quando o desenho muda.
+    pub(crate) fn sync_bleed(&mut self, ctx: &egui::Context) {
+        let view = &mut self.edit.bleed;
         if self.doc.bleed.is_none() {
-            *cache = Default::default();
-        } else if cache.0 != self.doc.bleed || cache.1 != self.doc.shapes {
-            let made = self.doc.bleed_shapes().into_iter().map(|(_, s)| s);
-            *cache = (self.doc.bleed, self.doc.shapes.clone(), made.collect());
+            *view = Default::default();
+            self.images.bled.clear();
+            return;
         }
-        &self.edit.bleed.2
+        if view.task.as_ref().is_some_and(|t| t.is_finished())
+            && let Some(task) = view.task.take()
+        {
+            view.made = Arc::new(task.join().unwrap_or_default());
+        }
+        let rule = (self.doc.bleed, self.doc.bleed_keep.shapes);
+        if view.task.is_none() && (view.rule != rule || view.shapes != self.doc.shapes) {
+            view.rule = rule;
+            view.shapes = self.doc.shapes.clone();
+            view.made = Default::default();
+            let page = Doc {
+                bleed: self.doc.bleed,
+                bleed_keep: self.doc.bleed_keep,
+                shapes: self.doc.shapes.clone(),
+                ..Default::default()
+            };
+            view.task = Some(std::thread::spawn(move || {
+                page.bleed_shapes().into_iter().map(|(_, s)| s).collect()
+            }));
+        }
+        if view.task.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(15));
+        }
+        self.images.bled = (view.made.iter())
+            .filter_map(|s| s.raster.clone())
+            .collect();
+    }
+    pub(crate) fn bleed_preview(&self) -> Arc<Vec<Shape>> {
+        self.edit.bleed.made.clone()
     }
 
     // ----- Posição e tamanho -----

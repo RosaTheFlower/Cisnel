@@ -2255,6 +2255,9 @@ impl App {
     }
     fn sync_images(&mut self, ctx: &egui::Context) {
         self.sync_mixes(ctx);
+        if self.gesture.is_none() {
+            self.sync_bleed(ctx);
+        }
         self.images.sync(ctx, &self.doc);
     }
     fn paint_pieces(&self, p: &egui::Painter, view: &View, index: usize) {
@@ -2703,6 +2706,9 @@ impl App {
                     self.sel.clear();
                 }
             }
+            if self.gesture.is_none() {
+                self.sync_bleed(ui.ctx());
+            }
             let turning = self.smart_view();
             let screen = |pt| view.screen(self.fleet.setup.output_point(pt, self.doc.size[0]));
             let clip = p.clip_rect().expand(5.);
@@ -2712,7 +2718,14 @@ impl App {
             };
             self.images.sync(ui.ctx(), &self.doc);
             if self.stage.images {
-                for s in self.doc.shapes.iter().filter(|s| !s.hidden && !s.no_print) {
+                // A sangria vai embaixo de tudo, como na folha impressa.
+                let bled = if self.gesture.is_none() {
+                    self.bleed_preview()
+                } else {
+                    Default::default()
+                };
+                let printed = self.doc.shapes.iter().filter(|s| !s.hidden && !s.no_print);
+                for s in bled.iter().chain(printed) {
                     if (s.raster.is_none() && !s.fill) || !on_screen(s) {
                         continue;
                     }
@@ -2720,7 +2733,8 @@ impl App {
                     let full = f64::from(s.appearance.opacity);
                     seen.appearance.opacity = (full * self.stage.opacity / 100.).round() as u8;
                     seen.appearance.shadow = None;
-                    if s.raster.is_none() {
+                    // Uma linha fina ficaria por cima da linha de corte.
+                    if s.raster.is_none() && s.appearance.width < 0.5 {
                         seen.appearance.edge = None;
                     }
                     let width = self.doc.size[0];
@@ -2806,9 +2820,9 @@ impl App {
                 crate::send_stage::sample_label(&p, view.rect(sample.shape().bbox()));
             }
         } else {
-            if self.panel == Panel::Marks && self.gesture.is_none() {
-                for s in self.bleed_preview() {
-                    view.draw(&p, s);
+            if self.gesture.is_none() {
+                for s in self.bleed_preview().iter() {
+                    paint_shape(&p, &view, &self.images, s, false);
                 }
             }
             let glow = self.afterglow();

@@ -1538,6 +1538,7 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
         group_names: Default::default(),
         boards: Default::default(),
         bleed: None,
+        bleed_keep: doc.bleed_keep,
         shapes,
         registration_settings: doc.registration_settings,
         guides: doc.guides.clone(),

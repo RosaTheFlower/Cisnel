@@ -1193,6 +1193,69 @@ fn custom_print_registration() -> Result<()> {
 }
 
 #[test]
+fn bleed_follows_the_outer_color_of_shapes_and_links() -> Result<()> {
+    let square = |a: f64, b: f64, color: Color, fill: bool| {
+        let mut s = Shape::new("R", vec![Bounds::between([a; 2], [b; 2]).rect()], color);
+        s.fill = fill;
+        s
+    };
+    let (red, blue, green) = ([255, 0, 0], [0, 0, 255], [0, 200, 0]);
+    let mut doc = Doc {
+        size: [50., 50.],
+        bleed: Some(2.),
+        ..Default::default()
+    };
+    let at = |doc: &Doc, mm: f64| -> Result<[u8; 4]> {
+        let img = image::load_from_memory(&output::encode(&doc.for_print(), "png", 254)?)?;
+        Ok(img.to_rgba8().get_pixel((mm * 10.) as u32, 250).0)
+    };
+    // Forma pintada com contorno: por fora sai a cor do contorno, e nunca a de dentro.
+    let mut s = square(20., 30., red, true);
+    s.appearance.edge = Some(blue);
+    s.appearance.width = 1.;
+    // Com um papel de fundo vale o mesmo, que é o caso da imagem vinculada a uma forma.
+    let mut linked = s.clone();
+    linked.paper = Some(Arc::new(paper::Paper::pattern(0, green, green, s.bbox())?));
+    for piece in [s.clone(), linked.clone()] {
+        doc.shapes = vec![piece];
+        assert_eq!(at(&doc, 18.5)?, [0, 0, 255, 255]);
+        assert_eq!(at(&doc, 17.5)?[3], 0);
+        assert_eq!(output::cut_paths(&doc).len(), 1);
+    }
+    linked.appearance.edge = None;
+    doc.shapes = vec![linked];
+    assert_eq!(at(&doc, 18.5)?, [0, 200, 0, 255]);
+    // Forma vazia: um contorno desenhado cresce só para fora, e a linha fina de corte não.
+    let mut ring = square(20., 30., red, false);
+    ring.appearance.width = 1.;
+    doc.shapes = vec![ring.clone()];
+    assert_eq!(at(&doc, 18.5)?, [255, 0, 0, 255]);
+    assert_eq!(at(&doc, 25.)?[3], 0);
+    ring.appearance.width = 0.2;
+    doc.shapes = vec![ring];
+    assert!(doc.bleed_shapes().is_empty());
+    // O que está vinculado dentro de uma forma pintada não sai por fora dela.
+    let mut host = square(20., 30., red, true);
+    host.group = 1;
+    let mut item = square(20.5, 29.5, green, true);
+    (item.group, item.inside) = (1, true);
+    doc.shapes = vec![host, item];
+    let bled = doc.bleed_shapes();
+    assert_eq!((bled.len(), bled[0].0), (1, 0));
+    // Sem a opção, as formas ficam de fora. Os ajustes continuam com a sangria desligada.
+    doc.bleed_keep = Bleed {
+        width: 2.,
+        shapes: false,
+    };
+    assert!(doc.bleed_shapes().is_empty());
+    doc.bleed = None;
+    let back: Doc = serde_json::from_str(&serde_json::to_string(&doc)?)?;
+    assert_eq!((back.bleed, back.bleed_keep), (None, doc.bleed_keep));
+    assert!(back == doc);
+    Ok(())
+}
+
+#[test]
 fn bleed_grows_the_print_and_keeps_the_cut() -> Result<()> {
     let mut doc = Doc {
         size: [50., 50.],

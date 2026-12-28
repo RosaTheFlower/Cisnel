@@ -598,13 +598,13 @@ mod tests {
         doc.shapes[0].send_outline = true;
         let sent = crate::send_actions::outlined_document(Cow::Borrowed(&doc));
         assert_eq!(crate::output::cut_paths(&sent).len(), 1, "só a borda");
-        // Impressão: a sangria aumenta o anel, na cor dele, e a linha azul aparece.
+        // Impressão: a sangria continua a linha azul, e a imagem não passa dela.
         let bled = doc.bleed_shapes();
         assert!(near(bled[0].1.bbox(), [27.; 2], [93.; 2], 0.5));
         let img = crate::output::pixels(&doc.for_print(), 127)?;
         let at = |x: u32, y: u32| img.get_pixel(x * 5, y * 5).0;
         assert!(
-            at(28, 60)[0] > 180 && at(28, 60)[3] > 200,
+            at(28, 60)[2] > 150 && at(28, 60)[0] < 60 && at(28, 60)[3] > 200,
             "sangria {:?}",
             at(28, 60)
         );

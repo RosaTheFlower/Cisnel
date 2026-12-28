@@ -14,6 +14,8 @@ pub struct Images {
     stands: Vec<(Arc<Picture>, Arc<Picture>)>,
     /// Resultados de misturas, que não são peças do projeto.
     pub extra: Vec<Arc<Picture>>,
+    /// Imagens alargadas pela sangria.
+    pub bled: Vec<Arc<Picture>>,
     pub calibration: Option<(usize, Vec<Pt>)>,
     crop_margins: [f64; 4],
     stipple: Stipple,
@@ -105,10 +107,16 @@ impl Images {
         }
         let used = || seen().filter_map(|s| s.raster.as_ref()).chain(&shades);
         let mut extra = self.extra.clone();
+        let bled = self.bled.clone();
         self.stands
             .retain(|(big, _)| !self.textures.iter().any(|(t, _)| Arc::ptr_eq(t, big)));
         extra.extend(self.stands.iter().map(|(_, small)| small.clone()));
-        let used = || used().chain(&extra).chain(papers.iter().map(|p| &p.0));
+        let used = || {
+            used()
+                .chain(&extra)
+                .chain(&bled)
+                .chain(papers.iter().map(|p| &p.0))
+        };
         self.textures
             .retain(|(data, _)| used().any(|r| Arc::ptr_eq(r, data)));
         let load = |data: &Arc<Picture>, color| {

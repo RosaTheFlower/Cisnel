@@ -220,6 +220,90 @@ impl Default for Registration {
         }
     }
 }
+/// O que a sangria usa quando é ligada.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bleed {
+    /// Largura, em mm.
+    pub width: f64,
+    /// Vale também para as formas. Sem isto, só para as imagens.
+    pub shapes: bool,
+}
+impl Default for Bleed {
+    fn default() -> Self {
+        Self {
+            width: 1.27,
+            shapes: true,
+        }
+    }
+}
+impl Bleed {
+    pub(crate) fn plain(&self) -> bool {
+        *self == Self::default()
+    }
+    /// Um arquivo mexido à mão não pode pedir uma sangria impossível.
+    pub fn safe(self) -> Self {
+        let width = if self.width.is_finite() {
+            self.width.clamp(0.1, 20.)
+        } else {
+            Self::default().width
+        };
+        Self { width, ..self }
+    }
+}
+/// Linha mais fina que isto é só a de corte, e não um contorno desenhado. Em mm.
+const DRAWN: f32 = 0.5;
+impl Shape {
+    /// A peça alargada em `radius` mm, na cor que ela tem na beirada.
+    fn bled(&self, radius: f64, shapes: bool) -> Option<Self> {
+        let picture = self.raster.is_some();
+        if !picture && !(shapes && self.paths.iter().all(closed)) {
+            return None;
+        }
+        let look = &self.appearance;
+        let line = if picture || self.fill {
+            look.edge
+        } else {
+            (look.width >= DRAWN).then_some(self.color)
+        };
+        // Com contorno, é a cor dele que continua para fora, e não o que está dentro.
+        let line = line.filter(|_| look.width > 0. && look.stroke_opacity > 0 && !look.dashed);
+        if line.is_none() && picture {
+            return self.picture_bleed(radius);
+        }
+        if line.is_none() && !self.fill {
+            return None;
+        }
+        let area = self.drawn().polygons();
+        let mut wide = area.buffer(radius);
+        if !self.fill && !picture {
+            // Dentro de uma forma vazia não entra tinta.
+            wide = geo::BooleanOps::difference(&wide, &area);
+        }
+        let mut out = self.clone();
+        out.paths = rings(&wide);
+        out.raster = None;
+        out.image_field = None;
+        out.text = None;
+        out.curves.clear();
+        out.looks.clear();
+        out.fill = true;
+        out.action = Action::Print;
+        out.name = "Sangria".into();
+        out.appearance.shadow = None;
+        if let Some(color) = line {
+            out.color = color;
+            out.paper = None;
+            out.appearance = Appearance {
+                opacity: look.opacity,
+                fill_opacity: look.stroke_opacity,
+                ..Default::default()
+            };
+        }
+        out.appearance.edge = None;
+        (!out.paths.is_empty()).then_some(out)
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Doc {
     /// As camadas da aba Avançado, só enquanto ela está aberta. Fora dela, são peças.
@@ -252,6 +336,9 @@ pub struct Doc {
     /// Sangria de impressão em mm. O corte não muda.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bleed: Option<f64>,
+    /// Ajustes da sangria, que ficam mesmo com ela desligada.
+    #[serde(default, skip_serializing_if = "Bleed::plain")]
+    pub bleed_keep: Bleed,
     pub material: String,
     pub pressure: u8,
     pub speed: u8,
@@ -284,6 +371,7 @@ impl Default for Doc {
             group_names: Default::default(),
             boards: Default::default(),
             bleed: None,
+            bleed_keep: Default::default(),
             layer_names: Default::default(),
             guides: Default::default(),
             registration_settings: Default::default(),
@@ -724,7 +812,7 @@ impl Doc {
     pub fn visible(&self) -> impl Iterator<Item = &Shape> {
         self.shapes.iter().filter(|s| !s.hidden)
     }
-    /// Cópias alargadas dos preenchimentos, para ficar atrás de cada peça na impressão.
+    /// Cópias alargadas de cada peça, para ficar atrás dela na impressão.
     pub fn bleed_shapes(&self) -> Vec<(usize, Shape)> {
         let Some(radius) = self.bleed.filter(|r| *r > 0.) else {
             return vec![];
@@ -732,22 +820,24 @@ impl Doc {
         self.shapes
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.fill && !s.hidden && !s.no_print && s.paths.iter().all(closed))
-            .filter_map(|(i, s)| {
-                if s.raster.is_some() {
-                    return s.picture_bleed(radius).map(|out| (i, out));
-                }
-                let paths = rings(&s.polygons().buffer(radius));
-                let mut out = s.clone();
-                out.text = None;
-                out.curves.clear();
-                out.appearance.edge = None;
-                out.paths = paths;
-                out.action = Action::Print;
-                out.name = "Sangria".into();
-                (!out.paths.is_empty()).then_some((i, out))
-            })
+            .filter(|(_, s)| !s.hidden && !s.no_print && !self.sheltered(s))
+            .filter_map(|(i, s)| Some((i, s.bled(radius, self.bleed_keep.shapes)?)))
             .collect()
+    }
+    /// Se a peça está dentro de outra que é pintada. A sangria dela só apareceria do lado de
+    /// fora da dona, onde não é para sair nada.
+    fn sheltered(&self, s: &Shape) -> bool {
+        fn path(s: &Shape) -> impl Iterator<Item = u32> + '_ {
+            let all = std::iter::once(s.group).chain(s.subgroups.iter().copied());
+            all.filter(|&id| id != 0)
+        }
+        s.inside
+            && s.group != 0
+            && (self.shapes.iter())
+                .filter(|h| !h.inside && h.group == s.group)
+                .filter(|h| path(h).zip(path(s)).filter(|(a, b)| a == b).count() == path(h).count())
+                .max_by_key(|h| h.subgroups.len())
+                .is_some_and(|h| !h.hidden && (h.fill || h.raster.is_some()))
     }
     /// Página pronta para imprimir, com a sangria embaixo de toda a arte.
     pub fn for_print(&self) -> std::borrow::Cow<'_, Self> {

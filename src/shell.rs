@@ -894,29 +894,46 @@ impl App {
             }
             ui.separator();
             let mut bleed = self.doc.bleed;
+            let mut keep = self.doc.bleed_keep.safe();
+            // Projetos antigos só guardavam a largura da sangria ligada.
+            keep.width = bleed.unwrap_or(keep.width);
             let mut on = bleed.is_some();
             if ui
                 .check(&mut on, "Sangria na impressão")
-                .on_hover_text("Alarga os preenchimentos só na impressão. O corte não muda.")
+                .on_hover_text("Alarga a cor de cada peça só na impressão. O corte não muda.")
                 .changed()
             {
-                bleed = on.then_some(1.27);
+                bleed = on.then_some(keep.width);
             }
-            let mut radius = bleed.unwrap_or(1.27);
+            let mut radius = bleed.unwrap_or(keep.width);
             ui.add_enabled_ui(on, |ui| {
                 if edit_sections::amount(ui, "Largura da sangria", &mut radius, 0.1..=20., "mm", 2)
                 {
                     bleed = Some(radius);
+                    keep.width = radius;
                 }
+                ui.check(&mut keep.shapes, "Sangria em formas")
+                    .on_hover_text(
+                        "Vale para formas e textos. Desligada, só as imagens são alargadas.",
+                    );
             });
-            if bleed != self.doc.bleed {
+            if on {
+                note(
+                    ui,
+                    "A sangria aparece na folha como sai na impressão. Em peças com contorno, ela usa a cor dele.",
+                );
+            }
+            if (bleed, keep) != (self.doc.bleed, self.doc.bleed_keep.safe()) {
                 // Um arraste do controle vale um só passo no histórico.
                 if self.doc.bleed.is_some() != bleed.is_some()
+                    || self.doc.bleed_keep.shapes != keep.shapes
                     || ui.input(|i| i.pointer.any_pressed() || !i.pointer.any_down())
                 {
                     self.checkpoint();
                 }
                 self.doc.bleed = bleed;
+                self.doc.bleed_keep = keep;
+                self.settings.bleed_keep = keep;
             }
             return;
         }
