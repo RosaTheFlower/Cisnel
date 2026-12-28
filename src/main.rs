@@ -52,9 +52,11 @@ mod motion;
 mod nest;
 mod nest_window;
 mod object_ops;
+mod origin;
 mod output;
 mod paper;
 mod pdf;
+mod photo_info;
 mod picture;
 mod plotter;
 mod portable_check;
@@ -287,6 +289,7 @@ struct App {
     doc: Doc,
     pages: board_map::Pages,
     guard: marks_guard::Guard,
+    photo: photo_info::Info,
     help: help::Help,
     /// Transformar em curso no Desenhar.
     reshape: Option<Box<reshape::Reshape>>,
@@ -416,6 +419,7 @@ impl Default for App {
             doc: Doc::default(),
             pages: Default::default(),
             guard: Default::default(),
+            photo: Default::default(),
             arte: Default::default(),
             converter: Default::default(),
             start: Default::default(),

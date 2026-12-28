@@ -634,6 +634,9 @@ impl App {
         if self.desktop.section == Some(sections::FOTO) {
             return self.photo_panel(ui);
         }
+        if self.desktop.section == Some(sections::INFO) {
+            return self.photo_info(ui);
+        }
         self.trace_panel(ui);
         if let Some(i) = self.chosen_image() {
             ui.collapsing("Recorte retangular", |ui| self.crop_panel(ui, i));

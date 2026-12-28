@@ -211,10 +211,17 @@ impl App {
                     return Ok(());
                 };
                 ensure!(fs::metadata(&path)?.len() < 100_000_000, "Limite de 100 MB");
-                let img = crate::picture::Picture::read(&fs::read(path)?)
-                    .context("Imagem do papel inválida")?;
+                let data = fs::read(&path)?;
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let photo = Arc::new(crate::origin::Origin::read(&data, &name));
+                let img =
+                    crate::picture::Picture::read(&data).context("Imagem do papel inválida")?;
                 let img = img.image()?;
-                a.new_paper(&list, |s| Ok(Some(Paper::image(&img, s.bbox(), 60.)?)));
+                a.new_paper(&list, |s| {
+                    let mut paper = Paper::image(&img, s.bbox(), 60.)?;
+                    paper.photo = Some(photo.clone());
+                    Ok(Some(paper))
+                });
                 Ok(())
             });
         }

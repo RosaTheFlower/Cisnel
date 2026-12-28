@@ -1505,7 +1505,12 @@ pub fn import_with_layers(
             if threshold > 0. {
                 vec![trace(&data, threshold, width, color)?]
             } else {
-                vec![crate::images::bitmap(&data, width, "Imagem")?]
+                let mut photo = crate::images::bitmap(&data, width, "Imagem")?;
+                let name = file.file_name().unwrap_or_default().to_string_lossy();
+                photo.photo = Some(std::sync::Arc::new(crate::origin::Origin::read(
+                    &data, &name,
+                )));
+                vec![photo]
             }
         }
         "ai" | "eps" | "pdf" | "cdr" => {

@@ -21,6 +21,7 @@ pub(crate) const POR_COR: &str = "por_cor";
 pub(crate) const COMBINAR: &str = "combinar";
 pub(crate) const PARALELA: &str = "paralela";
 pub(crate) const FOTO: &str = "foto";
+pub(crate) const INFO: &str = "info";
 pub(crate) const TRACO: &str = "traco";
 pub(crate) const PAPEL: &str = "papel";
 pub(crate) const FORMAS: &str = "formas";
@@ -73,7 +74,7 @@ use Panel::{
     Rhinestones, Text, Tiles, Utility, Warp,
 };
 #[rustfmt::skip]
-pub(crate) static SECTIONS: [Section; 28] = [
+pub(crate) static SECTIONS: [Section; 29] = [
     on("folha", Page, None, "Folha e base", "Folha", PAGINA, Icon::Sheet),
     on("grade", Grid, None, "Grade e guias", "Grade", PAGINA, Icon::Guides),
     on("marcas", Marks, None, "Marcas e impressão", "Marcas", PAGINA, Icon::Marks),
@@ -92,6 +93,7 @@ pub(crate) static SECTIONS: [Section; 28] = [
     on("ferramenta", Paths, Some(FERRAMENTA), "Configurações de ferramenta", "Ferramenta", FORMA, Icon::Tool),
     on("vetorizar", Image, None, "Vetorizar imagem", "Vetorizar", IMAGEM, Icon::Trace),
     on("foto", Image, Some(FOTO), "Foto da folha", "Foto", IMAGEM, Icon::Photo),
+    on("info_foto", Image, Some(INFO), "Informações da foto", "Info", IMAGEM, Icon::Info),
     on("traco", Image, Some(TRACO), "Traço à mão e pontos", "Traço", IMAGEM, Icon::Sketch),
     on("camadas", Layers, None, "Camadas", "Camadas", PRODUCAO, Icon::Layers),
     on("encaixe", Pro, None, "Encaixe e strass", "Encaixe", PRODUCAO, Icon::Nest),
@@ -128,13 +130,13 @@ impl App {
 fn sections_are_unique_and_reachable() {
     let ids: std::collections::BTreeSet<_> = SECTIONS.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), SECTIONS.len());
-    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 22);
+    assert_eq!(SECTIONS.iter().filter(|s| s.on_rail).count(), 23);
     for panel in tests::PANELS {
         assert_eq!(find(panel, None).is_some(), panel != Panel::Cut);
     }
     for g in GROUPS {
         // As seções de um grupo ficam juntas, na ordem da tela.
-        let at: Vec<_> = (0..28).filter(|&i| SECTIONS[i].group == g).collect();
+        let at: Vec<_> = (0..29).filter(|&i| SECTIONS[i].group == g).collect();
         assert_eq!(at.last().unwrap() - at[0] + 1, at.len(), "{g}");
     }
     assert!(find(Panel::Page, Some("inexistente")).is_none());

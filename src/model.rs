@@ -155,6 +155,9 @@ pub struct Shape {
     /// Imagem ou padrão que preenche a forma.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<std::sync::Arc<crate::paper::Paper>>,
+    /// O arquivo de onde a foto veio, com os metadados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<std::sync::Arc<crate::origin::Origin>>,
     /// Forma pronta, com os valores que ainda podem mudar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure: Option<crate::figures::Figure>,
@@ -482,6 +485,7 @@ impl Shape {
             name: name.into(),
             appearance: Default::default(),
             raster: None,
+            photo: None,
             undyed: None,
             image_field: None,
             text: None,

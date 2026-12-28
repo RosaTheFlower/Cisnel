@@ -386,6 +386,7 @@ impl Shape {
         let mut s = self.clone();
         s.paths = self.art_paths().into_owned();
         s.color = picture.outline().color;
+        s.photo = None;
         s.raster = None;
         s.image_field = None;
         s.fill = true;

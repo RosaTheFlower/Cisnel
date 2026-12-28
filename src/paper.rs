@@ -39,6 +39,9 @@ pub struct Paper {
     /// Padrão pronto: qual é e as duas cores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<(u8, Color, Color)>,
+    /// O arquivo de onde a imagem veio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<Arc<crate::origin::Origin>>,
     #[serde(skip)]
     made: Made,
 }
@@ -85,6 +88,7 @@ impl Paper {
             layout: 0,
             opacity: s.appearance.opacity,
             ready: None,
+            photo: s.photo.clone(),
             made: Default::default(),
         })
     }
@@ -99,6 +103,7 @@ impl Paper {
             layout: 0,
             opacity: 100,
             ready: None,
+            photo: None,
             made: Default::default(),
         })
     }
@@ -115,6 +120,7 @@ impl Paper {
             layout: 0,
             opacity: 100,
             ready: None,
+            photo: None,
             made: Default::default(),
         };
         ensure!(paper.valid(), "Papel inválido");

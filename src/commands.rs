@@ -750,6 +750,13 @@ impl App {
                 self.show_panel(panel, section);
             }
         }
+        if self.has_photo() {
+            ui.separator();
+            if ui.button("Informações da foto").clicked() {
+                ui.close_menu();
+                self.open_photo_info();
+            }
+        }
     }
     pub(crate) fn op_rows(&mut self, ui: &mut Ui, items: &[crate::object_ops::Item]) {
         for &(label, op) in items {

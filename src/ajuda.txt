@@ -685,6 +685,17 @@ Usa a foto ou a digitalização de uma folha como fundo, na medida certa, para c
 - Confira a escala com uma régua antes de cortar.
 * Importar do scanner: Recebe a folha de um scanner do Windows.
 + Vetorizar imagem; Folha e base
+== Informações da foto
+! Info
+Mostra tudo o que se sabe da foto escolhida. Abra pelo ícone de “i” ou com o botão direito na foto.
+- Selecione uma foto, ou uma forma com uma foto vinculada.
+- Clique em qualquer linha para copiar o valor.
+- Clique em uma cor da paleta para copiar o código dela.
+> A foto parece boa na tela e sai borrada no papel: veja o DPI na folha. Abaixo de 200, diminua a foto ou use um arquivo maior.
+* Resumo: Resolução original e atual, DPI, tamanho, X e Y, cores e transparência.
+* Metadados: Câmera, data, lente, exposição e o que mais o arquivo trouxer. O lugar da foto aparece, mas não é gravado no projeto.
+* Copiar tudo; Copiar a paleta; Copiar os metadados: Leva as informações para a área de transferência, em texto.
++ Foto da folha; Posição e tamanho
 == Traço à mão e pontos
 ! Sketch
 Preenche formas com linhas e pontos, para desenhar com caneta ou furar.
