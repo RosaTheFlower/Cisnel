@@ -206,7 +206,7 @@ impl App {
     }
     /// A conferência que não manda nada para a máquina. O resultado aparece embaixo.
     fn stage_check(&mut self, ctx: &egui::Context) {
-        if self.fleet.busy() || !plotter::driver_ready() {
+        if self.fleet.busy() || self.on_cricut() || !plotter::driver_ready() {
             return;
         }
         let batch = self.stage_batch();
@@ -307,9 +307,12 @@ impl App {
                 egui::PopupCloseBehavior::CloseOnClickOutside,
                 |ui| ui.vertical(|ui| self.sample_menu(ui)),
             );
-            let live = self.fleet.setup.link != "Sim";
+            let file = self.on_cricut();
+            let live = self.fleet.setup.link != "Sim" || file;
             let size = vec2(ui.available_width(), 34.);
-            let name = if testing {
+            let name = if file {
+                "Salvar para o Design Space…"
+            } else if testing {
                 "Enviar o teste"
             } else {
                 "Enviar para a máquina"
@@ -328,7 +331,11 @@ impl App {
                 .on_disabled_hover_text("Escolha uma conexão para enviar à máquina");
             if send.inner {
                 let batch = self.stage_batch();
-                self.launch_batch(ui.ctx(), batch);
+                if file {
+                    self.run(|a| a.save_cricut(&batch.doc));
+                } else {
+                    self.launch_batch(ui.ctx(), batch);
+                }
             }
         });
     }

@@ -46,7 +46,22 @@ pub const MODELS: &[&str] = &[
     "Portrait2",
     "Portrait3",
     "Portrait4",
+    "Cricut_Joy",
+    "Cricut_Joy_Xtra",
+    "Cricut_Explore",
+    "Cricut_Maker",
 ];
+/// Máquinas que só recebem o trabalho pelo programa do fabricante. Veja `cricut.rs`.
+pub fn cricut(model: &str) -> bool {
+    model.starts_with("Cricut")
+}
+/// Traço entre as marcas, antes do primeiro modelo de cada uma.
+pub(crate) fn brand_line(ui: &mut egui::Ui, model: &str) {
+    let before = MODELS.iter().take_while(|m| **m != model).last();
+    if before.is_some_and(|m| cricut(m) != cricut(model)) {
+        ui.separator();
+    }
+}
 /// Ligações com a máquina: o nome no driver e o da tela.
 const LINKS: [(&str, &str); 4] = [
     ("Sim", "Simular"),
@@ -78,7 +93,8 @@ pub fn autoblade(model: &str) -> bool {
 }
 /// Maior força que o modelo aceita.
 pub fn force_max(model: &str) -> u8 {
-    if model.starts_with("Cameo5_Alpha") {
+    // Na Cricut a força é escolhida no outro programa, e o valor do projeto fica como está.
+    if model.starts_with("Cameo5_Alpha") || cricut(model) {
         40
     } else {
         33
@@ -86,7 +102,7 @@ pub fn force_max(model: &str) -> u8 {
 }
 /// Maior velocidade do modelo. Cada número vale perto de 1 cm por segundo.
 pub fn speed_max(model: &str) -> f64 {
-    let fast = ["Cameo4", "Cameo5", "Cameo_Pro"];
+    let fast = ["Cameo4", "Cameo5", "Cameo_Pro", "Cricut"];
     if fast.iter().any(|m| model.starts_with(m)) {
         crate::speed::MOST
     } else {
@@ -104,6 +120,8 @@ pub fn reach(model: &str) -> f64 {
         "Cameo4_Pro" => 600.,
         "Cameo_Pro_MK-II" => 609.,
         "Cameo5" | "Cameo5_Alpha" => 330.2,
+        "Cricut_Joy" => 114.3,
+        "Cricut_Joy_Xtra" => 215.9,
         _ => 304.8,
     }
 }
@@ -114,8 +132,23 @@ pub const MATS: &[(&str, &str)] = &[
     ("cameo_pro_24x24", "Cameo Pro • 24 × 24"),
     ("portrait_8x12", "Portrait • 8 × 12"),
     ("portrait_8_5x12", "Portrait • 8,5 × 12"),
+    ("joy_4_5x6_5", "Joy • 4,5 × 6,5"),
+    ("joy_4_5x12", "Joy • 4,5 × 12"),
+    ("joy_xtra_8_5x12", "Joy Xtra • 8,5 × 12"),
+    ("cricut_12x12", "Cricut • 12 × 12"),
+    ("cricut_12x24", "Cricut • 12 × 24"),
     ("no_mat", "Sem base"),
 ];
+/// Se a base serve na máquina.
+pub fn mat_serves(model: &str, mat: &str) -> bool {
+    let own = match model {
+        "Cricut_Joy" => mat.starts_with("joy_4"),
+        "Cricut_Joy_Xtra" => mat.starts_with("joy_xtra"),
+        _ if cricut(model) => mat.starts_with("cricut"),
+        _ => mat.starts_with("cameo") || mat.starts_with("portrait"),
+    };
+    own || mat == "no_mat"
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Setup {
@@ -224,7 +257,7 @@ pub struct Fleet {
     status_key: String,
     status_text: String,
     preview_step: usize,
-    selection_only: bool,
+    pub(crate) selection_only: bool,
     runs: Vec<Run>,
     history: queue_history::History,
     /// Último resultado, à vista no Enviar até a pessoa fechar.
@@ -839,6 +872,7 @@ fn source_groups<'a>(
     let stages = config.plan(doc);
     let profiles = config.holder_profiles.clone();
     let depth = autoblade(&config.model);
+    let cricut = cricut(&config.model);
     stages
         .into_iter()
         .flat_map(move |stage| {
@@ -868,6 +902,7 @@ fn source_groups<'a>(
         })
         .map(move |(mut stage, paths)| {
             if stage.action == Action::Cut
+                && !cricut
                 && (1..=2).contains(&stage.holder)
                 && let Some(profile) = &profiles[usize::from(stage.holder - 1)]
             {
@@ -976,6 +1011,9 @@ pub fn auto_mat(model: &str, size: Pt) -> &'static str {
         }
         "Cameo4_Pro" | "Cameo_Pro_MK-II" => &["cameo_12x12", "cameo_12x24", "cameo_pro_24x24"],
         "Portrait4" => &["portrait_8x12", "portrait_8_5x12"],
+        "Cricut_Joy" => &["joy_4_5x6_5", "joy_4_5x12"],
+        "Cricut_Joy_Xtra" => &["joy_xtra_8_5x12"],
+        m if cricut(m) => &["cricut_12x12", "cricut_12x24"],
         m if m.starts_with("Portrait") => &["portrait_8x12"],
         _ => &["cameo_12x12", "cameo_12x24"],
     };
@@ -1066,7 +1104,24 @@ impl Setup {
         format!("{}:{}", self.link, self.address.trim().to_uppercase())
     }
     fn plan(&self, doc: &Doc) -> Vec<Stage> {
-        if self.stages.is_empty() {
+        if cricut(&self.model) {
+            // O arquivo leva vinco, caneta e corte de uma vez, uma vez cada.
+            let has = |a: &Action| doc.visible().any(|s| s.action == *a);
+            let stage = |action| Stage {
+                action,
+                layer: None,
+                color: None,
+                auto: false,
+                knife: Knife::Standard,
+                passes: 1,
+                ..self.current(doc)
+            };
+            [Action::Draw, Action::Score, Action::Cut]
+                .into_iter()
+                .filter(has)
+                .map(stage)
+                .collect()
+        } else if self.stages.is_empty() {
             vec![self.current(doc)]
         } else {
             self.stages
@@ -1184,6 +1239,11 @@ impl Setup {
     }
 }
 pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
+    ensure!(
+        !cricut(&config.model),
+        "A {} recebe o trabalho pelo Design Space. Use Salvar para o Design Space, no pé do Enviar.",
+        model_name(&config.model)
+    );
     doc.validate()?;
     validate_profiles(&config.holder_profiles, &config.current(doc))?;
     if doc.marks {
@@ -1843,6 +1903,7 @@ impl App {
         let cfg = &mut self.fleet.setup;
         dropdown(ui, "Modelo", &model_name(&cfg.model), |ui| {
             for &model in MODELS {
+                brand_line(ui, model);
                 ui.selectable_value(&mut cfg.model, model.into(), model_name(model));
             }
         });
@@ -1851,7 +1912,7 @@ impl App {
             .find(|m| m.0 == cfg.mat)
             .map_or("Selecionar", |m| m.1);
         dropdown(ui, "Base", mat, |ui| {
-            for &(key, label) in MATS {
+            for &(key, label) in MATS.iter().filter(|m| mat_serves(&cfg.model, m.0)) {
                 if ui
                     .selectable_value(&mut cfg.mat, key.into(), label)
                     .clicked()

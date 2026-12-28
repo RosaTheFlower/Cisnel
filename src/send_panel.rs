@@ -38,7 +38,9 @@ impl App {
         ui.painter()
             .rect(card, RAIO, c.elevado, edge, egui::StrokeKind::Inside);
         let cfg = &self.fleet.setup;
-        let (icon, ink, state) = if cfg.link == "Sim" {
+        let (icon, ink, state) = if cricut(&cfg.model) {
+            (Icon::Plugged, c.ok, "Corte pelo Design Space".to_owned())
+        } else if cfg.link == "Sim" {
             (
                 Icon::Simulated,
                 c.apoio,
@@ -109,6 +111,7 @@ impl App {
                     .max_height(high)
                     .show(ui, |ui| {
                         for &model in MODELS {
+                            brand_line(ui, model);
                             if ui
                                 .selectable_label(setup.model == model, model_name(model))
                                 .clicked()
@@ -117,8 +120,11 @@ impl App {
                                 setup.model = model.into();
                                 setup.address.clear();
                                 setup.link = "Sim".into();
-                                self.message =
-                                    "Modelo alterado. Selecione a conexão antes de enviar.".into();
+                                self.message = if cricut(model) {
+                                    "Modelo alterado. O corte sai pelo Design Space.".into()
+                                } else {
+                                    "Modelo alterado. Selecione a conexão antes de enviar.".into()
+                                };
                             }
                         }
                         crate::theme::follow_focus(ui);
@@ -138,7 +144,10 @@ impl App {
                 self.check_notice(ui);
                 self.fleet.progress(ui);
                 let cfg = &self.fleet.setup;
-                let status = if cfg.link == "Sim" {
+                let file = cricut(&cfg.model);
+                let status = if file {
+                    "O Cisnel salva o arquivo na medida desta máquina".to_owned()
+                } else if cfg.link == "Sim" {
                     "Nenhuma máquina conectada".to_owned()
                 } else if cfg.address.is_empty() {
                     format!("Escolha uma máquina por {}", cfg.link)
@@ -151,7 +160,9 @@ impl App {
                     )
                 };
                 ui.add(egui::Label::new(RichText::new(status).size(12.)).truncate());
-                let message = if self.message == "Pronto" && cfg.link == "Sim" {
+                let message = if self.message == "Pronto" && file {
+                    "Salve o arquivo e abra no Design Space. O passo a passo está em Conexão."
+                } else if self.message == "Pronto" && cfg.link == "Sim" {
                     "Use Conexão para ligar a máquina. O botão de tocar mostra o caminho do corte."
                 } else {
                     &self.message
@@ -229,6 +240,10 @@ impl App {
         });
     }
     fn brief_settings(&mut self, ui: &mut Ui) {
+        if self.on_cricut() {
+            self.cricut_cut(ui);
+            return;
+        }
         self.marks_notice(ui);
         self.holder_cards(ui);
         let current = self.doc.material.clone();

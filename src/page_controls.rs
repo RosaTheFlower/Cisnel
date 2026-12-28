@@ -117,6 +117,7 @@ impl App {
                 cfg.model = target;
             }
             for &name in plotter::MODELS {
+                plotter::brand_line(ui, name);
                 let on = prefs.fixed_machine && cfg.model == name;
                 if ui.selectable_label(on, plotter::model_name(name)).clicked() {
                     prefs.fixed_machine = true;
@@ -144,7 +145,8 @@ impl App {
                 cfg.mat = auto.into();
                 edited = true;
             }
-            for &(id, name) in plotter::MATS {
+            let serves = |m: &&(&str, &str)| plotter::mat_serves(&cfg.model, m.0);
+            for &(id, name) in plotter::MATS.iter().filter(serves) {
                 let on = !cfg.auto_mat && cfg.mat == id;
                 if ui.selectable_label(on, name).clicked() {
                     cfg.auto_mat = false;

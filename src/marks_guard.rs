@@ -2,7 +2,7 @@
 //! O que a máquina escolhida consegue ler nas marcas de registro, conferido antes de imprimir,
 //! de abrir o Enviar e de mandar cortar. Uma folha impressa com a marca errada é papel perdido.
 use super::*;
-use crate::plotter::{Batch, force_max, four_marks, model_name, reach, speed_max};
+use crate::plotter::{Batch, cricut, force_max, four_marks, model_name, reach, speed_max};
 use crate::shell::edit_sections::{amount, bar, choice, entry, push, share};
 use crate::theme::t;
 use crate::ui::note;
@@ -47,7 +47,8 @@ fn mm(v: f64) -> String {
 }
 pub(crate) fn reading(doc: &Doc, model: &str) -> Reading {
     let mut out = Reading::default();
-    if !doc.marks {
+    // A Cricut usa as marcas do programa dela, então estas não impedem nada.
+    if !doc.marks || cricut(model) {
         return out;
     }
     let r = doc.registration_settings;
@@ -101,6 +102,9 @@ pub(crate) fn reading(doc: &Doc, model: &str) -> Reading {
 }
 /// As marcas mais parecidas com as atuais que a máquina lê.
 pub(crate) fn fitted(mut r: Registration, size: Pt, model: &str) -> Registration {
+    if cricut(model) {
+        return r;
+    }
     r.four = four_marks(model);
     r.length = LENGTH;
     r.width = WIDTH;
@@ -170,6 +174,11 @@ impl App {
         let model = self.fleet.setup.model.clone();
         let (force, speed) = (force_max(&model), speed_max(&model));
         self.fleet.setup.fit_model();
+        if cricut(&model) {
+            // Estes ajustes ficam em Todos os ajustes, que a Cricut não tem.
+            self.fleet.setup.mirror_x = false;
+            self.fleet.selection_only = false;
+        }
         let strong = self.doc.pressure > force || self.doc.speed > speed;
         let marks = self.locked_marks()
             && self.doc.marks
@@ -434,7 +443,7 @@ mod tests {
     }
     #[test]
     fn marks_fit_every_machine() {
-        for model in plotter::MODELS {
+        for model in plotter::MODELS.iter().filter(|m| !cricut(m)) {
             for size in [[200., 200.], [150., 100.], [65., 65.], [200., 297.]] {
                 for inset in [[10.; 4], [1.; 4], [90., 40., 60., 200.], [1000.; 4]] {
                     let wild = Registration {

@@ -13,6 +13,10 @@ struct MachineGuide {
 
 impl App {
     pub(crate) fn machine_guide(&mut self, ui: &mut egui::Ui) {
+        if self.on_cricut() {
+            self.cricut_steps(ui);
+            return;
+        }
         use crate::shell::edit_sections::{bar, choice};
         let c = crate::theme::t(ui);
         let fleet = &mut self.fleet;

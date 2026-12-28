@@ -564,7 +564,8 @@ impl eframe::App for App {
 impl App {
     /// A base automática acompanha o tamanho da folha.
     pub(crate) fn follow_mat(&mut self) {
-        if self.fleet.setup.auto_mat {
+        let setup = &self.fleet.setup;
+        if setup.auto_mat || !plotter::mat_serves(&setup.model, &setup.mat) {
             let mat = plotter::auto_mat(&self.fleet.setup.model, self.doc.size);
             if self.fleet.setup.mat != mat {
                 self.fleet.setup.mat = mat.into();

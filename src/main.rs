@@ -16,6 +16,7 @@ mod commands;
 mod components;
 mod convert;
 mod convert_window;
+mod cricut;
 mod curves;
 mod cut_check;
 mod data;

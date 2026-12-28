@@ -1227,7 +1227,11 @@ pub(crate) fn mat_size(mat: &str, page: Pt) -> Pt {
         "cameo_plus_15x15" => [381.; 2],
         "cameo_pro_24x24" => [609.6; 2],
         "portrait_8x12" => [203.2, 304.8],
-        "portrait_8_5x12" => [215.9, 304.8],
+        "portrait_8_5x12" | "joy_xtra_8_5x12" => [215.9, 304.8],
+        "joy_4_5x6_5" => [114.3, 165.1],
+        "joy_4_5x12" => [114.3, 304.8],
+        "cricut_12x12" => [304.8; 2],
+        "cricut_12x24" => [304.8, 609.6],
         _ => page,
     }
 }
