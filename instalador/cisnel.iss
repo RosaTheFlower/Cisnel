@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Instalador do Cisnel, feito com o Inno Setup 7.
-;   ISCC /DVersao=0.17.0 /DExe=C:\pasta\Cisnel.exe /DSaida=C:\pasta /DArte=C:\pasta cisnel.iss
+;   ISCC /DVersao=0.16.1 /DExe=C:\pasta\Cisnel.exe /DSaida=C:\pasta /DArte=C:\pasta cisnel.iss
 ; Exe é o mesmo Cisnel.exe portátil. Arte é a pasta com Cisnel.ico, instalador-marca.png e instalador-lado.png.
 ; Instala só para quem está usando, sem pedir administrador. Assim o programa também
 ; consegue se atualizar sozinho, porque a pasta é da própria pessoa.

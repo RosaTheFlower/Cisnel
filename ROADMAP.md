@@ -2,7 +2,7 @@
 
 | Assunto | Estado | Como verificar |
 |---|---|---|
-| Corte físico | Na Cameo 5 Alpha, a 0.16.0 cortou com as passadas certas e sem ajustar a lâmina. A 0.17.0 manda a profundidade, e falta cortar com ela | Ligar a AutoBlade, cortar um quadrado de 50 mm e medir. Comparar com a lâmina 1 e a 5 na mesma sobra. Repetir com cada suporte e material |
+| Corte físico | Na Cameo 5 Alpha, a 0.16.0 cortou com as passadas certas e sem ajustar a lâmina. A 0.16.1 manda a profundidade, e falta cortar com ela | Ligar a AutoBlade, cortar um quadrado de 50 mm e medir. Comparar com a lâmina 1 e a 5 na mesma sobra. Repetir com cada suporte e material |
 | Força acima de 33 e velocidade acima de 10 | Os comandos foram conferidos com uma máquina simulada. O limite de 40 da linha Alpha vem do driver, e o fabricante só publica 33 | Fazer o Teste em uma sobra, subindo aos poucos |
 | Lâminas rotativa e kraft | Só simuladas | Conferir laços, ganchos e cantos em sobra de material |
 | Marcas de registro | O programa só deixa imprimir as medidas que informa à máquina: 20 mm por 0,5 mm. Outras medidas pedem teste. O desvio não foi medido | Imprimir em 100%, cortar e medir o desvio nos quatro cantos |
@@ -17,7 +17,7 @@
 | Novidades da 0.13.0 no Windows | Vincular, Papel de fundo, Formas prontas, recorte de logotipos, PDF e troca de tema foram testados só no Linux, com mouse simulado | Usar cada um no Windows, com projetos do dia a dia |
 | Novidades da 0.14.0 no Windows | Nós e caminhos, arco, onda, Transformar com ponto central, manual com F1, teclas de selecionar e duplicar e medida das pranchetas foram testados só no Linux, com mouse simulado | Usar cada um no Windows. Conferir se Alt e arrastar não abre o menu da janela |
 | Novidades da 0.15.0 no Windows | Estilo por lado, juntar linhas sem perder o estilo, bordas simplificadas, seleção em fundo escuro e janela que gruda na borda foram testados só no Linux, com mouse simulado | Usar cada um no Windows, com projetos do dia a dia |
-| Novidades da 0.17.0 no Windows | Conferência das marcas, sangria na tela, Informações da foto e resultado do envio foram testados só no Linux. Os comandos de corte foram conferidos com uma máquina simulada | Usar cada um no Windows com a máquina ligada. Conferir se o cartão do resultado mostra a lâmina ajustada |
+| Novidades da 0.16.1 no Windows | Conferência das marcas, sangria na tela, Informações da foto e resultado do envio foram testados só no Linux. Os comandos de corte foram conferidos com uma máquina simulada | Usar cada um no Windows com a máquina ligada. Conferir se o cartão do resultado mostra a lâmina ajustada |
 | Ícone dos projetos e instalador | Instalar, abrir um `.cisnel` pelo registro, atualizar por cima e desinstalar foram testados no Wine, que imita o Windows. No Windows, não | Abrir a cópia portátil e olhar um projeto na pasta. Instalar, dar dois cliques em um projeto, desinstalar e ver se o ícone sai |
 | Aviso do SmartScreen | O EXE não tem assinatura, e o Windows avisa que não conhece o programa | Publicar, enviar o arquivo ao VirusTotal e pedir a assinatura gratuita da SignPath Foundation para código aberto |
 | Máquina seguindo o tracejado | Os traços são conferidos por conta e na simulação. Nada foi cortado, vincado nem desenhado | Cortar uma linha em Picote em papel e ver se ela destaca sem rasgar |
