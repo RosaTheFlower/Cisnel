@@ -295,13 +295,25 @@ impl App {
                 p.rect_filled(all, 0., Color32::from_black_alpha(70));
                 let at = ctx.pointer_latest_pos();
                 let hit = at.and_then(|p| under(&spots, p));
-                for s in &spots {
-                    let on = hit.is_some_and(|h| h.rect == s.rect && h.label == s.label);
-                    let r = s.rect.expand(1.);
-                    let fill = c.primaria.gamma_multiply(if on { 0.40 } else { 0.12 });
-                    let line = if on { 2.5_f32 } else { 1.25 };
-                    let edge = Stroke::new(line, if on { Color32::WHITE } else { c.primaria });
-                    p.rect(r, theme::RAIO, fill, edge, StrokeKind::Outside);
+                let same = |s: &Spot| hit.is_some_and(|h| h.rect == s.rect && h.label == s.label);
+                // Mais clara, a cor aparece também em botão já aceso.
+                let pale = c.primaria.lerp_to_gamma(Color32::WHITE, 0.25);
+                let ink = if ui.visuals().dark_mode {
+                    pale
+                } else {
+                    c.primaria
+                };
+                let time = ui.input(|i| i.time);
+                for (s, r) in outlines(&spots, same) {
+                    let r = r.intersect(screen.shrink(1.));
+                    let id = egui::Id::new(("pergunta", &s.label, s.rect.min.round().to_string()));
+                    let hot = motion::fade(ctx, id, same(s));
+                    if hot > 0. {
+                        let fill = pale.gamma_multiply(hot * breath(time, motion::on(ctx)));
+                        p.rect_filled(r, theme::RAIO, fill);
+                    }
+                    let edge = Stroke::new(1.25 + 0.75 * hot, ink);
+                    p.rect_stroke(r, theme::RAIO, edge, StrokeKind::Inside);
                 }
                 if let (Some(s), Some(at)) = (hit, at) {
                     let name = s.label.split(" • ").next().unwrap_or(&s.label);
@@ -607,6 +619,87 @@ fn visible_spots(ctx: &egui::Context) -> Vec<Spot> {
     };
     spots.into_iter().filter(above).collect()
 }
+/// Espaço livre entre dois destaques vizinhos.
+const APART: f32 = 3.;
+/// Força do preenchimento sob o ponteiro, que sobe e desce devagar.
+fn breath(time: f64, moving: bool) -> f32 {
+    let wave = if moving {
+        (time * 2.4).sin() as f32
+    } else {
+        0.
+    };
+    0.2 + 0.07 * wave
+}
+/// Onde desenhar cada destaque, sem que um passe por cima do outro. A linha que tem botões
+/// colados na borda dela só aparece sob o ponteiro, no lugar dos botões.
+fn outlines(spots: &[Spot], hot: impl Fn(&Spot) -> bool) -> Vec<(&Spot, Rect)> {
+    let wraps = |a: Rect, b: Rect| a.contains_rect(b) && a.area() > b.area() + 1.;
+    let tight = |a: Rect, b: Rect| wraps(a, b) && !a.shrink(APART + 1.5).contains_rect(b);
+    let lit = spots.iter().find(|s| hot(s)).map(|s| s.rect);
+    let mut out: Vec<(&Spot, Rect)> = vec![];
+    for (i, s) in spots.iter().enumerate() {
+        let twin = |o: &Spot| {
+            (o.rect.min - s.rect.min).abs().max_elem() < 1.5
+                && (o.rect.max - s.rect.max).abs().max_elem() < 1.5
+        };
+        let hidden = if hot(s) {
+            // O mesmo controle pode ter dado o nome duas vezes.
+            out.iter().any(|(o, _)| hot(o))
+        } else {
+            lit.is_some_and(|l| tight(l, s.rect))
+                || spots.iter().any(|o| tight(s.rect, o.rect))
+                || spots[i + 1..].iter().any(twin)
+                || spots[..i].iter().any(|o| twin(o) && hot(o))
+        };
+        if !hidden {
+            out.push((s, s.rect));
+        }
+    }
+    let apart = |a: Rect, b: Rect| [0, 1].map(|k| (b.min[k] - a.max[k]).max(a.min[k] - b.max[k]));
+    // Com espaço em volta a borda fica por fora, para não cortar o nome. A folga é a mesma nos
+    // quatro lados, e uma fileira de botões iguais continua igual.
+    let room: Vec<f32> = (out.iter().enumerate())
+        .map(|(i, (_, a))| {
+            (out.iter().enumerate())
+                .filter(|(k, (_, b))| *k != i && !a.contains_rect(*b) && !b.contains_rect(*a))
+                .map(|(_, (_, b))| {
+                    let [x, y] = apart(*a, *b);
+                    (x.max(y) - APART) / 2.
+                })
+                .fold(3., f32::min)
+                .max(-APART / 2.)
+        })
+        .collect();
+    for ((_, r), room) in out.iter_mut().zip(room) {
+        *r = r.expand(room);
+    }
+    // Sobram os que já nasceram um em cima do outro.
+    for i in 1..out.len() {
+        let (done, rest) = out.split_at_mut(i);
+        let b = &mut rest[0].1;
+        for (_, a) in done {
+            if a.contains_rect(*b) || b.contains_rect(*a) {
+                continue;
+            }
+            let gap = apart(*a, *b);
+            let k = usize::from(gap[1] > gap[0]);
+            let cut = (APART - gap[k]) / 2.;
+            if cut <= 0.01 {
+                continue;
+            }
+            // Cada um cede metade, no lado em que eles se encostam.
+            if a.center()[k] < b.center()[k] {
+                a.max[k] -= cut;
+                b.min[k] += cut;
+            } else {
+                a.min[k] += cut;
+                b.max[k] -= cut;
+            }
+        }
+    }
+    out.retain(|(_, r)| r.width() > 4. && r.height() > 4.);
+    out
+}
 /// O menor controle sob o ponteiro: um botão ganha da linha em que ele está.
 fn under(spots: &[Spot], at: egui::Pos2) -> Option<&Spot> {
     (spots.iter().filter(|s| s.rect.expand(2.).contains(at)))
@@ -756,6 +849,71 @@ pub(crate) mod tests {
             });
         }
         assert!(missing.is_empty(), "{missing:#?}");
+    }
+    #[test]
+    fn highlights_never_cross() {
+        let crossed = |out: &[(&Spot, Rect)]| {
+            let mut bad = vec![];
+            for (i, (s, a)) in out.iter().enumerate() {
+                for (o, b) in &out[..i] {
+                    let inside = a.contains_rect(*b) || b.contains_rect(*a);
+                    if !inside && a.expand(0.9).intersects(b.expand(0.9)) {
+                        bad.push(format!("{} {a:?} × {} {b:?}", s.label, o.label));
+                    }
+                }
+            }
+            bad
+        };
+        for size in [vec2(780., 480.), vec2(1366., 768.), vec2(2560., 1440.)] {
+            let look = |name: &str, setup: &dyn Fn(&mut App)| {
+                let mut app = App::default();
+                app.desktop.home = false;
+                setup(&mut app);
+                // Cada camada por si: a janela solta esconde o que está embaixo dela.
+                let all = spots_of(&mut app, size);
+                let layers: std::collections::HashSet<_> = all.iter().map(|s| s.layer).collect();
+                for layer in layers {
+                    let spots: Vec<_> =
+                        (all.iter().filter(|s| s.layer == layer)).cloned().collect();
+                    let plain = outlines(&spots, |_| false);
+                    assert!(!plain.is_empty());
+                    let bad = crossed(&plain);
+                    assert!(bad.is_empty(), "{name} {size}: {bad:#?}");
+                    // Todo controle continua com destaque, dele ou dos que estão nele.
+                    for s in &spots {
+                        let seen = plain.iter().any(|(_, r)| s.rect.expand(1.).intersects(*r));
+                        assert!(
+                            seen || s.rect.width() < 9. || s.rect.height() < 9.,
+                            "{}",
+                            s.label
+                        );
+                        let lit = outlines(&spots, |o| o.rect == s.rect && o.label == s.label);
+                        assert!(
+                            lit.iter().any(|(o, _)| o.label == s.label)
+                                || s.rect.width() < 9.
+                                || s.rect.height() < 9.
+                        );
+                    }
+                }
+            };
+            look("desenhar", &|_| {});
+            look("enviar", &|a| a.panel_to(Panel::Cut));
+            look("avançado", &|a| a.open_studio());
+            look("biblioteca", &|a| a.workspace.library = true);
+            look("início", &|a| a.desktop.home = true);
+            look("mapa", &|a| a.open_board_map());
+            look("preferências", &|a| a.settings.show = true);
+            for s in &crate::sections::SECTIONS {
+                look(s.key.unwrap_or("painel"), &|a| a.open_section(s));
+            }
+        }
+    }
+    #[test]
+    fn the_fill_breathes_only_when_motion_is_on() {
+        let seen: Vec<_> = (0..40).map(|i| breath(f64::from(i) * 0.1, true)).collect();
+        assert!(seen.iter().all(|v| (0.12..0.28).contains(v)));
+        assert!(seen.iter().any(|v| *v > 0.25) && seen.iter().any(|v| *v < 0.15));
+        assert_eq!(breath(0.7, false), breath(3.1, false));
     }
     #[test]
     fn the_manual_is_whole_and_easy_to_search() {
