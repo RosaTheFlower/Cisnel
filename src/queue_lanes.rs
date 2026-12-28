@@ -33,9 +33,9 @@ fn produce(
         for (index, part) in blocks.iter().enumerate() {
             if page > 0 || index > 0 {
                 let prompt = if index == 0 {
-                    "Carregue a próxima folha e confira o material."
+                    "Carregue a próxima folha."
                 } else {
-                    "Confira a troca de ferramenta ou material."
+                    "Troque a ferramenta ou o material."
                 };
                 let settings = part
                     .stages
@@ -44,26 +44,30 @@ fn produce(
                     .collect::<Vec<_>>()
                     .join("\n");
                 if !confirm(format!(
-                    "{label}\nFolha {} de {} • Bloco {} de {}\n{prompt}\n{settings}\nConfira a origem e o alinhamento antes de reinicializar. Escolha “Não” para cancelar o restante desta máquina.",
+                    "{label}\nFolha {} de {}, parte {} de {}\n\n{prompt}\n{settings}\n\nEncoste a folha no mesmo canto da base antes de continuar. “Não” cancela o que falta nesta máquina.",
                     page + 1,
                     sheets.len(),
                     index + 1,
                     blocks.len()
                 )) {
-                    completed.push("Restante desta máquina cancelado".into());
+                    completed.push("O que faltava foi cancelado".into());
                     return Ok(Finish::Cancelled(completed.join(" • ")));
                 }
             }
             let result = send(part).with_context(|| {
                 format!(
-                    "{label} • Folha {} de {} • Bloco {} de {}",
+                    "Folha {} de {}, parte {} de {}",
                     page + 1,
                     sheets.len(),
                     index + 1,
                     blocks.len()
                 )
             })?;
-            completed.push(format!("{label} • Folha {} • {result}", page + 1));
+            completed.push(if sheets.len() > 1 {
+                format!("Folha {}: {result}", page + 1)
+            } else {
+                result
+            });
         }
     }
     Ok(Finish::Sent(completed.join(" • ")))
@@ -94,7 +98,7 @@ pub(super) fn start(
                 .iter_mut()
                 .enumerate()
                 .map(|(i, (_, parts))| {
-                    simulate_parts(parts).with_context(|| format!("Simulação da folha {}", i + 1))
+                    simulate_parts(parts).with_context(|| format!("Folha {} na simulação", i + 1))
                 })
                 .collect::<Result<Vec<_>>>();
             ctx.request_repaint();
@@ -108,13 +112,13 @@ pub(super) fn start(
             results?;
             ensure!(
                 !failed.load(Ordering::SeqCst),
-                "Envio cancelado por falha na simulação da fila"
+                "Nada foi cortado, porque outro trabalho da fila falhou na simulação."
             );
             produce(
                 &sheets,
                 |details| {
                     rfd::MessageDialog::new()
-                        .set_title("Continuar produção?")
+                        .set_title("Continuar o corte?")
                         .set_description(details)
                         .set_buttons(rfd::MessageButtons::YesNo)
                         .show()

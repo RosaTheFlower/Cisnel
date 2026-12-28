@@ -136,6 +136,7 @@ impl App {
             .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6., 4.);
                 self.check_notice(ui);
+                self.fleet.progress(ui);
                 let cfg = &self.fleet.setup;
                 let status = if cfg.link == "Sim" {
                     "Nenhuma máquina conectada".to_owned()
@@ -434,6 +435,62 @@ impl App {
                 "Ajuste a profundidade na própria lâmina e use formas simples e grandes. Ainda não ensaiamos esta lâmina em máquina: faça um teste de corte com força baixa."
             },
         );
+    }
+}
+impl Fleet {
+    /// O trabalho em andamento ou, depois, como ele terminou.
+    fn progress(&mut self, ui: &mut Ui) {
+        let c = t(ui);
+        if let Some(run) = self.runs.first() {
+            let simulated = run.device.starts_with("Sim ");
+            ui.horizontal(|ui| {
+                ui.spinner();
+                let what = if simulated {
+                    "Simulando"
+                } else {
+                    "Na máquina"
+                };
+                ui.add(egui::Label::new(format!("{what}: {}", run.label)).truncate());
+            });
+            if !simulated {
+                note(ui, "Não desligue a máquina nem tire a folha.");
+            }
+            return;
+        }
+        let Some((failed, text)) = self.outcome.clone() else {
+            return;
+        };
+        let ink = if failed { c.erro } else { c.ok };
+        let mut close = false;
+        Frame::new()
+            .fill(c.elevado)
+            .stroke(Stroke::new(1.5_f32, ink))
+            .corner_radius(RAIO)
+            .inner_margin(8)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let head = if failed {
+                        "Não deu certo"
+                    } else {
+                        "Resultado"
+                    };
+                    ui.label(RichText::new(head).font(theme::titulo(13.)).color(ink));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close = crate::shell::edit_sections::act(ui, "Fechar").clicked();
+                    });
+                });
+                egui::ScrollArea::vertical()
+                    .id_salt("resultado do envio")
+                    .max_height(96.)
+                    .show(ui, |ui| {
+                        for part in text.split(" • ") {
+                            ui.add(egui::Label::new(RichText::new(part).size(12.5)).wrap());
+                        }
+                    });
+            });
+        if close {
+            self.outcome = None;
+        }
     }
 }
 /// Ferramenta comum de cada ação.

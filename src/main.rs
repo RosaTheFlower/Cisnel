@@ -58,6 +58,7 @@ mod paper;
 mod pdf;
 mod photo_info;
 mod picture;
+mod plain;
 mod plotter;
 mod portable_check;
 mod printing;
@@ -1054,7 +1055,7 @@ impl App {
     }
     fn run(&mut self, action: impl FnOnce(&mut Self) -> Result<()>) {
         if let Err(e) = action(self) {
-            self.error = Some(format!("{e:#}"))
+            self.error = Some(plain::explain(&e))
         }
     }
     fn resize(&mut self, b: Bounds, size: Pt) {
@@ -1108,7 +1109,7 @@ fn main() -> eframe::Result {
         let log = std::env::temp_dir().join(format!("Cisnel-{}.log", std::process::id()));
         let report = match &result {
             Ok(()) => "OK".to_owned(),
-            Err(e) => format!("{e:#}"),
+            Err(e) => crate::plain::explain(e),
         };
         if let Ok(mut file) = fs::File::create_new(log) {
             let _ = std::io::Write::write_all(&mut file, report.as_bytes());

@@ -520,7 +520,7 @@ pub fn run(
         });
         p.saved.append(&mut own);
         if let Err(e) = result {
-            p.failed.push((file.clone(), format!("{e:#}")));
+            p.failed.push((file.clone(), crate::plain::explain(&e)));
         }
         if stopped {
             break;
@@ -540,7 +540,7 @@ pub fn run(
         let to = free_name(&home(first), &name, "pdf");
         match write_atomic(&to, &book.finish()) {
             Ok(()) => p.saved.push(to),
-            Err(e) => p.failed.push((to, format!("{e:#}"))),
+            Err(e) => p.failed.push((to, crate::plain::explain(&e))),
         }
     }
     p.finished = true;

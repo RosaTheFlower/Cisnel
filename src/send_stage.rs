@@ -211,7 +211,7 @@ impl App {
         }
         let batch = self.stage_batch();
         if let Err(e) = self.fleet.launch(ctx, batch, true) {
-            self.message = format!("{e:#}");
+            self.message = crate::plain::explain(&e);
         }
     }
     /// O avanço da prévia, na lista de todos os ajustes.

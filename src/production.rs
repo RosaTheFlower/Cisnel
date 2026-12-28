@@ -529,7 +529,9 @@ impl eframe::App for App {
                 self.message = "Aguarde o trabalho em andamento antes de fechar.".into();
             } else if self.fleet.busy() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.error = Some("Aguarde a resposta das plotters em atividade.".into());
+                self.error = Some(
+                    "A máquina ainda está trabalhando. Espere ela terminar antes de fechar.".into(),
+                );
             } else if !self.allow_exit() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose)
             } else {
@@ -582,8 +584,12 @@ impl App {
             self.settings.glass.unwrap_or(true) && crate::glass::works(),
         );
         theme::backdrop(ctx);
-        for line in self.fleet.poll(ctx) {
+        for (failed, line) in self.fleet.poll(ctx) {
             self.message = line.clone();
+            // Fora do Enviar o aviso de falha passaria despercebido.
+            if failed && self.panel != Panel::Cut {
+                self.error = Some(line.clone());
+            }
             self.jobs_log.push(line);
         }
         self.clip_requests(ctx);

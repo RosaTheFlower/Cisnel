@@ -6,7 +6,7 @@ fn status_label(value: &str) -> &'static str {
         "ready" => "Pronta",
         "moving" => "Em movimento",
         "unloaded" => "Sem material carregado",
-        _ => "Estado desconhecido",
+        _ => "A máquina não respondeu",
     }
 }
 
@@ -26,8 +26,8 @@ pub(super) fn panel(ui: &mut egui::Ui, fleet: &mut Fleet) {
         if fleet.status_key == key {
             fleet.status_text = match result {
                 Ok(Ok(value)) => status_label(&value).into(),
-                Ok(Err(err)) => format!("Falha na consulta USB: {err:#}"),
-                Err(_) => "A consulta USB foi interrompida".into(),
+                Ok(Err(err)) => crate::plain::explain(&err),
+                Err(_) => "A consulta parou no meio. Tente de novo.".into(),
             };
         }
     }
@@ -70,6 +70,6 @@ fn translates_usb_status_without_hardware() {
     assert_eq!(status_label("ready"), "Pronta");
     assert_eq!(status_label("moving"), "Em movimento");
     assert_eq!(status_label("unloaded"), "Sem material carregado");
-    assert_eq!(status_label("unknown"), "Estado desconhecido");
+    assert_eq!(status_label("unknown"), "A máquina não respondeu");
     assert_eq!(status_label("unexpected"), status_label("unknown"));
 }

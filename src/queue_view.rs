@@ -48,7 +48,11 @@ fn summarize(batches: &[Batch]) -> BTreeMap<String, Destination> {
                     entry.seconds += work / (10. * f64::from(op.stage.speed.max(1)));
                 }
             }
-            Err(err) => entry.errors.push(format!("Trabalho {} · {err:#}", i + 1)),
+            Err(err) => entry.errors.push(format!(
+                "Trabalho {} · {}",
+                i + 1,
+                crate::plain::explain(&err)
+            )),
         }
     }
     groups
@@ -79,7 +83,7 @@ pub(super) fn overview(ui: &mut egui::Ui, fleet: &Fleet) {
             for error in &group.errors {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
-            note(ui, &format!("{} caminhos · {:.2} m · ≈ {:.1} s", group.paths, group.mm / 1000., group.seconds));
+            note(ui, &format!("{} · {:.2} m · ≈ {:.1} s", crate::ui::count(group.paths, "linha", "linhas"), group.mm / 1000., group.seconds));
         }
         note(ui, "Distância e tempo de corte incluem as passadas dos trabalhos válidos. A estimativa exclui pausas e deslocamentos sem corte.");
     });

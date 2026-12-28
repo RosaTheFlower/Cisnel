@@ -332,7 +332,7 @@ impl App {
                     if push(ui, label, true, size).on_hover_text(tip).clicked()
                         && let Err(e) = o.fit_matrix(&self.doc, &self.sel, fill)
                     {
-                        self.error = Some(e.to_string());
+                        self.error = Some(crate::plain::explain(&e));
                     }
                 }
             });
@@ -443,7 +443,7 @@ impl App {
                 }
                 tiles::TileAction::Open => match grid.pages(doc, *size, *overlap) {
                     Ok(pages) => self.open_pages(pages),
-                    Err(e) => self.error = Some(e.to_string()),
+                    Err(e) => self.error = Some(crate::plain::explain(&e)),
                 },
                 tiles::TileAction::Zip => {
                     if let Some(mut path) = rfd::FileDialog::new()
@@ -467,7 +467,7 @@ impl App {
                             .and_then(|data| write_atomic(&path, &data))
                         {
                             Ok(()) => self.message = format!("Salvo em {}", path.display()),
-                            Err(e) => self.error = Some(e.to_string()),
+                            Err(e) => self.error = Some(crate::plain::explain(&e)),
                         }
                     }
                 }

@@ -161,7 +161,7 @@ impl App {
             && self.desktop.inspector
             && let Err(e) = self.prepare_media_cut()
         {
-            self.error = Some(e.to_string());
+            self.error = Some(crate::plain::explain(&e));
             return;
         }
         self.media.split = p == Panel::Media;

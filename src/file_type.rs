@@ -289,7 +289,7 @@ impl crate::App {
             dissociate()
         };
         if let Err(e) = done {
-            self.error = Some(format!("{e:#}"));
+            self.error = Some(crate::plain::explain(&e));
         }
     }
 }

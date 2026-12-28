@@ -209,7 +209,14 @@ impl App {
         if batch.doc.marks && self.marks_stop(Next::Cut) {
             return;
         }
-        self.run(|a| a.fleet.launch(ctx, batch, false));
+        let name = batch.name.clone();
+        self.run(|a| {
+            a.fleet.launch(ctx, batch, false)?;
+            if a.fleet.busy() {
+                a.message = format!("Enviando “{name}”. Não desligue a máquina nem tire a folha");
+            }
+            Ok(())
+        });
     }
     pub(crate) fn marks_window(&mut self, ctx: &egui::Context) {
         let Some(next) = self.guard.asking else {

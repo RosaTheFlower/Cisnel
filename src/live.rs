@@ -128,7 +128,7 @@ impl App {
         if !reduced {
             l.cost = start.elapsed().as_secs_f32();
         }
-        l.error = done.err().map(|e| format!("{e:#}"));
+        l.error = done.err().map(|e| crate::plain::explain(&e));
         if l.error.is_some() {
             self.doc = (*l.base).clone();
             self.sel.clone_from(&l.base_sel);

@@ -350,7 +350,11 @@ impl App {
             })();
             match result {
                 Ok(()) => copied += 1,
-                Err(err) => failures.push(format!("{}: {err:#}", src.display())),
+                Err(err) => failures.push(format!(
+                    "{}: {}",
+                    src.display(),
+                    crate::plain::explain(&err)
+                )),
             }
         }
         if copied > 0 {

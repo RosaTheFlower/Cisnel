@@ -406,7 +406,7 @@ impl App {
                     match s.split_picture(&mask, self.tool != Tool::Erase) {
                         Ok(parts) => parts,
                         Err(e) => {
-                            self.error = Some(e.to_string());
+                            self.error = Some(crate::plain::explain(&e));
                             return;
                         }
                     }

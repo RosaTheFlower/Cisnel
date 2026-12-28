@@ -62,7 +62,7 @@ class SelectedUSB(SilhouetteCameo):
         devices = list(usb_devices())
         matches = [(m, d) for key, m, d in devices if key == self.address]
         if len(matches) != 1:
-            raise ValueError("Selecione uma única plotter USB conectada.")
+            raise ValueError("A máquina escolhida não está mais no USB. Confira o cabo e procure de novo em Conexão.")
         self.hardware, device = matches[0]
         if sys.platform == "win32":
             # USBPRINT paths identify the model but lack the PyUSB bus/address.
@@ -80,8 +80,8 @@ class SelectedUSB(SilhouetteCameo):
         except NotImplementedError as error:
             if sys.platform != "win32":
                 raise
-            raise ValueError("USB indisponível para a plotter selecionada. Confira a conexão "
-                             "e mantenha apenas uma plotter deste modelo conectada.") from error
+            raise ValueError("O USB desta máquina não abriu. Confira o cabo e deixe só uma "
+                             "máquina deste modelo conectada.") from error
         except USBError as error:
             if "Configuration not set" not in str(error):
                 raise
@@ -95,9 +95,9 @@ def usb_status(request):
     device = SelectedUSB(request["address"], log=io.StringIO(), dry_run=True)
     try:
         if device.hardware["name"] != request["model"]:
-            raise ValueError(f'Modelo detectado {device.hardware["name"]}. Confira o modelo selecionado.')
+            raise ValueError(wrong_model(device.hardware))
         if device.transport is None:
-            raise ValueError("Plotter USB indisponível.")
+            raise ValueError("A máquina não abriu pelo USB. Confira o cabo e se ela está ligada.")
         state = device.status()
         return state if state in ("ready", "moving", "unloaded") else "unknown"
     finally:
@@ -108,7 +108,7 @@ def usb_status(request):
 def check_knife(device, knife, holder, offline):
     """The rotary and kraft blades exist from the Cameo 4 line on. Trust the machine's own detection."""
     if stage_blade_unavailable(device, knife, holder):
-        raise ValueError("Esta lâmina não serve neste suporte ou modelo.")
+        raise ValueError("Esta lâmina não serve neste suporte ou modelo de máquina.")
     if offline:
         return
     # "none" means that the machine did not answer. Holder values follow the pinned driver.
@@ -136,6 +136,15 @@ def stage_blade_unavailable(device, knife, holder):
 
 MANUAL_TOOLS = {1: "uma lâmina de catraca", 3: "uma lâmina de corte profundo", 4: "uma lâmina kraft",
                 5: "uma lâmina rotativa", 7: "uma caneta"}
+
+
+NOT_READY = {"moving": "A máquina ainda está em movimento. Espere ela parar e envie de novo.",
+             "unloaded": "Não há material carregado. Coloque a folha, carregue pelo botão da máquina e envie de novo."}
+
+
+def wrong_model(hardware):
+    name = hardware["name"].removeprefix("Silhouette_").replace("_", " ")
+    return f"A máquina conectada é outra: {name}. Escolha esse modelo em Trocar, no alto do Enviar."
 
 
 def tool_in(device, holder):
@@ -199,42 +208,43 @@ def plot(job):
     elif link == "RFCOMM" and address:
         device = SilhouetteCameo(bluetooth_addr=address, **options)
     else:
-        raise ValueError("Conexão inválida.")
+        raise ValueError("Escolha a máquina de novo em Conexão.")
     try:
         hardware = device.hardware
         if hardware["name"] != job["model"]:
-            raise ValueError(f'Modelo detectado {hardware["name"]}. Confira o modelo selecionado.')
+            raise ValueError(wrong_model(hardware))
         width, height = job["size"]
         quad = bool(job["marks"] and job.get("quad"))
         # The driver silently falls back to three marks on other models.
         if quad and not hardware.get("quadregmarks"):
-            raise ValueError("Este modelo não lê quatro marcas de registro.")
+            raise ValueError("Esta máquina não lê quatro marcas de registro. Ajuste em Marcas e impressão e imprima de novo.")
         (left, top), (reg_width, reg_height) = job["registration"]
         if job["marks"] and not (0 <= left and 0 <= top and
                                  40 < reg_width <= width - left + 0.001 and
                                  40 < reg_height <= height - top + 0.001):
-            raise ValueError("Área de registro inválida.")
+            raise ValueError("As marcas de registro estão fora da folha ou perto demais umas das outras.")
         if width > hardware["width_mm"] + 0.001 or height > hardware["length_mm"]:
-            raise ValueError("Página maior que a capacidade do modelo.")
+            raise ValueError("A folha é maior do que a máquina alcança. Diminua em Folha e base.")
         _, mat_h, mat_w = CAMEO_MATS[job["mat"]]
         if mat_w and (width > mat_w * 25.4 + 0.001 or height > mat_h * 25.4 + 0.001):
-            raise ValueError("A página excede a base selecionada.")
-        if not offline and device.status() != "ready":
-            raise ValueError("A máquina precisa estar pronta e com o material carregado.")
+            raise ValueError("A folha é maior que a base escolhida. Troque a base ou diminua a folha em Folha e base.")
+        if not offline and (state := device.status()) != "ready":
+            raise ValueError(NOT_READY.get(state, "A máquina não está pronta. Veja se a tampa está fechada e se há "
+                                                  "algum aviso no painel dela."))
         stages = job.get("stages", [job])
         if not stages:
-            raise ValueError("Nenhuma etapa de corte.")
+            raise ValueError("Não há nada para cortar.")
         for stage in stages:
             holder = stage["holder"]
             if holder not in (1, 2) or (holder == 2 and device.product_id() not in PRODUCTS_WITH_TWO_TOOLS):
-                raise ValueError("Suporte de ferramenta indisponível neste modelo.")
+                raise ValueError("Esta máquina só tem o suporte 1. Passe as linhas do suporte 2 para ele.")
             knife = stage.get("knife", "Standard")
             if knife != "Standard":
                 check_knife(device, knife, holder, offline)
             if stage["auto"] and (holder != 1 or device.product_id() not in PRODUCTS_WITH_AUTOBLADE_DEPTH):
-                raise ValueError("AutoBlade indisponível para o suporte ou modelo.")
+                raise ValueError("A AutoBlade só funciona no suporte 1, da Cameo 3 em diante. Escolha Lâmina manual.")
             if stage["pressure"] > hardware.get("max_pressure", 33):
-                raise ValueError(f"Força acima do limite do modelo, que é {hardware.get('max_pressure', 33)}.")
+                raise ValueError(f"A força passa do limite do modelo, que é {hardware.get('max_pressure', 33)}.")
         # Everything is checked before the first command that moves the machine.
         found = [None if offline else tool_in(device, stage["holder"]) for stage in stages]
         depths = [sends_depth(device, stage, tool) for stage, tool in zip(stages, found)]
@@ -254,9 +264,9 @@ def plot(job):
                                  endposition="below" if job["feed"] else "start",
                                  end_paper_offset=extra + job["feed_margin"])
             if result["bbox"].get("clip", {}).get("count", 0):
-                raise ValueError("O driver detectou coordenadas fora do limite.")
+                raise ValueError("Uma parte do corte cai fora da área da máquina. Traga as peças para dentro da folha.")
             if not offline and device.wait_for_ready(timeout=3600) != "ready":
-                raise ValueError("O equipamento não confirmou o fim da etapa. Verifique antes de reenviar.")
+                raise ValueError("A máquina não avisou que terminou. Veja na folha até onde ela cortou antes de enviar de novo.")
             path_count += len(paths)
             point_count += result["bbox"]["count"]
         data = stream.getvalue()
@@ -267,17 +277,17 @@ def plot(job):
                 expected = search(
                     reg_height, reg_width, max(top - 10, 0), max(left - 10, 0))
                 if expected.encode() not in commands:
-                    raise ValueError("O simulador não gerou a busca de registro solicitada.")
+                    raise ValueError("A simulação falhou ao procurar as marcas de registro. Nada foi enviado à máquina.")
             if device.product_id() in PRODUCTS_WITH_TWO_TOOLS:
                 for stage in stages:
                     expected = f"J{stage['holder']}".encode()
                     if expected not in commands:
-                        raise ValueError("O driver não selecionou a ferramenta solicitada.")
+                        raise ValueError("A simulação falhou ao escolher o suporte. Nada foi enviado à máquina.")
                     wanted = [f"FX{stage['pressure']},{stage['holder']}", f"!{stage['speed']},{stage['holder']}"]
                     if stage["auto"]:
                         wanted.append(f"TF{stage['blade']},{stage['holder']}")
                     if missing := [w for w in wanted if w.encode() not in commands]:
-                        raise ValueError(f"O driver não enviou os ajustes pedidos: {', '.join(missing)}.")
+                        raise ValueError(f"A simulação não mandou estes ajustes: {', '.join(missing)}. Nada foi enviado à máquina.")
         tools = [{"holder": stage["holder"], "force": stage["pressure"], "speed": stage["speed"],
                   "blade": stage["blade"], "sent": depth, "found": tool}
                  for stage, depth, tool in zip(stages, depths, found)]
@@ -292,7 +302,7 @@ if __name__ == "__main__":
         request = json.load(sys.stdin)
         if "status" in request:
             if request["status"] != "USB":
-                raise ValueError("Consulta de estado disponível apenas por USB.")
+                raise ValueError("O estado da máquina só pode ser consultado por USB.")
             answer = usb_status(request)
         elif request.get("scan") == "BLE":
             from silhouette.Graphtec import _match_bluetooth_hardware
@@ -301,7 +311,7 @@ if __name__ == "__main__":
             try:
                 devices = BLETransport.discover(timeout=6)
             except BleakBluetoothNotAvailableError as exc:
-                raise ValueError(f"Bluetooth indisponível. Confira o adaptador e se o rádio está ligado. {exc}") from exc
+                raise ValueError("O Bluetooth do computador está desligado ou não existe. Ligue nas configurações do Windows.") from exc
             answer = [[address, model["name"]]
                       for address, name in devices
                       if (model := _match_bluetooth_hardware(name))]

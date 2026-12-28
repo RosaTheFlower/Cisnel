@@ -119,7 +119,7 @@ impl App {
                 r.made = made;
             }
             // Um canto que cruza os vizinhos não tem resultado. A peça fica como estava.
-            Err(e) => self.message = format!("{e:#}"),
+            Err(e) => self.message = crate::plain::explain(&e),
         }
         r.pending = self.pressing;
         self.reshape = Some(r);

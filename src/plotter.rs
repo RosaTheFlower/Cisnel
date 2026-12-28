@@ -227,6 +227,8 @@ pub struct Fleet {
     selection_only: bool,
     runs: Vec<Run>,
     history: queue_history::History,
+    /// Último resultado, à vista no Enviar até a pessoa fechar.
+    outcome: Option<(bool, String)>,
     pub batches: Vec<Batch>,
 }
 struct Run {
@@ -252,10 +254,13 @@ impl Fleet {
         simulate: bool,
         ordered: bool,
     ) -> Result<Vec<(String, String, Job)>> {
-        ensure!(!list.is_empty(), "Fila vazia");
+        ensure!(
+            !list.is_empty(),
+            "A fila está vazia. Adicione um trabalho antes de enviar."
+        );
         ensure!(
             simulate || !self.status_task.as_ref().is_some_and(|t| !t.is_finished()),
-            "Aguarde a consulta de estado USB"
+            "O programa está falando com a máquina. Espere um instante e tente de novo."
         );
         let mut devices = std::collections::HashSet::new();
         let mut plan = Vec::with_capacity(list.len());
@@ -272,15 +277,22 @@ impl Fleet {
                 ensure!(
                     (ordered || devices.insert(device.clone()))
                         && !self.runs.iter().any(|r| r.device == device),
-                    "Destino repetido ou ocupado: {device}. Envie separadamente ou combine etapas."
+                    "A máquina {device} já tem um trabalho em andamento ou aparece duas vezes na fila. Espere terminar ou use Enviar por máquina."
                 );
             }
             let label = format!(
-                "{} • {} • {} {} • {}",
-                b.name, b.setup.model, payload.link, payload.address, b.doc.material
+                "{} • {}{} • {}",
+                b.name,
+                model_name(&b.setup.model),
+                match payload.link.as_str() {
+                    "Sim" => "",
+                    "USB" => " por USB",
+                    _ => " por Bluetooth",
+                },
+                b.doc.material
             );
             let label = if b.setup.mirror_x {
-                format!("{label} • Saída espelhada")
+                format!("{label} • Espelhado")
             } else {
                 label
             };
@@ -305,25 +317,25 @@ impl Fleet {
         }
         if !simulate {
             let mut details = String::from(if ordered {
-                "Confira a ordem e o material. As máquinas começam em paralelo após a simulação. Cada folha seguinte na mesma máquina exige confirmação.\n"
+                "Confira o material e a ordem das folhas. O programa simula tudo e depois começa. Antes de cada folha nova, ele pergunta se você já a carregou.\n"
             } else {
-                "Confirme material, ferramentas e destinos distintos. As máquinas iniciarão em paralelo após simulação.\n"
+                "Confira se o material está carregado e a lâmina, travada. O programa simula o corte e depois a máquina começa.\n"
             });
             for (_, label, payload) in &plan {
                 details.push_str(&format!("\n{label}\n"));
                 for (index, op) in payload.stages.iter().enumerate() {
                     if index > 0 && op.stage.pause_before {
-                        details.push_str("Pausa para troca e nova inicialização do equipamento\n");
+                        details.push_str("Pausa para trocar a ferramenta\n");
                     }
                     details.push_str(&format!(
-                        "{} caminhos • {}\n",
-                        op.paths.len(),
+                        "{} • {}\n",
+                        crate::ui::count(op.paths.len(), "linha", "linhas"),
                         op.stage.describe()
                     ));
                 }
             }
             if rfd::MessageDialog::new()
-                .set_title("Iniciar produção física?")
+                .set_title("Começar o corte?")
                 .set_description(details)
                 .set_buttons(rfd::MessageButtons::YesNo)
                 .show()
@@ -335,16 +347,21 @@ impl Fleet {
         queue_lanes::start(self, ctx, plan, simulate);
         Ok(())
     }
-    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<String> {
+    /// Resultados que chegaram desde o último quadro, e se cada um falhou.
+    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<(bool, String)> {
         let mut results = vec![];
         for i in (0..self.runs.len()).rev() {
             if self.runs[i].task.is_finished() {
                 let run = self.runs.remove(i);
-                let result = run
-                    .task
-                    .join()
-                    .unwrap_or_else(|_| Err(anyhow::anyhow!("Processo interrompido")));
-                results.push(self.history.record(run.device, run.label, result));
+                let result = run.task.join().unwrap_or_else(|_| {
+                    Err(anyhow::anyhow!(
+                        "O envio parou no meio. Veja a folha antes de enviar de novo."
+                    ))
+                });
+                let failed = result.is_err();
+                let line = self.history.record(run.device, run.label, result);
+                self.outcome = Some((failed, line.clone()));
+                results.push((failed, line));
             }
         }
         if self.busy() {
@@ -417,7 +434,7 @@ impl Operation {
     fn report(&self, number: usize) -> String {
         let (work, idle) = self.distances_mm();
         format!(
-            "Etapa {number} ({}×) • Trabalho {work:.2} mm • Sem corte {idle:.2} mm",
+            "Etapa {number} ({}×): {work:.0} mm de corte e {idle:.0} mm de deslocamento",
             self.stage.passes
         )
     }
@@ -490,7 +507,7 @@ fn validate_profiles(profiles: &[Option<HolderProfile>; 2], base: &Stage) -> Res
             p.apply(&mut stage);
             ensure!(
                 stage.valid_tool() && stage.valid_settings(),
-                "Ajustes inválidos no suporte {}",
+                "Há um valor fora do limite nos ajustes do suporte {}. Confira em Todos os ajustes.",
                 index + 1
             );
         }
@@ -538,7 +555,10 @@ impl CutPreset {
     }
     fn validate(&self) -> Result<()> {
         validate_profiles(&self.holder_profiles, &self.current)?;
-        ensure!(self.version == 1, "Versão de predefinição incompatível");
+        ensure!(
+            self.version == 1,
+            "Esta predefinição foi feita em uma versão mais nova do programa."
+        );
         ensure!(
             MATS.iter().any(|m| m.0 == self.mat) && (0. ..=100.).contains(&self.feed_margin),
             "Base ou avanço inválido"
@@ -1152,27 +1172,27 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
     if doc.marks {
         ensure!(
             doc.registration_valid(),
-            "Confira as dimensões das marcas de registro"
+            "As marcas de registro não cabem na folha. Ajuste em Marcas e impressão."
         );
         ensure!(
             !doc.registration_settings.four || four_marks(&config.model),
-            "{} lê três marcas de registro. Troque o tipo das marcas e imprima a folha de novo.",
-            config.model
+            "A {} lê três marcas de registro, e a página tem quatro. Ajuste em Marcas e impressão e imprima a folha de novo.",
+            model_name(&config.model)
         );
         // Graphtec.py emits TB51,400 and TB53,10 in 20 units/mm.
         let r = doc.registration_settings;
         ensure!(
             r.length == 20. && r.width == 0.5,
-            "O driver exige marcas de 20 mm de comprimento e 0,5 mm de espessura. Ajuste as marcas antes de imprimir."
+            "A máquina procura marcas de 20 mm por 0,5 mm, e as desta página são outras. Ajuste em Marcas e impressão e imprima a folha de novo."
         );
     }
     ensure!(
         MODELS.contains(&config.model.as_str()) && MATS.iter().any(|m| m.0 == config.mat),
-        "Configuração de plotter desconhecida"
+        "Escolha o modelo da máquina e a base antes de enviar."
     );
     ensure!(
         config.action != Action::Print,
-        "Impressão não gera um percurso"
+        "Imprimir não usa a máquina. Escolha Cortar, Desenhar ou Vincar."
     );
     let link = if simulate {
         "Sim"
@@ -1182,23 +1202,31 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
     if !simulate {
         ensure!(
             matches!(link, "USB" | "BLE" | "RFCOMM") && !config.address.trim().is_empty(),
-            "Escolha uma plotter ou informe o endereço Bluetooth"
+            "Nenhuma máquina conectada. Abra Conexão, escolha a máquina e clique em Conectar."
         )
     }
     ensure!(
         (0. ..=100.).contains(&config.finishing.feed_margin),
-        "Margem inválida"
+        "A margem depois do corte vai de 0 a 100 mm."
     );
     ensure!(
         config.stages.is_empty() || config.stages.iter().any(|s| !s.disabled),
-        "Ative ao menos uma etapa"
+        "Todas as etapas estão desligadas. Ligue ao menos uma em Todos os ajustes."
     );
     let mut stages = Vec::new();
     let mut tools = [None; 2];
     let mut seen = std::collections::HashSet::new();
     for (i, (stage, mut selected)) in source_groups(doc, config).enumerate() {
-        ensure!(!selected.is_empty(), "Etapa {} sem caminhos", i + 1);
-        ensure!(stage.valid_tool(), "Ferramenta inválida na etapa {}", i + 1);
+        ensure!(
+            !selected.is_empty(),
+            "A etapa {} não tem nada para cortar. Marque as peças com Todas ou Só a borda e confira os filtros de cor e camada.",
+            i + 1
+        );
+        ensure!(
+            stage.valid_tool(),
+            "A ferramenta da etapa {} não funciona nesse suporte. Troque o suporte ou a lâmina.",
+            i + 1
+        );
         ensure!(
             stage.knife.fits(&config.model, stage.holder),
             "{} não serve no suporte {} da {}",
@@ -1209,7 +1237,7 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         if i > 0 && stage.pause_before {
             ensure!(
                 !config.finishing.feed,
-                "Desative o avanço final para usar pausas entre etapas."
+                "Desligue Avançar material após corte para usar pausas entre etapas."
             );
             tools = [None; 2];
         }
@@ -1226,7 +1254,7 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         );
         ensure!(
             tool.is_none_or(|t| t == required),
-            "Suporte {} exige ferramentas ou profundidades manuais diferentes. Adicione uma pausa antes da troca.",
+            "O suporte {} precisa de duas ferramentas ou profundidades no mesmo trabalho. Ligue a pausa antes da etapa em que a troca acontece.",
             stage.holder
         );
         *tool = Some(required);
@@ -1234,7 +1262,7 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
             selected
                 .iter()
                 .all(|(_, p)| seen.insert(std::ptr::from_ref(*p))),
-            "Filtros sobrepostos na etapa {}. Use passadas para repetir.",
+            "A etapa {} repete linhas que já estão em outra. Mude os filtros. Para cortar duas vezes, aumente as Passadas.",
             i + 1
         );
         // Validate overlapping filters on every source path before dropping duplicates.
@@ -1273,12 +1301,15 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         };
         ensure!(
             paths.iter().flatten().all(|&p| frame.contains(p)),
-            "Caminhos fora da área de corte da página ou das marcas"
+            "Há linhas de corte fora da folha ou da área entre as marcas. Traga as peças para dentro ou aumente a folha."
         );
         if doc.marks {
             let [w, h] = frame.size();
             let zones = doc.registration_zones();
-            ensure!(w > 40. && h > 40., "Página pequena para as marcas");
+            ensure!(
+                w > 40. && h > 40.,
+                "A folha é pequena demais para as marcas de registro."
+            );
             for path in &paths {
                 for line in path.windows(2) {
                     let b = Bounds::between(line[0], line[1]);
@@ -1286,12 +1317,16 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
                         zones.iter().all(|zone| (0..2).any(
                             |axis| b.max[axis] < zone.min[axis] || b.min[axis] > zone.max[axis]
                         )),
-                        "Mantenha livres os cantos das marcas"
+                        "Uma linha de corte passa por cima das marcas de registro. Afaste as peças das áreas sombreadas nos cantos."
                     );
                 }
             }
         }
-        ensure!(stage.valid_settings(), "Ficha inválida na etapa {}", i + 1);
+        ensure!(
+            stage.valid_settings(),
+            "A etapa {} tem força, velocidade, lâmina ou passadas fora do limite.",
+            i + 1
+        );
         let (force, speed) = (force_max(&config.model), speed_max(&config.model));
         ensure!(
             stage.pressure <= force && stage.speed <= speed,
@@ -1322,8 +1357,9 @@ pub(crate) fn driver_ready() -> bool {
     crate::components::root("plotter-libs/usb").is_some()
 }
 fn driver(request: &impl Serialize) -> Result<serde_json::Value> {
-    let target = crate::components::root("plotter-libs/usb")
-        .context("Componente opcional de comunicação com a plotter indisponível")?;
+    let target = crate::components::root("plotter-libs/usb").context(
+        "Esta cópia do Cisnel está sem a parte que fala com a máquina. Baixe o Cisnel.exe completo",
+    )?;
     ensure!(
         target.join("plotter-libs/usb").exists(),
         "A comunicação com a máquina vem no Cisnel.exe completo"
@@ -1493,7 +1529,7 @@ fn simulate_parts(parts: &mut [Job]) -> Result<String> {
         }
         reports.push(report);
     }
-    Ok(reports.join(" • Pausa para troca • "))
+    Ok(reports.join(" • Pausa para trocar a ferramenta • "))
 }
 fn paths(answer: &serde_json::Value) -> usize {
     answer["paths"].as_u64().unwrap_or(0) as usize
@@ -1508,8 +1544,8 @@ fn simulate_job(payload: &mut Job) -> Result<String> {
         "O simulador não gerou comandos"
     );
     Ok(format!(
-        "Corte conferido • {} • {}",
-        crate::ui::count(paths(&preview), "caminho", "caminhos"),
+        "{}, {}",
+        crate::ui::count(paths(&preview), "linha", "linhas"),
         crate::ui::count(
             preview["points"].as_u64().unwrap_or(0) as usize,
             "ponto",
@@ -1520,8 +1556,8 @@ fn simulate_job(payload: &mut Job) -> Result<String> {
 fn send_job(payload: &Job) -> Result<String> {
     let actual = driver(payload)?;
     Ok(format!(
-        "Equipamento pronto • {} • {}",
-        crate::ui::count(paths(&actual), "caminho cortado", "caminhos cortados"),
+        "{} • {}",
+        crate::ui::count(paths(&actual), "linha feita", "linhas feitas"),
         sent_tools(&actual)
     ))
 }
@@ -1700,11 +1736,14 @@ impl App {
                         self.fleet.devices = devices;
                         match self.fleet.devices.len(){
                             0 if link=="BLE"=>"Nenhuma máquina encontrada por Bluetooth. Confira se ela está ligada e por perto.".into(),
-                            0=>"Nenhuma máquina encontrada por USB. Confira energia, cabo e driver.".into(),
+                            0=>"Nenhuma máquina encontrada no USB. Ligue a máquina, confira o cabo e procure de novo.".into(),
                             n=>format!("{} por {link}. A busca não confere o material nem se a máquina está pronta.", crate::ui::count(n, "máquina encontrada", "máquinas encontradas"))
                         }
                     }
-                    Err(e) => format!("Falha na busca por {link} • {e:#}"),
+                    Err(e) => format!(
+                        "A busca por {link} não deu certo. {}",
+                        crate::plain::explain(&e)
+                    ),
                 }
             }
         }
@@ -1755,7 +1794,7 @@ impl App {
             ui.add(
                 egui::TextEdit::singleline(&mut cfg.address)
                     .desired_width(f32::INFINITY)
-                    .hint_text("Endereço Bluetooth da plotter"),
+                    .hint_text("Endereço Bluetooth da máquina"),
             );
         }
         if cfg.link != "Sim" && !cfg.address.trim().is_empty() {
@@ -1840,7 +1879,7 @@ impl App {
         ui.check(&mut cfg.inner_first, "Priorizar cortes internos")
             .on_hover_text("Em cada etapa de corte, prioriza caminhos contidos em contornos fechados, mesmo entre camadas. Mantém a ordem das etapas.");
         ui.check(&mut cfg.optimize_travel, "Reduzir deslocamentos entre caminhos")
-            .on_hover_text("Reordena caminhos na mesma etapa quando reduz o percurso em vazio. Preserva o sentido e a prioridade dos cortes internos.");
+            .on_hover_text("Muda a ordem das linhas para a lâmina andar menos entre uma e outra. Os cortes de dentro continuam primeiro.");
         heading(ui, "Etapas da folha");
         note(
             ui,
@@ -2294,7 +2333,7 @@ mod tests {
         let plan = job(&doc, &Setup::default(), true)?;
         // Zero-area path runs first. Three passes of 6 + 5 mm, a 10 mm gap and two 5 mm returns.
         assert_eq!(plan.stages[0].distances_mm(), (33., 20.));
-        assert!(plan.stages[0].report(2).contains("Etapa 2 (3×)"));
+        assert!(plan.stages[0].report(2).contains("Etapa 2 (3×):"));
         Ok(())
     }
 
@@ -2361,7 +2400,7 @@ mod tests {
                 .err()
                 .unwrap()
                 .to_string()
-                .contains("Filtros sobrepostos")
+                .contains("repete linhas")
         );
         setup.stages.clear();
         for action in [Action::Draw, Action::Score] {
@@ -2770,7 +2809,7 @@ mod tests {
         );
         if std::path::Path::new("target/plotter-libs/usb").exists() {
             let result = run_job(payload)?;
-            assert!(result.contains("3 caminhos"), "{result}");
+            assert!(result.contains("3 linhas"), "{result}");
         }
         let mut paused = setup.clone();
         paused.stages[1].holder = paused.stages[0].holder;
@@ -2780,7 +2819,7 @@ mod tests {
         let split = job(&doc, &paused, true)?;
         assert_eq!(split.parts().len(), 2);
         if std::path::Path::new("target/plotter-libs/usb").exists() {
-            assert!(run_job(job(&doc, &paused, true)?)?.contains("Pausa para troca"));
+            assert!(run_job(job(&doc, &paused, true)?)?.contains("Pausa para trocar"));
         }
         paused.finishing.feed = true;
         assert!(job(&doc, &paused, true).is_err());
@@ -2810,7 +2849,7 @@ mod tests {
                 let Finish::Simulated(result) = run.task.join().unwrap()? else {
                     panic!("Resultado inesperado para simulação");
                 };
-                assert!(result.contains("Corte conferido"), "{result}");
+                assert!(result.contains(" linha"), "{result}");
             }
         }
         Ok(())

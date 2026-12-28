@@ -21,11 +21,11 @@ impl Fleet {
             };
             ensure!(
                 w <= max_width,
-                "Painel {name}: a base ou folha excede a largura da máquina."
+                "Painel {name}: a base ou a folha é mais larga que a máquina."
             );
             ensure!(
                 doc.size[0] <= w && doc.size[1] <= h,
-                "Painel {name}: a página excede a base."
+                "Painel {name}: a folha é maior que a base."
             );
             job(&doc, &self.setup, true).with_context(|| format!("Painel {name}"))?;
             pending.push(Batch {

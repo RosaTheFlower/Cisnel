@@ -69,5 +69,5 @@ def open_usbprint(vid, pid):
     if not paths:
         return None
     if len(paths) != 1:
-        raise ValueError("Mais de uma máquina USBPRINT do mesmo modelo. Conecte uma por vez.")
+        raise ValueError("Há duas máquinas do mesmo modelo no USB. Deixe só uma conectada.")
     return _UsbPrint(paths[0], vid, pid)

@@ -293,7 +293,7 @@ pub(crate) fn finish() {
     if let Err(e) = done {
         rfd::MessageDialog::new()
             .set_title("Atualização do Cisnel")
-            .set_description(format!("{e:#}."))
+            .set_description(crate::plain::explain(&e))
             .show();
     }
 }
@@ -353,7 +353,7 @@ impl App {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(e) => {
-                up.answer = e.to_string();
+                up.answer = crate::plain::explain(&e.into());
                 up.stage = Stage::Offer(new);
                 return;
             }
@@ -391,7 +391,7 @@ impl App {
             (News::Found(Ok(None)), _) if up.asked => {
                 up.answer = "Você já tem a versão mais nova.".into();
             }
-            (News::Found(Err(e)), _) if up.asked => up.answer = format!("{e:#}."),
+            (News::Found(Err(e)), _) if up.asked => up.answer = crate::plain::explain(&e),
             // Sem ninguém esperando, uma procura sem resultado não interrompe.
             (News::Found(_), _) => {}
             (News::Loaded(Ok(file)), Stage::Loading(new)) => {
@@ -405,7 +405,7 @@ impl App {
             }
             (News::Loaded(Err(e)), Stage::Loading(new)) => {
                 if !up.stop.load(Ordering::Relaxed) {
-                    up.answer = format!("{e:#}.");
+                    up.answer = crate::plain::explain(&e);
                     up.open = true;
                 }
                 up.stage = Stage::Offer(new);

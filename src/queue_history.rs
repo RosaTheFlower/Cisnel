@@ -147,10 +147,12 @@ impl History {
             device
         };
         let detail = match result {
-            Ok(Finish::Simulated(text)) => format!("Simulação • {text}"),
-            Ok(Finish::Sent(text)) => format!("Envio • {text}"),
-            Ok(Finish::Cancelled(text)) => format!("Cancelado • {text}"),
-            Err(error) => format!("Falha: {error:#}"),
+            Ok(Finish::Simulated(text)) => {
+                format!("Simulação concluída, nada foi cortado • {text}")
+            }
+            Ok(Finish::Sent(text)) => format!("Trabalho terminado • {text}"),
+            Ok(Finish::Cancelled(text)) => format!("Cancelado por você • {text}"),
+            Err(error) => format!("Não deu certo • {}", crate::plain::explain(&error)),
         };
         let line = format!("{label} • {detail}");
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

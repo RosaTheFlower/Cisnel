@@ -127,7 +127,7 @@ impl App {
                         app.message = format!(
                             "Aplique • {} para corte • {}",
                             crate::ui::count(count, "contorno", "contornos"),
-                            crate::ui::count(skipped, "percurso ignorado", "percursos ignorados")
+                            crate::ui::count(skipped, "linha ignorada", "linhas ignoradas")
                         );
                         Ok(())
                     });

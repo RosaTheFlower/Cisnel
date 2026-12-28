@@ -343,7 +343,7 @@ impl Session {
                     self.photo = Some(photo);
                     self.version += 1;
                 }
-                Ok(Err(e)) => self.error = Some(format!("{e:#}")),
+                Ok(Err(e)) => self.error = Some(crate::plain::explain(&e)),
                 Err(_) => self.error = Some("Não foi possível abrir a imagem.".into()),
             }
         }
@@ -598,7 +598,7 @@ impl App {
                         return;
                     }
                 }
-                Err(e) => session.error = Some(format!("{e:#}")),
+                Err(e) => session.error = Some(crate::plain::explain(&e)),
             }
         }
         session.advance(ctx);

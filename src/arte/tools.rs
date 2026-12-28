@@ -732,7 +732,7 @@ impl App {
     /// Avisa na faixa de baixo em vez de abrir uma janela no meio do traço.
     pub(super) fn try_art(&mut self, f: impl FnOnce(&mut Self) -> Result<()>) {
         if let Err(e) = f(self) {
-            self.message = format!("{e:#}");
+            self.message = crate::plain::explain(&e);
         }
     }
     pub(super) fn chosen_layers(&mut self) -> Vec<u32> {

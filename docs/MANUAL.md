@@ -76,6 +76,14 @@ A aba **Avançado** pinta e edita imagens em camadas, uma prancheta por vez. Que
 - **Recortar** muda o tamanho da prancheta. **Ver** abre o histórico e o histograma.
 - Abre e grava **PSD** e **ORA** com as camadas. A resolução de fábrica é 150 dpi e muda no menu com o nome da prancheta.
 
+## Informações da foto
+
+Selecione uma foto, ou uma forma com uma foto vinculada, e clique no ícone de **i** no índice da direita. O mesmo painel é o último item do botão direito na foto.
+
+- **Resumo** traz arquivo, resolução original e atual, DPI na folha, qualidade para imprimir, tamanho, X e Y, transparência e a paleta. Clique em um valor ou em uma cor para copiar.
+- **Metadados** traz câmera, data, lente e exposição, quando o arquivo tem. Vale para fotos importadas a partir da 0.17.0.
+- O lugar em que a foto foi tirada só aparece na hora. Ele não é gravado no projeto.
+
 ## Imprimir e cortar
 
 1. Em **Folha e base**, escolha a máquina, a base e o tamanho.

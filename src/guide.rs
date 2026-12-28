@@ -34,11 +34,18 @@ impl App {
                 Ok(devices) => {
                     guide.devices = devices;
                     if guide.devices.is_empty() {
-                        guide.diagnostic = format!("Nenhuma máquina encontrada por {transport}.");
+                        guide.diagnostic = if guide.bluetooth {
+                            "Nenhuma máquina encontrada por Bluetooth. Ligue a máquina, chegue mais perto e procure de novo.".into()
+                        } else {
+                            "Nenhuma máquina encontrada no USB. Ligue a máquina, confira o cabo e procure de novo.".into()
+                        };
                     }
                 }
                 Err(error) => {
-                    guide.diagnostic = format!("Falha na busca por {transport} • {error:#}")
+                    guide.diagnostic = format!(
+                        "A busca por {transport} não deu certo. {}",
+                        crate::plain::explain(&error)
+                    )
                 }
             }
         }

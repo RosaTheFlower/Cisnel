@@ -5,7 +5,7 @@ fn assign(batch: &mut Batch, target: &Setup) -> Result<()> {
     ensure!(
         matches!(target.link.as_str(), "USB" | "BLE" | "RFCOMM")
             && !target.address.trim().is_empty(),
-        "Escolha uma máquina com endereço antes de atribuir."
+        "Conecte uma máquina antes de atribuir o trabalho a ela."
     );
     let mut next = batch.setup.clone();
     next.model.clone_from(&target.model);
@@ -21,11 +21,11 @@ fn assign(batch: &mut Batch, target: &Setup) -> Result<()> {
     };
     ensure!(
         w <= max_width,
-        "A base ou folha salva excede a largura da máquina."
+        "A base ou a folha deste trabalho é mais larga que a máquina."
     );
     ensure!(
         batch.doc.size[0] <= w && batch.doc.size[1] <= h,
-        "A página excede a base salva."
+        "A folha deste trabalho é maior que a base."
     );
     job(&batch.doc, &next, true)?;
     batch.setup = next;

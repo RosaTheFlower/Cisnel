@@ -63,8 +63,8 @@ fn palette(points: &[Color]) -> Vec<(Color, f64)> {
     for c in points {
         let (n, sum) = bins.entry(c.map(|v| v >> 4)).or_default();
         *n += 1.;
-        for i in 0..3 {
-            sum[i] += f64::from(c[i]);
+        for (total, v) in sum.iter_mut().zip(c) {
+            *total += f64::from(*v);
         }
     }
     let bins: Vec<(f64, [f64; 3])> = (bins.into_values())
@@ -93,8 +93,8 @@ fn palette(points: &[Color]) -> Vec<(Color, f64)> {
                 .min_by(|&a, &b| apart(means[a], *c).total_cmp(&apart(means[b], *c)))
                 .unwrap();
             sums[near].0 += n;
-            for i in 0..3 {
-                sums[near].1[i] += c[i] * n;
+            for (total, v) in sums[near].1.iter_mut().zip(c) {
+                *total += v * n;
             }
         }
         for (i, (n, sum)) in sums.into_iter().enumerate() {

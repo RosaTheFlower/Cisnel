@@ -385,7 +385,7 @@ impl App {
                         .set_buttons(rfd::MessageButtons::YesNo).show();
                     if restore == rfd::MessageDialogResult::Yes {
                         if let Err(e) = snapshot.restore(self) {
-                            self.error = Some(e.to_string());
+                            self.error = Some(crate::plain::explain(&e));
                             continue;
                         }
                         if let Some(old) = self.recovery.take() {

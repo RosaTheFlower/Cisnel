@@ -384,7 +384,7 @@ fn offline_driver_and_operation_filters() -> Result<()> {
     assert!(plotter::job(&doc, &setup, false).is_err());
     if std::path::Path::new("target/plotter-libs/usb").exists() {
         let result = plotter::run_job(plotter::job(&doc, &setup, true)?)?;
-        assert!(result.contains("2 caminhos"), "{result}");
+        assert!(result.contains("2 linhas"), "{result}");
         doc.size = [210., 297.];
         doc.marks = true;
         doc.shapes[0].translate([40., 40.]);

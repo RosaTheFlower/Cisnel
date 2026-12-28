@@ -18,7 +18,7 @@ fn validate_snapshot(batch: &Batch) -> Result<()> {
     );
     ensure!(
         MODELS.contains(&batch.setup.model.as_str()),
-        "Modelo de plotter desconhecido"
+        "O modelo de máquina deste trabalho não existe nesta versão"
     );
     // Includes disabled stages and both holder profiles.
     CutPreset::capture(&batch.doc, &batch.setup).validate()
