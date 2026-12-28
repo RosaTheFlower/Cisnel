@@ -27,7 +27,9 @@ struct BleedView {
     rule: (Option<f64>, bool),
     shapes: Vec<Shape>,
     made: Arc<Vec<Shape>>,
-    task: Option<std::thread::JoinHandle<Vec<Shape>>>,
+    /// A borda de cada peça alargada, que a sangria esconderia.
+    edges: Arc<Vec<Path>>,
+    task: Option<std::thread::JoinHandle<(Vec<Shape>, Vec<Path>)>>,
 }
 
 pub(crate) struct State {
@@ -719,13 +721,14 @@ impl App {
         if view.task.as_ref().is_some_and(|t| t.is_finished())
             && let Some(task) = view.task.take()
         {
-            view.made = Arc::new(task.join().unwrap_or_default());
+            let (made, edges) = task.join().unwrap_or_default();
+            (view.made, view.edges) = (Arc::new(made), Arc::new(edges));
         }
         let rule = (self.doc.bleed, self.doc.bleed_keep.shapes);
         if view.task.is_none() && (view.rule != rule || view.shapes != self.doc.shapes) {
             view.rule = rule;
             view.shapes = self.doc.shapes.clone();
-            view.made = Default::default();
+            (view.made, view.edges) = Default::default();
             let page = Doc {
                 bleed: self.doc.bleed,
                 bleed_keep: self.doc.bleed_keep,
@@ -733,7 +736,11 @@ impl App {
                 ..Default::default()
             };
             view.task = Some(std::thread::spawn(move || {
-                page.bleed_shapes().into_iter().map(|(_, s)| s).collect()
+                let made = page.bleed_shapes();
+                let edges = (made.iter())
+                    .flat_map(|(i, _)| page.shapes[*i].art_paths().into_owned())
+                    .collect();
+                (made.into_iter().map(|(_, s)| s).collect(), edges)
             }));
         }
         if view.task.is_some() {
@@ -742,6 +749,9 @@ impl App {
         self.images.bled = (view.made.iter())
             .filter_map(|s| s.raster.clone())
             .collect();
+    }
+    pub(crate) fn bleed_edges(&self) -> Arc<Vec<Path>> {
+        self.edit.bleed.edges.clone()
     }
     pub(crate) fn bleed_preview(&self) -> Arc<Vec<Shape>> {
         self.edit.bleed.made.clone()

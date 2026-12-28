@@ -822,6 +822,7 @@ impl App {
             let mut keep = self.doc.bleed_keep.safe();
             // Projetos antigos só guardavam a largura da sangria ligada.
             keep.width = bleed.unwrap_or(keep.width);
+            let was = (bleed, keep);
             let mut on = bleed.is_some();
             if ui
                 .check(&mut on, "Sangria na impressão")
@@ -848,7 +849,7 @@ impl App {
                     "A sangria aparece na folha como sai na impressão. Em peças com contorno, ela usa a cor dele.",
                 );
             }
-            if (bleed, keep) != (self.doc.bleed, self.doc.bleed_keep.safe()) {
+            if (bleed, keep) != was {
                 // Um arraste do controle vale um só passo no histórico.
                 if self.doc.bleed.is_some() != bleed.is_some()
                     || self.doc.bleed_keep.shapes != keep.shapes

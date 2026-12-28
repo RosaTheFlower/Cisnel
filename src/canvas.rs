@@ -2891,6 +2891,17 @@ impl App {
                     p.line_segment([c - d, c + d], Stroke::new(1.4_f32, SELECAO));
                 }
             }
+            if self.gesture.is_none() {
+                // Onde a peça acaba de verdade. A linha é só da tela.
+                for edge in self.bleed_edges().iter() {
+                    let line: Vec<_> = edge.iter().map(|&q| view.screen(q)).collect();
+                    if p.clip_rect().intersects(Rect::from_points(&line)) {
+                        let under = Stroke::new(2_f32, Color32::from_black_alpha(70));
+                        p.add(egui::Shape::line(line.clone(), under));
+                        p.add(egui::Shape::line(line, Stroke::new(1_f32, Color32::WHITE)));
+                    }
+                }
+            }
             if self.panel != Panel::Cut && !self.doc.guides.hidden {
                 let active = match self.gesture {
                     Some(Gesture::Guide(axis, index)) => Some((axis, index)),
