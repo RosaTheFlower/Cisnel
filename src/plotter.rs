@@ -2,6 +2,11 @@
 use super::*;
 #[path = "coincident_cuts.rs"]
 mod coincident_cuts;
+#[path = "cut_areas.rs"]
+mod cut_areas;
+#[path = "cut_areas_ui.rs"]
+mod cut_areas_ui;
+pub(crate) use cut_areas::Areas;
 #[path = "device_status.rs"]
 mod device_status;
 #[path = "guide.rs"]
@@ -187,6 +192,10 @@ pub struct Setup {
     stages: Vec<Stage>,
     #[serde(default)]
     holder_profiles: [Option<HolderProfile>; 2],
+    /// Áreas ligadas, só em um trabalho pronto para enviar ou para a fila. As do projeto
+    /// aberto ficam em [`Areas`] e não são gravadas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    areas: Vec<cut_areas::CutArea>,
 }
 impl Default for Setup {
     fn default() -> Self {
@@ -211,6 +220,7 @@ impl Default for Setup {
             stages: vec![],
             holder_profiles: Default::default(),
             layer: None,
+            areas: vec![],
         }
     }
 }
@@ -336,6 +346,10 @@ impl Fleet {
                 format!("{label} • Espelhado")
             } else {
                 label
+            };
+            let label = match b.setup.areas.len() {
+                0 => label,
+                n => format!("{label} • {}", cut_areas_ui::lit(n)),
             };
             plan.push((device, label, payload));
         }
@@ -511,6 +525,12 @@ struct Stage {
     speed: f64,
     pressure: u8,
     passes: u8,
+    /// A área de onde vieram os valores, só na memória.
+    #[serde(skip)]
+    area: Option<u32>,
+    /// Etapa de origem, para juntar o que ela dividiu.
+    #[serde(skip)]
+    source: usize,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct HolderProfile {
@@ -667,6 +687,12 @@ impl CutPreset {
     }
 }
 impl Stage {
+    /// O que precisa estar no suporte. A profundidade só conta quando é regulada à mão.
+    fn tool(&self) -> (Action, bool, Knife, u8) {
+        let set = self.auto || self.knife == Knife::Rotary || self.action == Action::Draw;
+        let blade = if set { 0 } else { self.blade };
+        (self.action, self.auto, self.knife, blade)
+    }
     fn valid_tool(&self) -> bool {
         (1..=2).contains(&self.holder)
             && (!self.auto || (self.holder == 1 && self.action == Action::Cut))
@@ -700,8 +726,12 @@ impl Stage {
                 )
             })
             .unwrap_or("Todas as cores".into());
+        let area = self
+            .area
+            .map(|n| format!("Área {n} • "))
+            .unwrap_or_default();
         format!(
-            "{} • {} • {} • suporte {}{} • força {} • veloc. {} • lâmina {} • {}×",
+            "{area}{} • {} • {} • suporte {}{} • força {} • veloc. {} • lâmina {} • {}×",
             self.action.name(),
             color,
             self.layer
@@ -856,10 +886,7 @@ pub(crate) fn on_sheet(s: &Shape, size: Pt) -> bool {
         low < size[k] && high > 0. || low == high && (0. ..=size[k]).contains(&low)
     })
 }
-fn source_groups<'a>(
-    doc: &'a Doc,
-    config: &Setup,
-) -> impl Iterator<Item = (Stage, Vec<(&'a Shape, &'a Path)>)> {
+fn source_groups<'a>(doc: &'a Doc, config: &Setup) -> Vec<(Stage, Vec<(&'a Shape, &'a Path)>)> {
     let mut all = output::cut_paths(doc);
     // Uma peça ao lado da folha espera a vez dela e não vai para a máquina.
     // A medida vale para a peça inteira, então é feita uma vez por peça e não por caminho.
@@ -873,9 +900,11 @@ fn source_groups<'a>(
     let profiles = config.holder_profiles.clone();
     let depth = autoblade(&config.model);
     let cricut = cricut(&config.model);
-    stages
+    let mut groups: Vec<_> = stages
         .into_iter()
-        .flat_map(move |stage| {
+        .enumerate()
+        .flat_map(move |(source, mut stage)| {
+            stage.source = source;
             let (primary, other): (Vec<_>, Vec<_>) = all
                 .iter()
                 .copied()
@@ -900,17 +929,26 @@ fn source_groups<'a>(
             }
             groups
         })
-        .map(move |(mut stage, paths)| {
-            if stage.action == Action::Cut
-                && !cricut
-                && (1..=2).contains(&stage.holder)
-                && let Some(profile) = &profiles[usize::from(stage.holder - 1)]
-            {
-                profile.apply(&mut stage);
-            }
-            stage.auto &= depth;
-            (stage, paths)
-        })
+        .collect();
+    let areas = !config.areas.is_empty();
+    if areas {
+        groups = cut_areas::split(doc, config, groups);
+    }
+    for (stage, _) in &mut groups {
+        if stage.area.is_none()
+            && !cricut
+            && stage.action == Action::Cut
+            && (1..=2).contains(&stage.holder)
+            && let Some(profile) = &profiles[usize::from(stage.holder - 1)]
+        {
+            profile.apply(stage);
+        }
+        stage.auto &= depth;
+    }
+    if areas {
+        cut_areas::pause_for_tools(&mut groups);
+    }
+    groups
 }
 fn prepare_paths(config: &Setup, stage: &Stage, paths: &mut Vec<(&Shape, &Path)>) {
     if config.deduplicate_cuts && stage.action == Action::Cut && paths.len() > 1 {
@@ -929,10 +967,12 @@ fn groups<'a>(
     doc: &'a Doc,
     config: &Setup,
 ) -> impl Iterator<Item = (Stage, Vec<(&'a Shape, &'a Path)>)> {
-    source_groups(doc, config).map(move |(stage, mut paths)| {
-        prepare_paths(config, &stage, &mut paths);
-        (stage, paths)
-    })
+    source_groups(doc, config)
+        .into_iter()
+        .map(move |(stage, mut paths)| {
+            prepare_paths(config, &stage, &mut paths);
+            (stage, paths)
+        })
 }
 pub fn travel_mm(doc: &Doc, config: &Setup) -> f64 {
     groups(doc, config)
@@ -991,7 +1031,10 @@ fn smart_route(
 }
 /// Traços acrescentados e quantos cantos ficaram sem espaço.
 pub fn smart_extras(doc: &Doc, config: &Setup) -> (Vec<Path>, usize) {
-    if config.stages.iter().all(|s| !s.knife.special()) && !config.knife.special() {
+    if config.stages.iter().all(|s| !s.knife.special())
+        && !config.knife.special()
+        && config.areas.iter().all(|a| !a.knife.special())
+    {
         return Default::default();
     }
     let mut out = (vec![], 0);
@@ -1074,9 +1117,10 @@ enum GroupBy {
     LayerColor,
 }
 impl Setup {
-    /// Sem etapas, filtros nem espelhamento: só os ajustes da ficha.
+    /// Sem etapas, áreas, filtros nem espelhamento: só os ajustes da ficha.
     pub(crate) fn plain(&mut self) {
         self.stages.clear();
+        self.areas.clear();
         self.mirror_x = false;
         self.action = Action::Cut;
         self.layer = None;
@@ -1093,6 +1137,7 @@ impl Setup {
             p.pressure = p.pressure.min(force);
             p.speed = p.speed.min(speed);
         }
+        self.fit_areas();
     }
     pub(crate) fn has_cut_overrides(&self) -> bool {
         !self.stages.is_empty() || self.holder_profiles.iter().any(Option::is_some)
@@ -1183,6 +1228,8 @@ impl Setup {
             speed: doc.speed,
             pressure: doc.pressure,
             passes: doc.passes,
+            area: None,
+            source: 0,
         }
     }
     pub fn filters(&mut self, ui: &mut egui::Ui, doc: &Doc) {
@@ -1246,6 +1293,7 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
     );
     doc.validate()?;
     validate_profiles(&config.holder_profiles, &config.current(doc))?;
+    cut_areas::validate(doc, config)?;
     if doc.marks {
         ensure!(
             doc.registration_valid(),
@@ -1293,7 +1341,28 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
     let mut stages = Vec::new();
     let mut tools = [None; 2];
     let mut seen = std::collections::HashSet::new();
-    for (i, (stage, mut selected)) in source_groups(doc, config).enumerate() {
+    let mut unseen = |i: usize, paths: &[(&Shape, &Path)]| {
+        ensure!(
+            paths
+                .iter()
+                .all(|(_, p)| seen.insert(std::ptr::from_ref(*p))),
+            "A etapa {} repete linhas que já estão em outra. Mude os filtros. Para cortar duas vezes, aumente as Passadas.",
+            i + 1
+        );
+        Ok(())
+    };
+    let areas = !config.areas.is_empty();
+    if areas {
+        // As áreas tiram as linhas repetidas antes. O conflito entre etapas se vê sem elas.
+        let whole = source_groups(doc, &config.general());
+        for (i, (_, paths)) in whole.iter().enumerate() {
+            unseen(i, paths)?;
+        }
+    }
+    for (i, (stage, mut selected)) in source_groups(doc, config).into_iter().enumerate() {
+        let who = stage
+            .area
+            .map_or_else(|| format!("etapa {}", i + 1), |n| format!("Área {n}"));
         ensure!(
             !selected.is_empty(),
             "A etapa {} não tem nada para cortar. Marque as peças com Todas ou Só a borda e confira os filtros de cor e camada.",
@@ -1301,8 +1370,7 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         );
         ensure!(
             stage.valid_tool(),
-            "A ferramenta da etapa {} não funciona nesse suporte. Troque o suporte ou a lâmina.",
-            i + 1
+            "A ferramenta da {who} não funciona nesse suporte. Troque o suporte ou a lâmina."
         );
         ensure!(
             stage.knife.fits(&config.model, stage.holder),
@@ -1313,35 +1381,26 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         );
         if i > 0 && stage.pause_before {
             ensure!(
+                !areas || !config.finishing.feed,
+                "O corte para no meio, para trocar ou regular a lâmina. Desligue Avançar material após corte ou use a mesma lâmina nas áreas."
+            );
+            ensure!(
                 !config.finishing.feed,
                 "Desligue Avançar material após corte para usar pausas entre etapas."
             );
             tools = [None; 2];
         }
         let tool = &mut tools[usize::from(stage.holder - 1)];
-        let required = (
-            stage.action,
-            stage.auto,
-            stage.knife,
-            if stage.auto || stage.knife == Knife::Rotary || stage.action == Action::Draw {
-                0
-            } else {
-                stage.blade
-            },
-        );
+        let required = stage.tool();
         ensure!(
             tool.is_none_or(|t| t == required),
             "O suporte {} precisa de duas ferramentas ou profundidades no mesmo trabalho. Ligue a pausa antes da etapa em que a troca acontece.",
             stage.holder
         );
         *tool = Some(required);
-        ensure!(
-            selected
-                .iter()
-                .all(|(_, p)| seen.insert(std::ptr::from_ref(*p))),
-            "A etapa {} repete linhas que já estão em outra. Mude os filtros. Para cortar duas vezes, aumente as Passadas.",
-            i + 1
-        );
+        if !areas {
+            unseen(i, &selected)?;
+        }
         // Validate overlapping filters on every source path before dropping duplicates.
         prepare_paths(config, &stage, &mut selected);
         let mut stage = stage;
@@ -1401,15 +1460,13 @@ pub fn job(doc: &Doc, config: &Setup, simulate: bool) -> Result<Job> {
         }
         ensure!(
             stage.valid_settings(),
-            "A etapa {} tem força, velocidade, lâmina ou passadas fora do limite.",
-            i + 1
+            "A {who} tem força, velocidade, lâmina ou passadas fora do limite."
         );
         let (force, speed) = (force_max(&config.model), speed_max(&config.model));
         ensure!(
             stage.pressure <= force && stage.speed <= speed,
-            "A {} vai até força {force} e velocidade {speed}. Confira a etapa {}.",
-            model_name(&config.model),
-            i + 1
+            "A {} vai até força {force} e velocidade {speed}. Confira a {who}.",
+            model_name(&config.model)
         );
         stages.push(Operation { stage, paths });
     }
@@ -1695,11 +1752,12 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
 }
 impl App {
     pub fn cut_document(&self) -> std::borrow::Cow<'_, Doc> {
-        crate::send_actions::outlined_document(scoped_document(
-            &self.doc,
-            &self.sel,
-            self.fleet.selection_only,
-        ))
+        self.cut_pieces(!self.live_areas().is_empty())
+    }
+    /// Com `apart`, cada borda unida é uma peça, e cada uma pode cair em uma área.
+    fn cut_pieces(&self, apart: bool) -> std::borrow::Cow<'_, Doc> {
+        let doc = scoped_document(&self.doc, &self.sel, self.fleet.selection_only);
+        crate::send_actions::outlined_pieces(doc, apart)
     }
 
     pub(crate) fn batch(&self) -> Batch {
@@ -1716,7 +1774,7 @@ impl App {
                 let page = self.cut_document();
                 page.board_doc(page.board()).settled().into_owned()
             },
-            setup: self.fleet.setup.clone(),
+            setup: self.send_setup().into_owned(),
         }
     }
     pub fn send_options(&mut self, ui: &mut egui::Ui) {
@@ -1782,7 +1840,7 @@ impl App {
             }
         }
         ui.collapsing("Simular por passada", |ui| {
-            match job(&self.cut_document(), &self.fleet.setup, true) {
+            match job(&self.cut_document(), &self.send_setup(), true) {
                 Ok(plan) => plan.preview(ui, &mut self.fleet.preview_step),
                 Err(error) => note(ui, &error.to_string()),
             }

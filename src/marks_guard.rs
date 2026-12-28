@@ -178,7 +178,9 @@ impl App {
             // Estes ajustes ficam em Todos os ajustes, que a Cricut não tem.
             self.fleet.setup.mirror_x = false;
             self.fleet.selection_only = false;
+            self.areas.close();
         }
+        self.areas.fit(&model);
         let strong = self.doc.pressure > force || self.doc.speed > speed;
         let marks = self.locked_marks()
             && self.doc.marks

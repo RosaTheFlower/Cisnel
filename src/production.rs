@@ -305,13 +305,13 @@ impl App {
         self.marks_notice(ui);
         self.fleet.setup.filters(ui, &self.doc);
         let cut_doc = self.cut_document();
-        let paths = plotter::selected_paths(&cut_doc, &self.fleet.setup);
+        let paths = plotter::selected_paths(&cut_doc, &self.send_setup());
         note(
             ui,
             &format!(
                 "{} • {:.2} m com as passadas",
                 crate::ui::count(paths.len(), "caminho", "caminhos"),
-                plotter::travel_mm(&cut_doc, &self.fleet.setup) / 1000.
+                plotter::travel_mm(&cut_doc, &self.send_setup()) / 1000.
             )
             .replace('.', ","),
         );
@@ -605,6 +605,7 @@ impl App {
         }
         self.clip_requests(ctx);
         self.sync_studio();
+        self.areas.prune(&self.doc);
         if !self.background_open() && !self.finder.open && !self.help.asking && !self.help.book {
             self.shortcuts(ctx);
         }

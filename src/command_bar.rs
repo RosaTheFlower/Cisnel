@@ -256,6 +256,7 @@ impl App {
             let on = open == Some(n);
             let res = ui.interact(r, ui.id().with(mark), Sense::click());
             crate::help::info(&res, || {
+                let name = format!("Aba {name}");
                 egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
             });
             let hot = motion::fade(ui.ctx(), res.id.with("ponteiro"), res.hovered() && !on);
@@ -406,8 +407,8 @@ impl App {
     fn command_row(&mut self, ui: &mut Ui) {
         let some = !self.sel.is_empty();
         for (cmd, icon, label, enabled) in [
-            (0, Icon::Undo, "Desfazer • Ctrl+Z", !self.undo.is_empty()),
-            (1, Icon::Redo, "Refazer • Ctrl+Y", !self.redo.is_empty()),
+            (0, Icon::Undo, "Desfazer • Ctrl+Z", self.can_step(true)),
+            (1, Icon::Redo, "Refazer • Ctrl+Y", self.can_step(false)),
         ] {
             if command_icon(ui, icon, label, false, enabled).clicked() {
                 self.command(cmd);

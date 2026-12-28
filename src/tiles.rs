@@ -698,6 +698,7 @@ impl App {
         }
     }
     pub(crate) fn enqueue_panels(&mut self, pages: Vec<(String, Doc)>) -> Result<()> {
+        self.areas_stay()?;
         let total = pages.len();
         let count = self.fleet.queue_tiles(pages)?;
         self.message = format!(

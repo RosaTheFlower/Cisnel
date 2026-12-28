@@ -330,8 +330,8 @@ impl App {
         let any = !self.doc.shapes.is_empty() || self.arte.open;
         let paste = !self.clipboard.is_empty() || self.arte.open;
         for (cmd, label, keys, enabled) in [
-            (0, "Desfazer", "Ctrl+Z", !self.undo.is_empty()),
-            (1, "Refazer", "Ctrl+Y", !self.redo.is_empty()),
+            (0, "Desfazer", "Ctrl+Z", self.can_step(true)),
+            (1, "Refazer", "Ctrl+Y", self.can_step(false)),
             (2, "Recortar", "Ctrl+X", some),
             (3, "Copiar", "Ctrl+C", some),
             (4, "Colar", "Ctrl+V", true),

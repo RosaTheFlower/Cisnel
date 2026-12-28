@@ -366,6 +366,8 @@ struct App {
     ratio: bool,
     warp: f64,
     fleet: plotter::Fleet,
+    /// Áreas de corte deste arquivo. Não são gravadas.
+    areas: plotter::Areas,
     jobs_log: Vec<String>,
     station: String,
     materials: Vec<import::Material>,
@@ -494,6 +496,7 @@ impl Default for App {
             update: Default::default(),
             restart: false,
             smart: Default::default(),
+            areas: Default::default(),
             pressing: false,
             held: false,
         }
@@ -518,6 +521,9 @@ impl App {
         }
     }
     fn history(&mut self, back: bool) {
+        if self.areas_history(back) {
+            return;
+        }
         self.live.end();
         let (from, to) = if back {
             (&mut self.undo, &mut self.redo)
@@ -713,6 +719,7 @@ impl App {
         self.close_studio();
         self.arte.leave_board();
         self.tab_token = Arc::default();
+        self.areas = Default::default();
         self.undo.clear();
         self.redo.clear();
         self.sel.clear();
@@ -754,6 +761,9 @@ impl App {
     fn take_file(&mut self, path: PathBuf, content: Content) -> Result<()> {
         // Só a arte que ocupa uma aba nova dá nome a ela.
         let names_tab = self.pristine() && self.redo.is_empty();
+        if names_tab {
+            self.areas = Default::default();
+        }
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string());
         self.desktop.home = false;
         self.workspace.library = false;

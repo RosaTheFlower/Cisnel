@@ -105,6 +105,7 @@ struct Asset {
 struct Tab {
     tab_token: Arc<()>,
     setup: plotter::Setup,
+    areas: plotter::Areas,
     layout: tiles::Layout,
     dimensions: Option<(Pt, f64)>,
     media: media::Media,
@@ -164,6 +165,7 @@ impl App {
         swap(&mut self.layout, &mut tab.layout);
         swap(&mut self.media, &mut tab.media);
         swap(&mut self.fleet.setup, &mut tab.setup);
+        swap(&mut self.areas, &mut tab.areas);
         self.gesture = None;
         self.pen = Default::default();
         self.images.calibration = None;

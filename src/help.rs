@@ -73,7 +73,13 @@ pub(crate) struct Page {
 }
 /// O nome sem a tecla, sem as reticências e sem acento.
 fn clean(label: &str) -> String {
-    let name = label.split(" • ").next().unwrap_or(label);
+    let mut name = label.split(" • ").next().unwrap_or(label);
+    // Área 1, Área 2: a explicação é a mesma para todas.
+    if let Some(n) = name.strip_prefix("Área ")
+        && n.chars().all(|c| c.is_ascii_digit())
+    {
+        name = "Área";
+    }
     plain(name.trim().trim_end_matches(['…', '*', ':']).trim())
 }
 fn names(text: &str) -> Vec<String> {
@@ -127,7 +133,9 @@ fn page(name: &str) -> Option<usize> {
 }
 /// A página de um nome da tela e, quando é um controle dela, qual. `at` é onde a pessoa está.
 fn answer(label: &str, at: usize) -> Option<(usize, Option<usize>)> {
-    let want = clean(label);
+    // A ação Desenhar, no Enviar, tem o mesmo nome da aba.
+    let tab = label.strip_prefix("Aba ");
+    let want = clean(tab.unwrap_or(label));
     let all = pages();
     let title = |p: &Page| clean(&p.name) == want || p.also.iter().any(|n| clean(n) == want);
     let control = |p: &Page| {
@@ -139,6 +147,12 @@ fn answer(label: &str, at: usize) -> Option<(usize, Option<usize>)> {
     let find = |f: &dyn Fn(&Page) -> bool| {
         (all.iter().position(|p| near(&p) && f(p))).or_else(|| all.iter().position(f))
     };
+    if tab.is_none()
+        && here.name == "Enviar"
+        && let Some(k) = control(here)
+    {
+        return Some((at, Some(k)));
+    }
     if let Some(i) = find(&title) {
         return Some((i, None));
     }
@@ -835,6 +849,11 @@ pub(crate) mod tests {
         }
         look(&|a| a.start_reshape());
         look(&|a| a.panel_to(Panel::Cut));
+        look(&|a| {
+            a.panel_to(Panel::Cut);
+            a.toggle_areas();
+            a.add_area_here();
+        });
         look(&|a| a.open_studio());
         look(&|a| a.workspace.library = true);
         look(&|a| a.desktop.home = true);
@@ -978,6 +997,12 @@ pub(crate) mod tests {
         frame(&mut app, vec![press(false)]);
         frame(&mut app, vec![]);
         assert!(app.help.book && !app.help.asking);
+        let send = page("Enviar").unwrap();
+        assert!(matches!(answer("Desenhar", send), Some((p, Some(_))) if p == send));
+        assert_eq!(
+            answer("Aba Desenhar", send),
+            Some((page("Desenhar").unwrap(), None))
+        );
         assert_eq!(pages()[app.help.page].name, "Faca");
         assert!(app.tool == Tool::Select);
         // F1 em cima de outro botão vai direto para ele.

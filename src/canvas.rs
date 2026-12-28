@@ -734,14 +734,14 @@ impl View {
     pub(crate) fn screen(&self, [x, y]: Pt) -> Pos2 {
         self.origin + turn(vec2(x as f32, y as f32), self.turns) * self.k
     }
-    fn world(&self, p: Pos2) -> Pt {
+    pub(crate) fn world(&self, p: Pos2) -> Pt {
         let d = (p - self.origin) / self.k;
         unturn([d.x as f64, d.y as f64], self.turns)
     }
     fn axis(&self, axis: usize) -> usize {
         axis ^ usize::from(self.turns & 1)
     }
-    fn rect(&self, b: Bounds) -> Rect {
+    pub(crate) fn rect(&self, b: Bounds) -> Rect {
         Rect::from_two_pos(self.screen(b.min), self.screen(b.max))
     }
     fn visible_bounds(&self, clip: Rect, s: &Shape) -> Option<(Bounds, bool)> {
@@ -2661,7 +2661,11 @@ impl App {
             })
         }
         if self.panel == Panel::Cut {
-            if self.tool == Tool::Select
+            // Com as áreas abertas, o arraste é delas, e não das peças nem do Teste.
+            let areas = self.areas_mode();
+            if areas && !pan {
+                self.drag_areas(ui, &response, &view, adding);
+            } else if self.tool == Tool::Select
                 && !pan
                 && response.drag_started_by(egui::PointerButton::Primary)
                 && let Some(origin) = ui.input(|i| i.pointer.press_origin())
@@ -2702,7 +2706,7 @@ impl App {
                 }
                 _ => {}
             }
-            if response.clicked() && self.tool == Tool::Select && !pan {
+            if response.clicked() && self.tool == Tool::Select && !pan && !areas {
                 let point = self.stage_point(at);
                 if let Some(i) = self.stage_hit(point, 5. / k as f64) {
                     self.choose(i, adding);
@@ -2779,6 +2783,7 @@ impl App {
                     p.add(egui::Shape::line(seen(points), stroke));
                 }
             }
+            let seen_areas = self.paint_areas(&p, &view);
             let (cut_doc, cut_setup) = self.stage_view();
             let paths = crate::plotter::preview_passes(&cut_doc, &cut_setup);
             let screen = |pt| {
@@ -2820,6 +2825,8 @@ impl App {
             if let Some(point) = tip.filter(|q| self.preview < 1. && clip.contains(*q)) {
                 p.circle_filled(point, 4., CLARO.tinta);
             }
+            self.paint_area_marks(&p, &view, pointer);
+            self.areas.seen = seen_areas;
             if let Some(sample) = self.stage.sample {
                 crate::send_stage::sample_label(&p, view.rect(sample.shape().bbox()));
             }
