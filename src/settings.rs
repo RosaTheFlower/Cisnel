@@ -123,6 +123,8 @@ pub struct Settings {
     pub(crate) updates: Option<bool>,
     /// Projetos com o ícone do Cisnel e abertos por ele com dois cliques. Sem escolha, sim.
     pub(crate) open_projects: Option<bool>,
+    /// Marcas de registro com qualquer medida, mesmo que a máquina não leia.
+    pub(crate) free_marks: bool,
     /// Última sangria usada, para os projetos novos.
     pub(crate) bleed_keep: crate::model::Bleed,
     pub(super) panels: std::collections::BTreeMap<String, [f32; 4]>,
@@ -1126,6 +1128,7 @@ fn old_settings_keep_every_field() -> Result<()> {
         "bleed_keep",
         "copy_with",
         "cut_limits",
+        "free_marks",
         "glass",
         "inspector_loose",
         "inspector_width",

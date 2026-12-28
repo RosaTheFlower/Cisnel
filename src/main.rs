@@ -45,6 +45,7 @@ mod live;
 mod logo;
 mod look_bar;
 mod looks;
+mod marks_guard;
 mod media;
 mod model;
 mod motion;
@@ -285,6 +286,7 @@ struct App {
     recovery: Option<workspace::recovery::Recovery>,
     doc: Doc,
     pages: board_map::Pages,
+    guard: marks_guard::Guard,
     help: help::Help,
     /// Transformar em curso no Desenhar.
     reshape: Option<Box<reshape::Reshape>>,
@@ -413,6 +415,7 @@ impl Default for App {
             recovery: None,
             doc: Doc::default(),
             pages: Default::default(),
+            guard: Default::default(),
             arte: Default::default(),
             converter: Default::default(),
             start: Default::default(),
@@ -956,6 +959,9 @@ impl App {
     }
     fn export_file(&mut self, ext: &str, ask: bool, only_selected: bool) -> Result<()> {
         let project = output::is_project(ext);
+        if ext == "pdf" && !only_selected && self.marks_stop(marks_guard::Next::Pdf) {
+            return Ok(());
+        }
         let file = if ask || only_selected || !project || self.file.is_none() {
             let dialog = rfd::FileDialog::new();
             let mut dialog = if project {

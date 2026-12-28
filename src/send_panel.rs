@@ -17,7 +17,7 @@ impl App {
             .frame(Frame::new().fill(theme::faixa()).inner_margin(12))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6., 8.);
-                self.machine_card(ui);
+                self.with_machine(ui, Self::machine_card);
                 choice(
                     ui,
                     &mut self.desktop.send_standard,
@@ -26,7 +26,7 @@ impl App {
                 if self.desktop.send_standard {
                     self.cut_panel(ui);
                 } else {
-                    self.machine_guide(ui);
+                    self.with_machine(ui, Self::machine_guide);
                 }
             });
     }
@@ -339,7 +339,7 @@ impl App {
         }
         if self.desktop.expanded_send {
             self.send_options(ui);
-            self.cut(ui);
+            self.with_machine(ui, Self::cut);
         }
     }
     /// Os quatro valores do material, editáveis ali mesmo.

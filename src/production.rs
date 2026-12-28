@@ -620,6 +620,7 @@ impl App {
         }
         self.guide_window(ctx);
         self.board_windows(ctx);
+        self.marks_window(ctx);
         self.converter_window(ctx);
         self.nesting_window(ctx);
         self.checker_window(ctx);

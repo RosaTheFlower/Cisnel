@@ -456,8 +456,10 @@ As marcas de registro mostram à máquina onde a arte foi impressa, para o corte
 * 3 marcas; 4 marcas: Depende do que a sua máquina lê. Trocar exige imprimir de novo.
 * Comprimento; Espessura: Tamanho dos traços das marcas.
 * Distância da borda: Quanto as marcas ficam para dentro da folha.
-* Restaurar: Volta às medidas que a máquina lê melhor.
-* Sangria na impressão; Largura da sangria: Alarga a cor impressa para não sobrar branco na beirada. O corte não muda.
+* Restaurar: Volta às medidas que a máquina lê.
+* Só medidas que a máquina lê: Prende as marcas ao que a máquina escolhida lê. Vem ligada. Antes de imprimir, salvar em PDF, abrir o Enviar e cortar, o programa confere as marcas e oferece o ajuste.
+* Sangria na impressão; Largura da sangria: Alarga a cor impressa para não sobrar branco na beirada. O corte não muda. Em peças com contorno, vale a cor do contorno. Os ajustes ficam guardados com ela desligada.
+* Sangria em formas: Vale também para formas e textos. Desligada, só as imagens são alargadas.
 + Imprimir; Enviar
 
 # Aparência
@@ -949,9 +951,9 @@ Onde se escolhe a máquina, a lâmina e o que cada linha faz, antes de mandar co
 * Material: Traz força, velocidade e lâmina já escolhidas para aquele material.
 * Ação: Cortar, desenhar com caneta ou vincar.
 * Cortar; Desenhar; Vincar: O que o suporte faz.
-* Lâmina: Quanto a ponta sai. Um número maior corta mais fundo.
-* Força: Quanto a lâmina aperta.
-* Velocidade: Devagar corta melhor curvas pequenas.
+* Lâmina: Quanto a ponta sai. Um número maior corta mais fundo. Com a AutoBlade no suporte 1, a máquina ajusta sozinha. Em lâmina manual, gire a tampa até o número.
+* Força: Quanto a lâmina aperta. Vai até 33, ou 40 na linha Cameo 5 Alpha.
+* Velocidade: Devagar corta melhor curvas pequenas. Cada número vale perto de 1 cm por segundo.
 * Passadas: Quantas vezes a lâmina repete o caminho.
 * Suporte 1: cortar todas as linhas escolhidas; Suporte 2: cortar todas as linhas escolhidas; Todas :: Corta todas as linhas das peças selecionadas.
 * Suporte 1: cortar só a borda das peças escolhidas; Suporte 2: cortar só a borda das peças escolhidas; Só a borda :: Ignora as linhas de dentro.

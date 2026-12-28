@@ -93,6 +93,20 @@ pub fn speed_max(model: &str) -> u8 {
         10
     }
 }
+/// Largura em que o carro da máquina alcança, em mm.
+pub fn reach(model: &str) -> f64 {
+    match model {
+        "Portrait" => 206.,
+        "Portrait2" | "Portrait3" => 203.,
+        "Portrait4" => 216.,
+        "Cameo" | "Cameo2" => 304.,
+        "Cameo4_Plus" | "Cameo5_Plus" | "Cameo5_Alpha_Plus" => 372.,
+        "Cameo4_Pro" => 600.,
+        "Cameo_Pro_MK-II" => 609.,
+        "Cameo5" | "Cameo5_Alpha" => 330.2,
+        _ => 304.8,
+    }
+}
 pub const MATS: &[(&str, &str)] = &[
     ("cameo_12x12", "Cameo • 12 × 12"),
     ("cameo_12x24", "Cameo • 12 × 24"),
@@ -993,6 +1007,18 @@ impl Setup {
         self.layer = None;
         self.color = None;
     }
+    /// Leva as etapas e os perfis para os limites do modelo escolhido.
+    pub(crate) fn fit_model(&mut self) {
+        let (force, speed) = (force_max(&self.model), speed_max(&self.model));
+        for s in &mut self.stages {
+            s.pressure = s.pressure.min(force);
+            s.speed = s.speed.min(speed);
+        }
+        for p in self.holder_profiles.iter_mut().flatten() {
+            p.pressure = p.pressure.min(force);
+            p.speed = p.speed.min(speed);
+        }
+    }
     pub(crate) fn has_cut_overrides(&self) -> bool {
         !self.stages.is_empty() || self.holder_profiles.iter().any(Option::is_some)
     }
@@ -1553,25 +1579,6 @@ fn scoped_document<'a>(doc: &'a Doc, selection: &[usize], only: bool) -> std::bo
     })
 }
 impl App {
-    /// Avisa quando as marcas da página não são as que a máquina procura.
-    pub(crate) fn marks_notice(&mut self, ui: &mut egui::Ui) {
-        let four = four_marks(&self.fleet.setup.model);
-        if !self.doc.marks || self.doc.registration_settings.four == four {
-            return;
-        }
-        let (wanted, found) = if four { (4, 3) } else { (3, 4) };
-        ui.colored_label(
-            theme::t(ui).aviso,
-            format!(
-                "{} usa {wanted} marcas. Esta página tem {found}. Se trocar, imprima a folha de novo.",
-                model_name(&self.fleet.setup.model)
-            ),
-        );
-        if ui.button(format!("Usar {wanted} marcas")).clicked() {
-            self.checkpoint();
-            self.doc.registration_settings.four = four;
-        }
-    }
     pub fn cut_document(&self) -> std::borrow::Cow<'_, Doc> {
         crate::send_actions::outlined_document(scoped_document(
             &self.doc,

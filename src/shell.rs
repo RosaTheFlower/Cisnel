@@ -146,6 +146,13 @@ impl App {
         {
             return;
         }
+        if p == Panel::Cut
+            && (self.panel != Panel::Cut || self.arte.open)
+            && !mounting
+            && self.marks_stop(marks_guard::Next::Open)
+        {
+            return;
+        }
         self.close_studio();
         let entering = self.panel != p;
         if p == Panel::Cut
@@ -806,89 +813,7 @@ impl App {
             return;
         }
         if self.panel == Panel::Marks {
-            let mut marks = self.doc.marks;
-            if ui.check(&mut marks, "Marcas de registro").changed() {
-                self.checkpoint();
-                if marks {
-                    self.doc.registration_settings.four =
-                        crate::plotter::four_marks(&self.fleet.setup.model);
-                }
-                self.doc.marks = marks
-            }
-            let mut r = self.doc.registration_settings;
-            ui.add_enabled_ui(self.doc.marks, |ui| {
-                edit_sections::choice(ui, &mut r.four, &[(false, "3 marcas"), (true, "4 marcas")]);
-                note(
-                    ui,
-                    if r.four {
-                        "Cameo 5 Alpha, 5 Alpha Plus e Pro MK-II"
-                    } else {
-                        "A maioria dos modelos"
-                    },
-                );
-                edit_sections::amount(ui, "Comprimento", &mut r.length, 5. ..=100., "mm", 1);
-                edit_sections::amount(ui, "Espessura", &mut r.width, 0.1..=2., "mm", 2);
-                let mut inset = r.inset[0];
-                if edit_sections::entry(ui, "Distância da borda", &mut inset, 1. ..=1000., "mm", 2)
-                {
-                    r.inset = [inset; 4];
-                }
-                ui.collapsing("Uma distância por lado", |ui| {
-                    for (v, label) in r
-                        .inset
-                        .iter_mut()
-                        .zip(["Esquerda", "Superior", "Direita", "Inferior"])
-                    {
-                        edit_sections::entry(ui, label, v, 1. ..=1000., "mm", 2);
-                    }
-                });
-                if edit_sections::bar(ui, "Restaurar", true).clicked() {
-                    r = Registration {
-                        four: crate::plotter::four_marks(&self.fleet.setup.model),
-                        ..Default::default()
-                    };
-                }
-            });
-            if r != self.doc.registration_settings {
-                self.checkpoint();
-                self.doc.registration_settings = r;
-            }
-            self.marks_notice(ui);
-            if self.doc.marks {
-                if !self.doc.registration_valid() {
-                    ui.colored_label(
-                        t(ui).erro,
-                        "As marcas não cabem na folha. Reduza as margens ou o comprimento.",
-                    );
-                } else {
-                    let zones = self.doc.registration_zones();
-                    let conflicts = self
-                        .doc
-                        .visible()
-                        .filter(|s| !s.no_print)
-                        .filter(|s| {
-                            let b = s.bbox();
-                            zones.iter().any(|z| {
-                                (0..2).all(|i| b.min[i] <= z.max[i] && b.max[i] >= z.min[i])
-                            })
-                        })
-                        .count();
-                    if conflicts > 0 {
-                        ui.colored_label(
-                            t(ui).aviso,
-                            if conflicts == 1 {
-                                "Confira uma peça que pode cobrir as marcas.".to_owned()
-                            } else {
-                                format!("Confira {conflicts} peças que podem cobrir as marcas.")
-                            },
-                        );
-                    }
-                    note(
-                        ui,
-                        "Mantenha livres as áreas sombreadas. As sombras são apenas de referência.",
-                    );
-                }
-            }
+            self.marks_settings(ui);
             if edit_sections::bar(ui, "Imprimir…", true).clicked() {
                 self.run(App::print_sheet);
             }
@@ -937,7 +862,7 @@ impl App {
             }
             return;
         }
-        self.media_settings(ui);
+        self.with_machine(ui, Self::media_settings);
     }
     pub fn guide_window(&mut self, ctx: &egui::Context) {
         self.preferences_window(ctx);

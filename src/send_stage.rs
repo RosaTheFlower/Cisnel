@@ -328,7 +328,7 @@ impl App {
                 .on_disabled_hover_text("Escolha uma conexão para enviar à máquina");
             if send.inner {
                 let batch = self.stage_batch();
-                self.run(|a| a.fleet.launch(ui.ctx(), batch, false));
+                self.launch_batch(ui.ctx(), batch);
             }
         });
     }

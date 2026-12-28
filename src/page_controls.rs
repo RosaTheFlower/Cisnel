@@ -239,7 +239,7 @@ mod tests {
                 |ctx| {
                     egui::CentralPanel::default()
                         .frame(Frame::new())
-                        .show(ctx, |ui| app.media_settings(ui));
+                        .show(ctx, |ui| app.with_machine(ui, App::media_settings));
                 },
             );
         };

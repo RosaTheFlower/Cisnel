@@ -94,7 +94,7 @@ impl App {
         if self.ask_board(board_map::Ask::Print) {
             return Ok(());
         }
-        if self.printing() {
+        if self.printing() || self.marks_stop(marks_guard::Next::Print) {
             return Ok(());
         }
         let (doc, dpi) = (self.doc.clone(), self.dpi);
