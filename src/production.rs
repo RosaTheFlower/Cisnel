@@ -584,13 +584,13 @@ impl App {
             self.settings.glass.unwrap_or(true) && crate::glass::works(),
         );
         theme::backdrop(ctx);
-        for (failed, line) in self.fleet.poll(ctx) {
-            self.message = line.clone();
+        for done in self.fleet.poll(ctx) {
+            self.message = done.text.clone();
             // Fora do Enviar o aviso de falha passaria despercebido.
-            if failed && self.panel != Panel::Cut {
-                self.error = Some(line.clone());
+            if done.failed && self.panel != Panel::Cut {
+                self.error = Some(format!("{}\n\n{}", done.text, done.job));
             }
-            self.jobs_log.push(line);
+            self.jobs_log.push(format!("{} • {}", done.job, done.text));
         }
         self.clip_requests(ctx);
         self.sync_studio();

@@ -209,7 +209,11 @@ impl App {
         if batch.doc.marks && self.marks_stop(Next::Cut) {
             return;
         }
-        let name = batch.name.clone();
+        let name = if self.stage.sample.is_some() {
+            batch.name.clone()
+        } else {
+            self.title()
+        };
         self.run(|a| {
             a.fleet.launch(ctx, batch, false)?;
             if a.fleet.busy() {

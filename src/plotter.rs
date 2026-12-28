@@ -228,8 +228,16 @@ pub struct Fleet {
     runs: Vec<Run>,
     history: queue_history::History,
     /// Último resultado, à vista no Enviar até a pessoa fechar.
-    outcome: Option<(bool, String)>,
+    outcome: Option<Outcome>,
     pub batches: Vec<Batch>,
+}
+/// Como um trabalho terminou.
+#[derive(Clone)]
+pub(crate) struct Outcome {
+    pub failed: bool,
+    pub text: String,
+    /// Nome, máquina e material.
+    pub job: String,
 }
 struct Run {
     device: String,
@@ -347,8 +355,8 @@ impl Fleet {
         queue_lanes::start(self, ctx, plan, simulate);
         Ok(())
     }
-    /// Resultados que chegaram desde o último quadro, e se cada um falhou.
-    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<(bool, String)> {
+    /// Resultados que chegaram desde o último quadro.
+    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Outcome> {
         let mut results = vec![];
         for i in (0..self.runs.len()).rev() {
             if self.runs[i].task.is_finished() {
@@ -359,9 +367,16 @@ impl Fleet {
                     ))
                 });
                 let failed = result.is_err();
+                let job = run.label.clone();
                 let line = self.history.record(run.device, run.label, result);
-                self.outcome = Some((failed, line.clone()));
-                results.push((failed, line));
+                let text = line.strip_prefix(&format!("{job} • ")).unwrap_or(&line);
+                let outcome = Outcome {
+                    failed,
+                    text: text.to_owned(),
+                    job,
+                };
+                self.outcome = Some(outcome.clone());
+                results.push(outcome);
             }
         }
         if self.busy() {
@@ -2083,12 +2098,13 @@ impl App {
             ui.push_id(i, |ui| {
                 queue_target::retarget(ui, &mut self.fleet.batches[i], &self.fleet.setup);
                 let b = &self.fleet.batches[i];
+                let link = LINKS.iter().find(|l| l.0 == b.setup.link);
                 ui.label(format!(
-                    "{}. {} • {} • {} • {}",
+                    "{}. {} • {} • {} {}",
                     i + 1,
                     b.name,
-                    b.setup.model,
-                    b.setup.link,
+                    model_name(&b.setup.model),
+                    link.map_or("", |l| l.1),
                     b.setup.address
                 ));
                 if b.setup.mirror_x {

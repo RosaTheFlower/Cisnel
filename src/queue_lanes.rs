@@ -54,15 +54,19 @@ fn produce(
                     return Ok(Finish::Cancelled(completed.join(" • ")));
                 }
             }
-            let result = send(part).with_context(|| {
-                format!(
-                    "Folha {} de {}, parte {} de {}",
-                    page + 1,
-                    sheets.len(),
-                    index + 1,
-                    blocks.len()
-                )
-            })?;
+            let mut result = send(part);
+            if sheets.len() > 1 || blocks.len() > 1 {
+                result = result.with_context(|| {
+                    format!(
+                        "Folha {} de {}, parte {} de {}",
+                        page + 1,
+                        sheets.len(),
+                        index + 1,
+                        blocks.len()
+                    )
+                });
+            }
+            let result = result?;
             completed.push(if sheets.len() > 1 {
                 format!("Folha {}: {result}", page + 1)
             } else {
@@ -94,11 +98,17 @@ pub(super) fn start(
         };
         let (gate, failed, ctx) = (gate.clone(), failed.clone(), ctx.clone());
         let task = std::thread::spawn(move || {
+            let many = sheets.len() > 1;
             let results = sheets
                 .iter_mut()
                 .enumerate()
                 .map(|(i, (_, parts))| {
-                    simulate_parts(parts).with_context(|| format!("Folha {} na simulação", i + 1))
+                    let done = simulate_parts(parts);
+                    if many {
+                        done.with_context(|| format!("Folha {} na simulação", i + 1))
+                    } else {
+                        done
+                    }
                 })
                 .collect::<Result<Vec<_>>>();
             ctx.request_repaint();

@@ -148,7 +148,7 @@ impl History {
         };
         let detail = match result {
             Ok(Finish::Simulated(text)) => {
-                format!("Simulação concluída, nada foi cortado • {text}")
+                format!("Simulação concluída. Nada foi cortado • {text}")
             }
             Ok(Finish::Sent(text)) => format!("Trabalho terminado • {text}"),
             Ok(Finish::Cancelled(text)) => format!("Cancelado por você • {text}"),

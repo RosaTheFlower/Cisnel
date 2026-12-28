@@ -457,10 +457,12 @@ impl Fleet {
             }
             return;
         }
-        let Some((failed, text)) = self.outcome.clone() else {
+        let Some(done) = self.outcome.clone() else {
             return;
         };
-        let ink = if failed { c.erro } else { c.ok };
+        // A primeira parte diz como terminou. O resto são os detalhes.
+        let (head, rest) = done.text.split_once(" • ").unwrap_or((&done.text, ""));
+        let ink = if done.failed { c.erro } else { c.ok };
         let mut close = false;
         Frame::new()
             .fill(c.elevado)
@@ -469,11 +471,6 @@ impl Fleet {
             .inner_margin(8)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let head = if failed {
-                        "Não deu certo"
-                    } else {
-                        "Resultado"
-                    };
                     ui.label(RichText::new(head).font(theme::titulo(13.)).color(ink));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         close = crate::shell::edit_sections::act(ui, "Fechar").clicked();
@@ -483,9 +480,10 @@ impl Fleet {
                     .id_salt("resultado do envio")
                     .max_height(96.)
                     .show(ui, |ui| {
-                        for part in text.split(" • ") {
+                        for part in rest.split(" • ").filter(|p| !p.is_empty()) {
                             ui.add(egui::Label::new(RichText::new(part).size(12.5)).wrap());
                         }
+                        note(ui, &done.job);
                     });
             });
         if close {
